@@ -1,0 +1,16 @@
+# harness: claude-code
+# want: needs_input
+# how: derived. The plan-approval menu claude-code.toml describes: more than
+# one way to say yes, so the manifest offers no bare approve at all and the
+# answer has to be a numbered choice.
+---
+ Ready to code?
+
+ Here is Claude's plan:
+   1. Add the respond package
+   2. Wire hv peek / hv respond / hv queue
+
+ Would you like to proceed?
+ ❯ 1. Yes, and auto-accept edits
+   2. Yes, and manually approve edits
+   3. No, keep planning

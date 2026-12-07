@@ -1,0 +1,888 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/Dukotah/hv/internal/hv/actions"
+	"github.com/Dukotah/hv/internal/hv/config"
+	"github.com/Dukotah/hv/internal/hv/fleet"
+	"github.com/Dukotah/hv/internal/hv/projects"
+	"github.com/Dukotah/hv/internal/hv/rank"
+	"github.com/Dukotah/hv/internal/hv/session"
+)
+
+// logLines is how much of a background session's tail the preview pane asks for.
+// Generous, because the pane crops to its own height; cheap, because Logs is a
+// single read on the daemon's log file.
+const logLines = 200
+
+// paneFPS is how often the pane view looks for new output.
+//
+// Why a tick rather than session.Manager.Subscribe: EventPaneOutput's Data is
+// documented as valid only while the receiver is handling it, because the
+// Manager may reuse the buffer. Carrying that slice into a tea.Msg would be a
+// use-after-reuse, and copying every byte of every pane's output only to throw
+// it away (the renderer paints from the grid, not from the stream) buys nothing.
+// The tick is cheap precisely because the paint pass is damage-driven: a quiet
+// pane costs one Damage() call and no cell writes. See the roadmap note in
+// panes_roadmap for the Subscribe-as-a-wakeup follow-on.
+const paneFPS = 33 * time.Millisecond
+
+// paneSyncEvery is how many ticks pass between asking the Manager for the
+// session's shape. Output is read every tick; the pane LIST changes rarely.
+const paneSyncEvery = 15
+
+type tickMsg time.Time
+
+// paneTickMsg drives the pane view's repaint. It is only rescheduled while the
+// Console is in modePanes, so the Inbox costs exactly what it did in Phase 1.
+type paneTickMsg time.Time
+
+// ownersMsg carries the sessions hv itself owns, so the Inbox can tell an
+// attach-by-handoff from an attach-into-a-pane.
+type ownersMsg struct {
+	Sessions []session.Info
+	Err      error
+}
+
+type scanMsg scanResult
+
+type logsMsg struct {
+	ID   string
+	Text string
+	Err  error
+}
+
+// actionMsg reports a completed Runner call. Verb is for the status bar ("stop",
+// "respawn", "attach"); NewID is set by actNew.
+type actionMsg struct {
+	Verb  string
+	ID    string
+	NewID string
+	Err   error
+}
+
+type model struct {
+	sources []fleet.Source
+	runner  actions.Runner
+	poll    time.Duration
+
+	// Last good fleet. Never cleared on error — the whole point of the degrade
+	// rule is that a failed poll costs freshness, not the screen.
+	items  []rank.Item
+	counts map[rank.Bucket]int
+	lastOK time.Time
+
+	// focusID is the pin. Not an index. Ever.
+	focusID string
+
+	mode    mode
+	filter  string
+	prompt  string
+	grouped bool
+
+	// annotator supplies tmux targets. A field, not a call to defaultAnnotator()
+	// inside the cmd, so a test can nil it out and never shell out to tmux.
+	annotator annotator
+
+	logID   string
+	logText string
+	logErr  error
+
+	status    string // transient message (last action result)
+	scanErr   error  // sticky until a clean poll
+	width     int
+	height    int
+	attaching bool
+
+	// panes is the Phase 2e pane view. Nil when this process has no session
+	// Manager, in which case the Console is the Phase 1 Inbox exactly.
+	panes *paneView
+	// owned is the hv-owned sessions, keyed by every identity a fleet row might
+	// carry for them. Refreshed on the same poll as the fleet.
+	owned     map[string]session.ID
+	ownedErr  error
+	paneTicks int
+	// want is the session to open the pane view on at startup, from
+	// Options.Session.
+	want session.ID
+
+	// Settings (settings.go). cfg is the config FILE's contents; baseCommand is
+	// the agent command before the skip-permissions switch is applied.
+	cfg         config.Config
+	baseCommand []string
+	setIdx      int
+
+	// sessions is the daemon's session list in tab order (tabs.go).
+	sessions []session.Info
+	// Where the list was last drawn, for the mouse.
+	listTop, listW    int
+	listHit           []int
+	projRowY, projTop int
+
+	// The project picker (projectpick.go).
+	projectRoots []string
+	projList     []projects.Project
+	projQuery    string
+	projIdx      int
+	projLoading  bool
+}
+
+func newModel(opts Options) *model {
+	poll := time.Duration(opts.PollSeconds) * time.Second
+	if opts.PollSeconds <= 0 {
+		poll = 2 * time.Second
+	}
+	m := &model{
+		sources: opts.Sources,
+		runner:  opts.Runner,
+		poll:    poll,
+		counts:  map[rank.Bucket]int{},
+		grouped: true,
+		width:   80,
+		height:  24,
+		// Phase 1 has exactly one annotator and no reason to make it an Option:
+		// cmd/hv would only ever pass this. A test nils the field.
+		annotator: defaultAnnotator(),
+		owned:     map[string]session.ID{},
+
+		projectRoots: opts.ProjectRoots,
+		status:       opts.Notice,
+	}
+	m.cfg, _ = config.LoadFile()
+	m.baseCommand = opts.PaneCommand
+	if len(opts.PaneCommand) > 0 {
+		m.applyConfig()
+	}
+	if opts.Manager != nil {
+		m.panes = newPaneView(opts.Manager, opts.Client)
+		m.want = opts.Session
+	}
+	return m
+}
+
+func (m *model) Init() tea.Cmd {
+	cmds := []tea.Cmd{m.scanCmd(), m.tickCmd()}
+	if m.panes != nil {
+		cmds = append(cmds, m.ownersCmd())
+		if m.want != "" {
+			m.enterPanes(m.want)
+			cmds = append(cmds, m.paneTickCmd())
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m *model) paneTickCmd() tea.Cmd {
+	return tea.Tick(paneFPS, func(t time.Time) tea.Msg { return paneTickMsg(t) })
+}
+
+// ownersCmd asks the Manager which sessions hv owns. Panic-proof and
+// context-bounded like every other tea.Cmd here: a Manager that panics must
+// cost a poll, not the user's shell.
+func (m *model) ownersCmd() tea.Cmd {
+	if m.panes == nil || m.panes.mgr == nil {
+		return nil
+	}
+	mgr := m.panes.mgr
+	return func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = ownersMsg{Err: fmt.Errorf("session list unavailable: %v", r)}
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		list, err := mgr.List(ctx)
+		return ownersMsg{Sessions: list, Err: err}
+	}
+}
+
+// enterPanes switches the Console into the pane view. It never kills, attaches
+// or otherwise disturbs the session: the pane view is a reader of the Manager
+// plus a keyboard, and the panes were already running before it opened.
+func (m *model) enterPanes(id session.ID) {
+	if m.panes == nil {
+		return
+	}
+	m.panes.open(id)
+	m.panes.setSize(m.width, m.height)
+	// Sync before the first frame rather than waiting out paneSyncEvery:
+	// otherwise attaching shows "no panes" for half a second and then the real
+	// session, which reads as a bug every time.
+	m.panes.sync(context.Background())
+	m.paneTicks = 0
+	m.mode = modePanes
+}
+
+// leavePanes goes back to the Inbox. Per session's package doc this is a
+// DETACH: nothing is killed, and the panes keep running for the next attach.
+func (m *model) leavePanes() {
+	if m.mode == modePanes {
+		m.mode = modeList
+	}
+}
+
+// ownedSession maps a fleet row onto an hv-owned session, if it is one.
+//
+// A fleet row and a Manager session are discovered by different means and need
+// not share an id, so every identity either side offers is indexed: the
+// Manager's own ID and Name on one side, the row's ID, SessionID and Name on
+// the other. First match wins, and a row that matches nothing is a session hv
+// does not own — which still gets the Phase 1 handoff.
+func (m *model) ownedSession(s fleet.Session) (session.ID, bool) {
+	if m.panes == nil || len(m.owned) == 0 {
+		return "", false
+	}
+	// The pid first: it is the one identity both sides observe independently
+	// and cannot disagree about. A pane's child IS the agent process the fleet
+	// scan found, whereas the names differ by construction (hv names a session
+	// after its directory, Claude Code names it "<dir>-<suffix>"), which is why
+	// an hv-owned agent used to show up as "owned by another terminal" with a
+	// dead enter key.
+	if s.PID > 0 {
+		if id, ok := m.owned[pidKey(s.PID)]; ok {
+			return id, true
+		}
+	}
+	for _, k := range []string{s.ID, s.SessionID, s.Name} {
+		if k == "" {
+			continue
+		}
+		if id, ok := m.owned[k]; ok {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// pidKey is the owned-index key for a pane's child process. The prefix keeps it
+// from ever colliding with a session id or a name.
+func pidKey(pid int) string { return fmt.Sprintf("\x00pid:%d", pid) }
+
+// indexOwned records every identity a fleet row might carry for one hv-owned
+// session.
+func indexOwned(owned map[string]session.ID, in session.Info) {
+	owned[string(in.ID)] = in.ID
+	if in.Name != "" {
+		owned[in.Name] = in.ID
+	}
+	for _, p := range in.Panes {
+		if p.Pid > 0 && !p.Exited {
+			owned[pidKey(p.Pid)] = in.ID
+		}
+	}
+}
+
+func (m *model) tickCmd() tea.Cmd {
+	return tea.Tick(m.poll, func(t time.Time) tea.Msg { return tickMsg(t) })
+}
+
+func (m *model) scanCmd() tea.Cmd {
+	sources := m.sources
+	ann := m.annotator
+	return func() tea.Msg {
+		return scanMsg(scanOnce(context.Background(), sources, time.Now(), ann))
+	}
+}
+
+// logsCmd fetches the preview for a background session. Interactive sessions are
+// not asked: `claude logs` rejects them, and the pane says so instead.
+func (m *model) logsCmd(s fleet.Session) tea.Cmd {
+	runner := m.runner
+	if runner == nil || s.Kind != fleet.KindBackground {
+		return nil
+	}
+	id := s.ID
+	return func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = logsMsg{ID: id, Err: fmt.Errorf("logs unavailable: %v", r)}
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		text, err := runner.Logs(ctx, s, logLines)
+		return logsMsg{ID: id, Text: text, Err: err}
+	}
+}
+
+// runnerCmd wraps a one-shot Runner call: context-bounded, panic-proof, and it
+// always reports back so the status bar can say what happened.
+func (m *model) runnerCmd(verb, id string, fn func(context.Context) (string, error)) tea.Cmd {
+	return func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = actionMsg{Verb: verb, ID: id, Err: fmt.Errorf("%s unavailable: %v", verb, r)}
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		newID, err := fn(ctx)
+		return actionMsg{Verb: verb, ID: id, NewID: newID, Err: err}
+	}
+}
+
+// attachCmd hands the terminal over. Attach is a HANDOFF: tea.Exec releases the
+// terminal (restoring cooked mode and leaving the alt screen) before Run is
+// called, and restores and redraws it after Run returns. Nothing is emulated.
+//
+// Runner.Attach is a Go call rather than an *exec.Cmd, so it rides in on the
+// ExecCommand interface instead of tea.ExecProcess. The Set* methods are no-ops
+// because Attach inherits this process's real stdio, which is exactly what the
+// released terminal is.
+func (m *model) attachCmd(s fleet.Session) tea.Cmd {
+	runner := m.runner
+	if runner == nil {
+		return nil
+	}
+	cmd := &handoff{run: func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("attach unavailable: %v", r)
+			}
+		}()
+		return runner.Attach(context.Background(), s)
+	}}
+	return tea.Exec(cmd, func(err error) tea.Msg {
+		return actionMsg{Verb: "attach", ID: s.ID, Err: err}
+	})
+}
+
+// handoff adapts a plain func to bubbletea's ExecCommand.
+type handoff struct{ run func() error }
+
+func (h *handoff) Run() error          { return h.run() }
+func (h *handoff) SetStdin(io.Reader)  {}
+func (h *handoff) SetStdout(io.Writer) {}
+func (h *handoff) SetStderr(io.Writer) {}
+
+// visible is the list as drawn: ranked, then filtered. Focus, marks and actions
+// all read from this, so what 1-9 binds to is always what is on screen.
+func (m *model) visible() []rank.Item {
+	return filterItems(m.items, m.filter)
+}
+
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		if m.panes != nil {
+			// Report the new viewport and repaint from the geometry the Manager
+			// then produces. The Manager applies the smallest-attached-viewport
+			// rule, so this client must not assume its own size won.
+			m.panes.setSize(msg.Width, msg.Height)
+			if m.mode == modePanes {
+				return m, m.resizeCmd(msg.Width, msg.Height)
+			}
+		}
+		return m, nil
+
+	case paneTickMsg:
+		if m.mode != modePanes || m.panes == nil {
+			return m, nil // stop ticking: the Inbox costs what it always did
+		}
+		m.paneTicks++
+		if m.paneTicks%paneSyncEvery == 0 {
+			m.panes.sync(context.Background())
+		}
+		return m, m.paneTickCmd()
+
+	case paneMsg:
+		if m.panes != nil {
+			if msg.Err != nil {
+				m.panes.status = msg.Verb + " failed: " + msg.Err.Error()
+			} else {
+				m.panes.status = ""
+			}
+			// A mutation invalidates the shape: re-read now rather than waiting
+			// out paneSyncEvery, so the screen agrees with what the user did.
+			m.panes.sync(context.Background())
+		}
+		return m, nil
+
+	case projectsMsg:
+		m.projList, m.projLoading = msg.list, false
+		if m.projIdx >= len(m.shownProjects()) {
+			m.projIdx = 0
+		}
+		return m, nil
+
+	case scrollMsg:
+		if m.panes != nil {
+			m.panes.setScroll(msg)
+		}
+		return m, nil
+
+	case paneSessionMsg:
+		if m.panes != nil {
+			if msg.Err != nil {
+				m.panes.status = msg.Err.Error()
+			} else if msg.ID != "" {
+				m.enterPanes(msg.ID)
+				return m, m.resizeCmd(m.width, m.height)
+			}
+		}
+		return m, nil
+
+	case newSessionMsg:
+		if msg.Err != nil {
+			// Stay in the Inbox and say so. A create that failed has no pane to
+			// drop into, and a Console that swapped to an empty pane view on a
+			// failure would be a dead end the user cannot read.
+			m.status = "new session failed: " + msg.Err.Error()
+			return m, nil
+		}
+		m.status = "started " + m.newSessionLabel(msg)
+		// Index it now rather than waiting out the poll: until ownersCmd runs,
+		// the Inbox's own `enter` on this row would take the Phase 1 handoff
+		// path for a session hv owns.
+		m.owned[string(msg.ID)] = msg.ID
+		if msg.Name != "" {
+			m.owned[msg.Name] = msg.ID
+		}
+		m.enterPanes(msg.ID)
+		// Starting the pane tick is this path's job: unlike paneSessionMsg,
+		// which arrives while the pane view is already ticking, this one comes
+		// from the Inbox where nothing is driving repaints.
+		return m, tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd())
+
+	case ownersMsg:
+		m.ownedErr = msg.Err
+		if msg.Err == nil || len(msg.Sessions) > 0 {
+			owned := make(map[string]session.ID, len(msg.Sessions)*2)
+			for _, in := range msg.Sessions {
+				indexOwned(owned, in)
+			}
+			m.owned = owned
+			m.setSessions(msg.Sessions)
+		}
+		return m, nil
+
+	case tea.MouseMsg:
+		if m.mode == modePanes && m.panes != nil {
+			act, cmd := m.panes.mouse(msg)
+			switch act {
+			case paneConsole:
+				m.leavePanes()
+			case paneProjects:
+				m.leavePanes()
+				return m, tea.Batch(cmd, m.openProjects())
+			}
+			return m, cmd
+		}
+		return m.consoleMouse(msg)
+
+	case tea.PasteMsg:
+		if m.mode == modePanes && m.panes != nil {
+			_, cmd := m.panes.paste(msg.Content)
+			return m, cmd
+		}
+		// A paste into one of the Inbox's text boxes is text. Dropping it, as
+		// this used to, means pasting a path into the new-session prompt does
+		// nothing at all and says nothing either, which reads as a dead
+		// terminal. It is one insertion and never a submit: a newline in a
+		// pasted path must not accept the box, so the line breaks are flattened
+		// rather than delivered as enter.
+		if m.mode == modeFilter || m.mode == modePrompt {
+			return m.insertText(flattenPaste(msg.Content))
+		}
+		if m.mode == modeProjects {
+			m.projQuery += flattenPaste(msg.Content)
+			m.projIdx = 0
+		}
+		return m, nil
+
+	case tickMsg:
+		cmds := []tea.Cmd{m.scanCmd(), m.tickCmd()}
+		if m.panes != nil {
+			cmds = append(cmds, m.ownersCmd())
+		}
+		return m, tea.Batch(cmds...)
+
+	case scanMsg:
+		res := scanResult(msg)
+		m.scanErr = res.Err
+		// Degrade rule: adopt a new fleet only when we got one. An errored poll
+		// that returned nothing leaves the last good screen alone.
+		if res.Err == nil || len(res.Items) > 0 {
+			m.items = res.Items
+			m.counts = res.Count
+			m.lastOK = res.At
+		}
+		// Re-pin: resolveFocus keeps the same ID if it is still there.
+		_, id := resolveFocus(m.visible(), m.focusID)
+		m.focusID = id
+		// A poll also re-reads the focused session's tail, so a background
+		// session that is actively printing does not sit stale in the preview
+		// until the user moves focus away and back.
+		return m, m.syncLogs(true)
+
+	case logsMsg:
+		// Ignore a late reply for a session we have since moved off.
+		if msg.ID != m.logID {
+			return m, nil
+		}
+		m.logText, m.logErr = msg.Text, msg.Err
+		return m, nil
+
+	case actionMsg:
+		return m, m.applyAction(msg)
+
+	case tea.KeyPressMsg:
+		// Panes first, and unconditionally. In the pane view every key except
+		// the prefix belongs to the agent; letting mapKey see one would hand hv
+		// a keystroke the agent needed, and `q` would quit the Console out from
+		// under a running session.
+		if m.mode == modePanes && m.panes != nil {
+			if cmd, ok := m.directKey(msg.String()); ok {
+				return m, cmd
+			}
+			act, cmd := m.panes.key(msg)
+			if act == paneConsole {
+				m.leavePanes()
+			}
+			return m, cmd
+		}
+		return m.handleKey(msg)
+	}
+	return m, nil
+}
+
+// resizeCmd reports this client's viewport to the Manager, off the render path.
+func (m *model) resizeCmd(w, h int) tea.Cmd {
+	if m.panes == nil {
+		return nil
+	}
+	pv := m.panes
+	// Computed HERE, on the Update goroutine, because it reads the slot table
+	// that the render path owns. See paneView.drawSize for why the reported
+	// size is not the terminal's size.
+	cols, rows := pv.drawSize(w, h)
+	return func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = paneMsg{Verb: "resize", Err: fmt.Errorf("resize unavailable: %v", r)}
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		return paneMsg{Verb: "resize", Err: pv.reportSize(ctx, cols, rows)}
+	}
+}
+
+func (m *model) applyAction(msg actionMsg) tea.Cmd {
+	switch {
+	case msg.Err != nil:
+		m.status = fmt.Sprintf("%s failed: %v", msg.Verb, msg.Err)
+	case msg.Verb == "new" && msg.NewID != "":
+		m.status = "started " + msg.NewID
+		m.focusID = msg.NewID // pin the new session straight away
+	default:
+		m.status = msg.Verb + " ok"
+	}
+	if msg.Verb == "attach" {
+		m.attaching = false
+	}
+	// Any mutation invalidates the fleet: re-scan now rather than waiting out the
+	// poll, so the screen agrees with what the user just did.
+	return m.scanCmd()
+}
+
+// refreshLogs asks for the focused session's tail when focus has moved to a
+// different session, and clears the pane when it has moved to one we cannot read.
+func (m *model) refreshLogs() tea.Cmd { return m.syncLogs(false) }
+
+// syncLogs keeps the preview pane pointed at the focused session.
+//
+// Moving focus clears the pane first, because showing one session's output under
+// another session's header is a lie. A repoll (force) keeps the text that is
+// already there until the new tail arrives, so the pane does not blink through
+// "(no output yet)" twice a second.
+func (m *model) syncLogs(force bool) tea.Cmd {
+	it, ok := focusedItem(m.visible(), m.focusID)
+	if !ok {
+		m.logID, m.logText, m.logErr = "", "", nil
+		return nil
+	}
+	if it.Session.ID == m.logID {
+		if !force {
+			return nil
+		}
+		return m.logsCmd(it.Session)
+	}
+	m.logID, m.logText, m.logErr = it.Session.ID, "", nil
+	return m.logsCmd(it.Session)
+}
+
+func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// While the terminal is handed off, keystrokes belong to the child.
+	if m.attaching {
+		return m, nil
+	}
+	if m.mode == modeSettings {
+		return m.handleSettingsKey(key.String())
+	}
+	cmd := mapKey(key.String(), key.Key().Text, m.mode)
+	if m.mode == modeProjects {
+		return m.handleProjectsKey(cmd)
+	}
+	items := m.visible()
+
+	switch cmd.Action {
+	case actQuit:
+		return m, tea.Quit
+
+	case actUp:
+		m.focusID = moveFocus(items, m.focusID, -1)
+		return m, m.refreshLogs()
+	case actDown:
+		m.focusID = moveFocus(items, m.focusID, 1)
+		return m, m.refreshLogs()
+	case actTop:
+		m.focusID = moveFocus(items, m.focusID, -len(items))
+		return m, m.refreshLogs()
+	case actBottom:
+		m.focusID = moveFocus(items, m.focusID, len(items))
+		return m, m.refreshLogs()
+
+	case actMark:
+		if id, ok := markFor(items, cmd.Mark); ok {
+			m.focusID = id
+			return m, m.refreshLogs()
+		}
+		m.status = fmt.Sprintf("no row %d", cmd.Mark)
+		return m, nil
+
+	case actActivate:
+		return m, m.activate()
+
+	case actNew:
+		m.mode, m.prompt = modePrompt, ""
+		return m, nil
+
+	case actProjects:
+		return m, m.openProjects()
+
+	case actSettings:
+		m.openSettings()
+		return m, nil
+
+	case actStop:
+		it, ok := focusedItem(items, m.focusID)
+		if !ok || !m.haveRunner() {
+			return m, nil
+		}
+		s := it.Session
+		m.status = "stopping " + rowLabel(s) + "..."
+		return m, m.runnerCmd("stop", s.ID, func(ctx context.Context) (string, error) {
+			return "", m.runner.Stop(ctx, s)
+		})
+
+	case actRespawn:
+		it, ok := focusedItem(items, m.focusID)
+		if !ok || !m.haveRunner() {
+			return m, nil
+		}
+		s := it.Session
+		m.status = "respawning " + rowLabel(s) + "..."
+		return m, m.runnerCmd("respawn", s.ID, func(ctx context.Context) (string, error) {
+			return "", m.runner.Respawn(ctx, s)
+		})
+
+	case actFilter:
+		m.mode = modeFilter
+		return m, nil
+
+	case actClear:
+		if m.filter != "" {
+			m.filter = ""
+			_, id := resolveFocus(m.visible(), m.focusID)
+			m.focusID = id
+			return m, m.refreshLogs()
+		}
+		m.status = ""
+		return m, nil
+
+	case actGroup:
+		m.grouped = !m.grouped
+		return m, nil
+
+	case actHelp:
+		if m.mode == modeHelp {
+			m.mode = modeList
+		} else {
+			m.mode = modeHelp
+		}
+		return m, nil
+
+	case actRefresh:
+		return m, m.scanCmd()
+
+	case actTextRune:
+		return m.insertText(cmd.Text)
+
+	case actTextBackspace:
+		if m.mode == modeFilter {
+			m.filter = trimLastRune(m.filter)
+			_, id := resolveFocus(m.visible(), m.focusID)
+			m.focusID = id
+			return m, m.refreshLogs()
+		}
+		m.prompt = trimLastRune(m.prompt)
+		return m, nil
+
+	case actTextAccept:
+		if m.mode == modeFilter {
+			m.mode = modeList
+			return m, nil
+		}
+		prompt := m.prompt
+		m.mode, m.prompt = modeList, ""
+		// A Console with a Manager creates a session hv OWNS, so `n` and
+		// `hv new` are the same door; see newsession.go for what the typed text
+		// becomes and where the session starts. Without a Manager this is the
+		// Phase 1 Inbox, which can only observe, and the Runner path below is
+		// the only thing it has.
+		if m.ownsPanes() {
+			dir := m.newSessionDir()
+			m.status = "starting " + strings.Join(defaultPaneCommand, " ") + " in " + dir + "..."
+			return m, m.newHVSessionCmd(strings.TrimSpace(prompt), dir)
+		}
+		if !m.haveRunner() {
+			return m, nil
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			cwd = "."
+		}
+		m.status = "starting session in " + cwd + "..."
+		return m, m.runnerCmd("new", "", func(ctx context.Context) (string, error) {
+			return m.runner.New(ctx, cwd, prompt)
+		})
+
+	case actTextCancel:
+		if m.mode == modeFilter {
+			m.mode, m.filter = modeList, ""
+			_, id := resolveFocus(m.visible(), m.focusID)
+			m.focusID = id
+			return m, m.refreshLogs()
+		}
+		m.mode, m.prompt = modeList, ""
+		return m, nil
+	}
+	return m, nil
+}
+
+// activate is enter: attach a background session, jump to an interactive one that
+// lives in a tmux pane, and explain itself when neither is possible. Validation
+// lives in the Runner too; doing it here as well is what keeps the status bar
+// honest instead of surfacing "No job matching".
+func (m *model) activate() tea.Cmd {
+	it, ok := focusedItem(m.visible(), m.focusID)
+	if !ok {
+		return nil
+	}
+	s := it.Session
+	// A session hv owns gets its panes rendered in place. Handing the terminal
+	// away for one of those would mean hv emulating nothing and the user losing
+	// the Console, which is the regression roadmap item 2b warns about.
+	if sid, ok := m.ownedSession(s); ok {
+		m.status = "attached to " + rowLabel(s)
+		m.enterPanes(sid)
+		return tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd())
+	}
+	// Everything else is a handoff or a jump, and both go through the Runner.
+	if !m.haveRunner() {
+		return nil
+	}
+	switch {
+	case s.Kind == fleet.KindBackground && s.Attachable:
+		m.attaching = true
+		m.status = "attaching to " + rowLabel(s) + "..."
+		return m.attachCmd(s)
+	case s.TmuxTarget != "":
+		m.status = "jumping to " + s.TmuxTarget + "..."
+		return m.runnerCmd("jump", s.ID, func(ctx context.Context) (string, error) {
+			return "", m.runner.Jump(ctx, s)
+		})
+	default:
+		m.status = "that agent lives in another terminal window, so hv cannot open it — start one with n and hv owns it"
+		return nil
+	}
+}
+
+// haveRunner reports whether there is anything to act through, and says so in
+// the status bar when there is not. Without it a nil Runner would reach a method
+// call inside a tea.Cmd goroutine and surface as "invalid memory address" in the
+// status bar, which tells the user nothing.
+func (m *model) haveRunner() bool {
+	if m.runner != nil {
+		return true
+	}
+	m.status = "no runner configured: this console is read-only"
+	return false
+}
+
+// insertText appends to whichever text box is open. One function, so a typed
+// character and a pasted one cannot diverge: the filter has to re-pin focus
+// after every change, and a path that forgot to would let the selection move
+// under the hand (ui.go brief item 2).
+func (m *model) insertText(s string) (tea.Model, tea.Cmd) {
+	if s == "" {
+		return m, nil
+	}
+	if m.mode == modeFilter {
+		m.filter += s
+		_, id := resolveFocus(m.visible(), m.focusID)
+		m.focusID = id
+		return m, m.refreshLogs()
+	}
+	m.prompt += s
+	return m, nil
+}
+
+// flattenPaste turns a pasted block into one line. The Inbox's boxes are one
+// line each, and a control character written into one would corrupt the frame
+// it is rendered in.
+func flattenPaste(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' {
+			return ' '
+		}
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func trimLastRune(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:len(r)-1])
+}
+
+// rowLabel is the short human name for a session: its name, else the last path
+// element of its cwd, else its ID.
+func rowLabel(s fleet.Session) string {
+	if s.Name != "" {
+		return s.Name
+	}
+	if s.CWD != "" {
+		if i := strings.LastIndexAny(s.CWD, `/\`); i >= 0 && i+1 < len(s.CWD) {
+			return s.CWD[i+1:]
+		}
+		return s.CWD
+	}
+	return s.ID
+}

@@ -1,0 +1,73 @@
+// Package ui is hv's Bubble Tea console: the Phase 1 deliverable.
+//
+// Design brief, in priority order:
+//
+//  1. Answer "who needs me?" in under a second, from a cold look at the screen.
+//     Blocked sessions are visually loud; working ones are quiet. If the user has
+//     to read carefully, this failed.
+//  2. Selection must never move under the hand. The list re-polls every ~2s; rows
+//     may not reorder or flicker while focus sits on one. Keep focus pinned to a
+//     session ID, never an index.
+//  3. Borrow tuxmux's entry ergonomics: fuzzy filter on name+cwd, and numeric jump
+//     marks (1-9) that bind to the current top rows, so the common case is two
+//     keystrokes.
+//  4. No modal vim layer in Phase 1. That is Phase 2c's job, once panes exist and
+//     there is something to be modal about.
+//
+// Keys live in ONE declarative table, keys.go's `bindings`, which both the key
+// handler (mapKey) and the `?` help view (helpRows) read. Do not describe a
+// binding anywhere else: a help screen that lies about the keys is worse than no
+// help screen. User-facing documentation is docs/HV.md.
+package ui
+
+import (
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/Dukotah/hv/internal/hv/actions"
+	"github.com/Dukotah/hv/internal/hv/fleet"
+	"github.com/Dukotah/hv/internal/hv/session"
+)
+
+// Options wires the console to its collaborators. Everything is an interface so the
+// UI is testable with a fake fleet and a recording Runner.
+type Options struct {
+	Sources     []fleet.Source
+	Runner      actions.Runner
+	PollSeconds int // default 2
+
+	// Manager is hv's own session manager, when this process has one. With it
+	// the Console can render hv-owned panes in place (Phase 2e); without it the
+	// Console is exactly the Phase 1 Inbox and every attach is a handoff.
+	//
+	// It is an interface so the pane view is testable with a fake Manager and
+	// pane.Fake backends, which is how every test in this package runs without
+	// a TTY, a PTY or a child process.
+	Manager session.Manager
+
+	// Client names this client to the Manager. The Manager applies the
+	// smallest-attached-viewport rule across attached clients, so the name has
+	// to be stable for this console and distinct from other clients'.
+	Client string
+
+	// Session, when set, opens straight into the pane view on that session
+	// instead of the Inbox. This is `hv attach <id>`.
+	Session session.ID
+
+	// ProjectRoots is where the project picker (`o`) looks for repositories.
+	ProjectRoots []string
+	// PaneCommand is what a new hv pane runs; empty keeps the built-in default.
+	PaneCommand []string
+	// Notice is shown in the status bar at startup: something the user must
+	// know that was found out before the Console drew.
+	Notice string
+}
+
+// Run starts the console and blocks until the user quits.
+//
+// The program owns the alt screen (set per-frame on tea.View, which is how v2
+// does it) and nothing else: Phase 1 emulates no terminal. Attach temporarily
+// hands the real terminal to Claude Code via tea.Exec and takes it back after.
+func Run(opts Options) error {
+	_, err := tea.NewProgram(newModel(opts)).Run()
+	return err
+}

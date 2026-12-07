@@ -1,0 +1,7 @@
+/hv
+/hv.exe
+/hv-awake
+/hv-awake.exe
+*.test
+*.out
+.env

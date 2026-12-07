@@ -1,0 +1,502 @@
+# `hv` — the terminal multiplexer for a fleet of coding agents
+
+`hv` finds every Claude Code session on this machine and ranks them by whether one
+is waiting on you, so the agent sitting on an unanswered question is the first
+thing on the screen. It also owns panes of its own: a daemon runs the agents, your
+terminal is only a window onto them, and closing that window — or crashing it, or
+shutting the lid — leaves every agent running exactly where it was.
+
+---
+
+## Install
+
+Requirements: Go 1.26+, and the `claude` CLI on your `PATH` (that is how sessions
+are discovered and started). Linux, WSL and native Windows (PowerShell,
+Windows Terminal) are supported; macOS builds but has not been run.
+
+```sh
+go install github.com/Dukotah/hv/cmd/hv@latest     # anywhere Go is installed
+```
+
+From a checkout:
+
+```sh
+go build -o ~/bin/hv ./cmd/hv              # Linux, macOS, WSL
+pwsh scripts\install-hv.ps1                # Windows: builds, installs, adds it to PATH
+```
+
+Then:
+
+```sh
+hv                 # the Console: every agent, and which are waiting on you
+hv open            # list your projects; `hv open <name>` puts an agent in one
+hv hooks install   # optional: exact agent state instead of a guess
+```
+
+`tmux` is optional — without it, interactive sessions other terminals own are
+listed but cannot be jumped to. Under WSL, also build the keep-awake helper for
+Windows; see [Keep-awake](#keep-awake) for why it is not optional there.
+
+```sh
+GOOS=windows GOARCH=amd64 go build -o /mnt/c/Users/<you>/bin/hv-awake.exe ./cmd/hv-awake
+export HV_AWAKE_HELPER=/mnt/c/Users/<you>/bin/hv-awake.exe
+```
+
+## Projects and configuration
+
+`o` in the Console — or `hv open` from a shell — lists every git repository under
+your project roots, most recently touched first. Type to narrow it, `enter` to go:
+if an agent is already running in that project you land in it, and if not one is
+started there. The session is named after the directory, which is how `hv` knows
+the two are the same thing.
+
+With no configuration `hv` looks in your home directory and the usual places
+under it (`projects`, `dev`, `src`, `code`, `repos`, `work`, `git`, `source`), two
+levels deep. To point it elsewhere, or to run a different agent in new panes,
+write a config file — `hv config` prints its path and what is in effect:
+
+```json
+{
+  "project_roots": ["C:\\Users\\me\\projects", "D:\\work"],
+  "command": ["claude"]
+}
+```
+
+`$HV_PROJECTS` (a path list) and `$HV_COMMAND` do the same per shell.
+
+## Commands and flags
+
+This table is what `cmd/hv` dispatches. Anything not listed here does not exist
+yet; `hv -h` is the authority if the two ever disagree.
+
+| Invocation | What it does |
+| --- | --- |
+| `hv` | the console. Needs a real terminal; in a pipe it exits with Bubble Tea's TTY error. |
+| `hv -once` | print the ranked Inbox once, as aligned text, and exit. |
+| `hv -json` | print the ranked Inbox as JSON and exit. |
+| `hv -poll <n>` | console refresh interval in seconds (default `2`). |
+| `hv -timeout <d>` | budget for one discovery scan in `-once`/`-json` (default `10s`). |
+| `hv open` | list the projects `hv` can see. |
+| `hv open <name>` | attach to the agent in that project, starting one if there is none. An ambiguous name lists the candidates and opens nothing. |
+| `hv config` | print the config file's path and the settings in effect. |
+| `hv help` | the short version of this table. |
+| `hv new [-- cmd ...]` | start a daemon-owned session and attach to it. No command means the agent (`claude`). |
+| `hv new -name <n>` | name it, so `hv attach <n>` works. Default: the directory's base name. |
+| `hv new -dir <d>` | where the first pane starts (default: cwd). |
+| `hv new -d` | create the session and do **not** attach. Prints `<id>\t<name>`. |
+| `hv new -cols/-rows <n>` | initial grid. Default: the size of the terminal you are in. |
+| `hv ls` | list daemon-owned sessions. Never starts a daemon: asking what runs must not change what runs. |
+| `hv attach [name\|id]` | attach the console to one. No argument attaches the only session, or refuses and lists them. |
+| `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. |
+| `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
+| `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |
+| `hv hooks install` | teach Claude Code to report its state to `hv`. |
+| `hv hooks status` | is it installed, and current? Exit `0` yes, `1` no or stale. |
+| `hv hooks diff` | print the settings file `install` would write, and change nothing. |
+| `hv hooks uninstall` | remove only the entries `hv` wrote. |
+| `hv hooks -path <file>` | act on another settings file instead of `~/.claude/settings.json`. |
+| `hv keep-awake` | report what a hold would do here. Takes no hold, changes nothing. |
+| `hv keep-awake off\|on\|agents` | never hold / hold while `hv` runs / hold only while an agent works. |
+| `hv keep-awake -reason <s>` | the reason recorded with the hold. |
+| `hv keep-awake -helper <path>` | the Windows-side helper (also `$HV_AWAKE_HELPER`). |
+| `hv keep-awake -allow-linux-under-wsl` | take a Linux hold under WSL anyway, knowing it cannot stop Windows sleeping. |
+| `hv agent-hook ...` | invoked **by** Claude Code. Not for humans; always exits `0`. |
+
+`hv new`, `hv attach`, `hv ls` and `hv kill` all talk to the daemon, and `hv new`
+**starts one if none is running** (detached, its own process group, logging to
+`<cache>/hv/daemon.log`). That autostart is deliberate: a user who has to
+remember `hv daemon` first will one day start an agent in a process that dies
+with the terminal and lose an hour of work to it. A session reference resolves
+as exact id, then exact name, then unique prefix of either — an ambiguous prefix
+is an error, because the two candidates are two live agents.
+
+`-once` and `-json` are not conveniences: they are how `hv` is scripted and tested
+without a TTY, and they work over SSH, in a cron job and inside another agent. A
+good shell alias is `alias waiting='hv -once'`.
+
+JSON fields per session: `id`, `name`, `bucket`, `state`, `why`, `cwd`, `kind`,
+`pid`, `attachable`, `tmuxTarget`, `inInbox`.
+
+Exit codes: `0` fine, `1` a real failure, `2` a bad argument, `3` **degraded** —
+the thing you asked for could not be done honestly (today only `keep-awake`
+returns it).
+
+Environment: `HV_CONFIG` (the config file), `HV_PROJECTS` and `HV_COMMAND`
+(see [Projects and configuration](#projects-and-configuration)), `HV_INSTANCE`
+(a name for a second, fully separate daemon — for trying a new build without
+touching the agents the real one is running), `HV_AWAKE_HELPER` (the Windows keep-awake helper),
+`HV_HOOK_STATE_DIR` (where hook state files live; default
+`~/.cache/hv/agents`), `XDG_RUNTIME_DIR` (where the daemon's control socket
+goes; default `$TMPDIR/hv-<uid>/hv.sock`, mode `0600` in a `0700` directory).
+
+## Reading the screen
+
+Sessions are grouped into four buckets, in significance order:
+
+- **waiting on you** — blocked on a question, an approval, or a usage limit. The
+  only loud thing on the screen: an amber full-width band, a `!` in the gutter, and
+  a `N WAITING` badge in the status bar.
+- **finished** — done or idle, ready for a new task (`✓`).
+- **working** — leave them alone. Deliberately faint and unmarked.
+- **unknown** — state could not be read.
+
+The colour is not the signal on its own: on a 16-colour terminal, under `NO_COLOR`,
+or in a grayscale screenshot the band, the `!` and the badge still carry it.
+
+Selection is pinned to a session ID, not to a row number, so the list re-ranking
+under your hand never moves what `enter` is pointing at.
+
+## Keys — the Inbox
+
+| Key | Action |
+| --- | --- |
+| `j` / `↓` / `ctrl+n` | move down |
+| `k` / `↑` / `ctrl+p` | move up |
+| `1-9` | jump straight to that row |
+| `enter` | open the agent (an hv pane, a background agent, or its tmux pane) |
+| `n` | new session: an hv pane with a daemon, else a background agent |
+| `o` | open a project: pick a repository, get the agent in it |
+| `,` | settings: skip permission prompts, mouse, banner |
+| `s` | stop the focused session |
+| `r` | respawn the focused session |
+| `/` | fuzzy filter on name + cwd |
+| `esc` | clear the filter |
+| `g` | group by bucket on/off |
+| `home` | first row |
+| `end` | last row |
+| `ctrl+r` | re-scan now |
+| `?` | this help |
+| `q` / `ctrl+c` | quit |
+
+`?` inside the app is generated from the keymap itself. This table is a mirror of
+it, and `TestDocsKeyTableMatchesTheKeymap` in `internal/hv/ui` fails if the two
+ever disagree — so change `bindings` in `internal/hv/ui/keys.go` and this table in
+the same commit.
+
+## Getting around
+
+You do not need the prefix key to move between agents.
+
+| Do this | To |
+| --- | --- |
+| click a tab on the bottom row | open that agent |
+| click `≡ agents` | go back to the agent list |
+| click `+` | pick a project and start an agent in it |
+| `alt+1` … `alt+9` | open the agent with that tab number |
+| `alt+0` | the agent list |
+| `ctrl+pgdown` / `ctrl+pgup` | next / previous agent |
+| click a pane | focus it (when a session is split) |
+| mouse wheel | scroll the agent's history |
+
+In the agent list: arrows move, `enter` or `→` opens, and the mouse works — click
+a row to select it, click it again to open it. The same goes for the project
+picker and the settings screen.
+
+To see two agents at once, split: `ctrl+]` then `|` (side by side) or `-`
+(stacked) starts a second agent in the same project next to the first.
+
+`,` in the agent list opens settings. **Skip permission prompts** starts new
+Claude agents with `--dangerously-skip-permissions`, so they keep working
+without stopping to ask; it is off until you turn it on, and it means what it
+says. **Mouse** and **Banner** can be turned off there too. While the mouse is
+on, selecting text with the terminal itself needs `shift` held.
+
+## Keys — a pane
+
+**In a pane, every key belongs to the agent.** `hv` claims exactly one:
+
+| Key | Action |
+| --- | --- |
+| `ctrl+]` | hv's keyboard: enter command mode (press it again to send a literal `ctrl+]` to the agent) |
+
+That is the whole tax. `ctrl+c`, `esc`, `q`, arrows, function keys, mouse reports
+and bracketed pastes all reach the agent untouched, because an agent TUI that
+cannot see `ctrl+c` is worse than no multiplexer at all.
+
+Everything else is one keystroke behind the prefix. Command mode lasts for one
+key, except where a row says it repeats.
+
+| Key | Action |
+| --- | --- |
+| `?` | this help |
+| `\|` / `%` | split right |
+| `-` / `"` | split down |
+| `x` | close the focused pane |
+| `z` | zoom the focused pane on/off |
+| `h` / `←` | focus left |
+| `j` / `↓` | focus down |
+| `k` / `↑` | focus up |
+| `l` / `→` | focus right |
+| `o` / `tab` | focus the next pane |
+| `1-9` | focus that pane |
+| `ctrl+←` | resize left (repeats) |
+| `ctrl+↓` | resize down (repeats) |
+| `ctrl+↑` | resize up (repeats) |
+| `ctrl+→` | resize right (repeats) |
+| `n` | next session |
+| `p` | previous session |
+| `w` | the Console (session list + Inbox) |
+| `d` | detach, leaving everything running |
+| `[` | scrollback / copy mode |
+| `]` | paste the clipboard (bracketed) |
+| `esc` / `q` | back to the pane |
+
+Copy mode stays put between keys, because scrolling is repetitive:
+
+| Key | Action |
+| --- | --- |
+| `k` / `↑` | up a line |
+| `j` / `↓` | down a line |
+| `pgup` / `ctrl+b` | up a page |
+| `pgdown` / `ctrl+f` | down a page |
+| `g` / `home` | oldest line |
+| `G` / `end` | newest line |
+| `space` / `v` | start selecting |
+| `y` / `enter` | copy the selection and leave |
+| `esc` / `q` | back to the pane |
+
+Copy mode shows a frozen copy of the pane's history, so the text does not move
+under the cursor while the agent keeps working. The mouse wheel opens it too.
+`y` puts the selection (or the cursor's line) on the system clipboard. To paste
+into an agent, use your terminal's own paste: it arrives as one bracketed paste
+and passes the same safety gate.
+
+Both tables mirror `DefaultBindings()` in `internal/hv/input/keymap.go`, which is
+also what the in-app `?` is generated from.
+
+## Panes, the daemon and detaching
+
+A pane is a real PTY owned by a daemon, not by your terminal. The daemon listens
+on a unix socket (a named pipe on Windows) that only your account can open —
+whoever can write to it can type into your agents — and a client attaches to a
+session over it.
+
+`hv new` starts a session there, `hv attach` opens a Console on it, and
+`hv ls` / `hv kill` manage them. The Console paints a daemon-owned pane through
+`internal/hv/remote`, a client-side `session.Manager`: it keeps its own VT
+emulator per pane, seeded from a snapshot and fed the pane's output bytes, so the
+renderer in `internal/hv/ui` is the same code whether the grid lives in this
+process or behind the socket. One renderer, one set of bugs.
+
+What that buys, and what is actually tested end to end in `internal/hv/e2e`:
+
+- **A pane outlives its clients.** Detach with `ctrl+] d`, kill the terminal, lose
+  the SSH connection: the agent keeps working, and the next `hv attach` is handed
+  the same grid. Only `hv kill`, closing the pane, or killing the session ends
+  it. Verified live, not just in tests: a session created with `hv new -d`,
+  attached, its client SIGTERMed mid-frame, and re-attached from a fresh process
+  to the same screen.
+- **A gap in the stream is a repaint, never a hole.** Each output event carries a
+  sequence number. A gap, or the daemon telling a slow client it dropped events,
+  marks the client's mirror stale: arriving bytes are discarded while it re-fetches
+  a snapshot, because terminal bytes are not idempotent and replaying them would
+  duplicate text as readily as dropping them loses it.
+- **Several clients, one session.** Attach from two terminals and both see the
+  same panes. The session is laid out at the **smallest** attached viewport,
+  because anything larger draws off the edge of the smaller window — and when the
+  small client leaves, the session grows back.
+- **One wedged client cannot freeze your agent.** A client that stops reading its
+  socket gets its events dropped and, eventually, gets disconnected. It never
+  back-pressures the PTY.
+- **Multi-line paste arrives as one prompt.** Paste a stack trace, a diff or three
+  lines of instructions into an agent and it lands as one unsubmitted multi-line
+  prompt. This is the gate `hv` exists to pass: zellij's Windows port submits each
+  pasted line separately (zellij#3865), which makes a multiplexer useless for
+  agent work. `hv` has two always-on tests driving a real `claude` to prove it
+  does not, and a third proving the same thing through the daemon and socket.
+- **Pasted text cannot type for you.** An `ESC[201~` buried in pasted material
+  would otherwise end the paste early and let the rest arrive as keystrokes, with
+  a newline for Enter. `hv` strips the markers out of the payload rather than
+  escaping them, and never wraps a paste itself.
+
+## How hooks give real agent state
+
+Without hooks, a session's state is inferred — the process table and `claude
+agents --json --all` can say "busy", not "waiting for you". `hv hooks install`
+adds entries to `~/.claude/settings.json` that call `hv agent-hook` on the events
+that carry the three transitions the Inbox rests on:
+
+- `UserPromptSubmit` → working
+- `Stop` → idle / finished
+- `Notification`, `PermissionRequest`, `Elicitation` → **needs input**
+- `SessionStart` / `SessionEnd` → lifecycle, so stale state files get pruned
+
+`PreToolUse`/`PostToolUse` are deliberately **not** installed: they fire hundreds
+of times a turn and all they would say is "working".
+
+Each event writes a small state file under `$HV_HOOK_STATE_DIR` (default
+`~/.cache/hv/agents`), which `hv` reads last in the merge, so hook-reported state
+beats inferred state. The hook always exits `0` and prints nothing: a non-zero
+hook exit can block the user's tool call, and `hv`'s bookkeeping must never fail
+somebody's agent.
+
+Install is idempotent and uninstall is exact. Every entry `hv` writes carries a
+version marker in its argv, and `uninstall` removes entries carrying that marker
+and nothing else, so a third-party hook on the same event survives. The first
+rewrite of a settings file leaves a `.bak` beside it, and later ones never
+overwrite that backup. `hv hooks diff` shows you the file it would write first.
+Restart a Claude Code session for new hooks to take effect.
+
+## Keep-awake
+
+An agent run that outlives your attention is worthless if the machine suspends
+halfway through. `hv keep-awake` holds sleep off:
+
+| Mode | Behaviour |
+| --- | --- |
+| `off` | never hold. The default: a multiplexer that pins a laptop awake forever is a bug. |
+| `on` | hold for as long as `hv` runs. |
+| `agents` | hold only while an agent is actually working. |
+
+The mechanism is per platform: `SetThreadExecutionState` on Windows,
+`systemd-inhibit` on Linux, `caffeinate` on macOS.
+
+**Under WSL this needs the Windows helper.** A Linux-side inhibitor cannot reach
+Windows power management at all, so on a Modern Standby machine the host suspends
+while `hv` is cheerfully holding a Linux lock. `hv` refuses to pretend: with no
+helper configured it reports **degraded**, prints the limitation and the fix, and
+exits **3**.
+
+```sh
+GOOS=windows GOARCH=amd64 go build -o /mnt/c/Users/<you>/bin/hv-awake.exe ./cmd/hv-awake
+export HV_AWAKE_HELPER=/mnt/c/Users/<you>/bin/hv-awake.exe
+hv keep-awake agents      # exit 0, and the hold is real
+```
+
+`-allow-linux-under-wsl` takes the Linux-side hold anyway. It is honest about
+being useless against Windows sleep; use it only on a Linux host that `hv`
+mis-detects as WSL.
+
+## What works today, and what does not
+
+Works:
+
+- **Discovery**: background sessions (`claude agents --json --all`), interactive
+  ones (the process table plus `tuios.dev/harness`), and hook state, merged so one
+  session is never listed twice and the best state wins.
+- **The Inbox**: the ranking, the buckets, and the `N WAITING` badge.
+- **Native Windows**: the daemon listens on a named pipe, panes are ConPTY, and
+  process discovery reads the Windows process table. Typing, pasting, resizing,
+  scrollback and the project picker are exercised against a real console there.
+- **One home for every agent**: plain `hv` is a client of the daemon, so `n`, the
+  project picker and `hv new` all make the same kind of session, and `enter` on
+  any of them opens it.
+- **Scrollback and copy mode**, and history that survives the pane being resized.
+- `enter` on a **background** session suspends the console and hands the terminal
+  to `claude attach`; on an **interactive** session inside tmux it jumps to that
+  pane.
+- `n` / `s` / `r` on background sessions, and a log tail in the detail pane.
+- **The multiplexer engine**: PTY panes with a real emulator, the BSP layout with
+  exact tiling, snapshots and reattach, the modal keymap with full passthrough,
+  the daemon and its protocol, and the session manager that ties them together.
+  All of it is proven end to end against a real `claude` in
+  `internal/hv/e2e`, including the paste gate, surviving a client that drops
+  dead, surviving the daemon server shutting down under a live pane, and a
+  subscriber that never reads stalling neither the pane nor anybody else.
+- **Falling behind is bounded and honest**: a client that cannot keep up has its
+  events DROPPED rather than the pane's output stalled behind its socket, and is
+  sent `resync` so it repaints from a snapshot. A wedged client is one repaint,
+  not a frozen agent.
+- **Geometry changes are pushed**: `layout` tells an attached client its panes
+  moved (it carries no geometry; the client repaints from the session's state).
+- **Reloading the daemon without stopping work**: `hv upgrade` replaces the
+  daemon's process image with `syscall.Exec`, which keeps the pid, the child
+  processes and the PTY descriptors, and the new image adopts the panes from a
+  versioned handoff (layout + grids + descriptor numbers). Proven live: pid
+  unchanged, the agent's own process unchanged, its grid intact, twice in a row.
+  An inherited child is reaped with `wait4` rather than `os/exec`, and a child
+  the previous image already reaped reports "status unknown" instead of
+  inventing a success. Attached consoles are dropped and reattach; that trade is
+  deliberate, because a client is cheap and a pane is not.
+- **The daemon lifecycle**: `hv new` starts a daemon if none is running
+  (detached, own process group, logging to `<cache>/hv/daemon.log`), `hv ls`
+  never starts one, `hv kill-daemon` refuses while a session is alive.
+- **Degrading gracefully**: a source that fails costs freshness, not the screen —
+  the last good list stays up with the error in the status bar.
+
+Does not, yet:
+
+- **A dead pane reports no exit status.** You are told the pane exited; the exit
+  code does not reach the client (the session event carries a message, not a
+  code). A clean exit and a crash look the same.
+- **Interactive sessions other terminals own still cannot be attached.** `claude
+  attach|logs|stop|respawn` work on background sessions only; on an interactive
+  one they fail with `No job matching '<name>'`. An interactive session outside
+  tmux is something `hv` can show you and nothing more.
+- **No answering from the Inbox.** You attach to reply to a blocked agent.
+- **No notifications**, no ack/snooze.
+- **A daemon that is KILLED still takes its panes with it.** `hv upgrade` carries
+  them across a deliberate, graceful code reload; a crash, a `kill -9` or a reboot
+  does not. Nothing is written to disk, because nothing on disk can bring a dead
+  child process back.
+- **`hv upgrade` is Unix only.** ConPTY has no exec equivalent, so on Windows the
+  verb refuses with that reason rather than appearing to work.
+- **A client's preferences do not all cross the wire.** Layout constraints and a
+  per-pane scrollback size have no protocol field, so a remote client gets the
+  daemon's defaults for both.
+- **Two clients, one session, is tested but lightly used.** The session clamps to
+  the smallest attached viewport and grows back when that client leaves (both
+  cases have live tests against a real daemon); the ergonomics of actually
+  working that way have had no real use.
+
+## Troubleshooting
+
+**`hv: process/harness discovery unavailable, state will be coarse`** — the
+process-table reader could not start (the platform is neither Linux nor Windows). `hv` carries on
+with the daemon listing alone; background sessions are complete, interactive ones
+are coarse or missing.
+
+**`the hv daemon is from an older build`** — you installed a new `hv` while the
+daemon from the previous one was still running, which is normal: the daemon is
+what keeps your agents alive. `hv` will not restart it for you, because that
+stops them. When you are ready, `hv kill-daemon -f`; the next `hv` starts a new
+one.
+
+**Empty list, "discovery failed"** — usually `claude` is not on your `PATH`; the
+console prints the source's own error, which says so. Run
+`claude agents --json --all` by hand; if that works and `hv` does not, the scan
+timed out (`-timeout`).
+
+**States look stale, or nothing is ever "waiting on you"** — hooks are not
+installed or are out of date. `hv hooks status` says which; `hv hooks install`
+fixes both, and the sessions already running need restarting to pick it up. Note
+that `install` writes to `~/.claude/settings.json` unless you pass `-path`.
+
+**`hv keep-awake` exits 3** — that is the honest answer, not a failure. Under WSL
+with no `$HV_AWAKE_HELPER` no hold can stop Windows suspending; build
+`cmd/hv-awake` for `GOOS=windows` and point the variable at its `/mnt/c/...`
+path.
+
+**`another hv daemon is already listening on this endpoint`** — one daemon per
+user, decided by pinging the existing socket rather than by the presence of a
+file. If a crash left a socket behind, the next start takes it over
+automatically; a daemon that answers the ping is a daemon you should talk to,
+not replace.
+
+**A pasted block submitted itself line by line** — that is zellij#3865 and `hv`
+may not ship with it. Run
+`go test -run TestGate ./internal/hv/pane/` and
+`go test -run TestWholeStack ./internal/hv/e2e/`; both drive a real `claude` and
+both must be green.
+
+**Tests skip with "the claude binary is not on this machine"** — the end-to-end
+proofs need a real `claude` on `PATH`. They also skip under `-short`. A green
+`-short` run has not proved the gate.
+
+**A session's name is a wall of text** — `claude --bg "<prompt>"` names the
+session after its whole prompt. The list ellipsises it; the detail pane shows the
+full name wrapped. Name background sessions yourself to avoid it.
+
+**`stop`/`respawn` says `No job matching`** — the focused session is interactive.
+Only background sessions can be controlled.
+
+**`enter` says "nothing to attach to"** — an interactive session outside tmux. Go
+to the terminal that owns it; `hv -json` reports its `pid` and `cwd`.
+
+**Terminal too small** — below 34x6 the console shows the waiting count and asks
+to be widened. `hv -once` works at any size.
+
+**The screen says `stale 12s`** — polls are failing or slow. `ctrl+r` forces one;
+the status bar carries the reason.
+
+**`internal/missionctl` test failure** — unrelated to `hv`, pre-existing.

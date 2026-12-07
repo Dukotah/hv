@@ -1,0 +1,57 @@
+[
+  {
+    "id": "3a5c638e",
+    "cwd": "/home/dev/projects/game",
+    "kind": "background",
+    "startedAt": 1794967317564,
+    "sessionId": "3a5c638e-4490-4cf1-b541-7d45e0a832fa",
+    "name": "exe packaging run",
+    "state": "done"
+  },
+  {
+    "pid": 834,
+    "cwd": "/home/dev/projects/crm",
+    "kind": "interactive",
+    "startedAt": 1796070523881,
+    "sessionId": "d2992134-b7f1-4bc9-bcda-c57f81239161",
+    "name": "dev-21",
+    "status": "waiting",
+    "waitingFor": "input needed"
+  },
+  {
+    "pid": 922,
+    "cwd": "/home/dev/projects/crm",
+    "kind": "interactive",
+    "startedAt": 1796070528970,
+    "sessionId": "56c9729d-9244-4202-b57f-c067bda2ccba",
+    "name": "dev-9d",
+    "status": "busy"
+  },
+  {
+    "pid": 1019,
+    "cwd": "/home/dev/projects/site",
+    "kind": "interactive",
+    "startedAt": 1796070533412,
+    "sessionId": "0e2e92c1-c714-4486-a71e-4d31154606fe",
+    "name": "dev-60",
+    "status": "idle"
+  },
+  {
+    "pid": 2121,
+    "cwd": "/home/dev/projects/site",
+    "kind": "interactive",
+    "startedAt": 1796070729764,
+    "sessionId": "31159e0c-3fbb-416e-b899-471ba70ca296",
+    "name": "dev-59",
+    "status": "busy"
+  },
+  {
+    "pid": 4793,
+    "cwd": "/home/dev/overseer",
+    "kind": "interactive",
+    "startedAt": 1796070936872,
+    "sessionId": "cddabb01-f33e-495a-bd84-08d42595723d",
+    "name": "dev-b5",
+    "status": "busy"
+  }
+]

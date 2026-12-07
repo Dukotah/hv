@@ -1,0 +1,523 @@
+package main
+
+// This file is hv's client face: `hv new`, `hv ls`, `hv attach`, `hv kill`.
+//
+// It exists because a multiplexer that only runs panes inside the process you
+// started it from is not a multiplexer, it is a terminal. The whole claim of the
+// project — close the window, the agents keep working, open a new window and
+// they are still there — is only true through the daemon. So these four verbs
+// all talk to the daemon, and all of them START one if it is not already up.
+//
+// Autostart is deliberate. A user who has to remember to run `hv daemon` first
+// will one day start an agent in a process that dies with their terminal and
+// lose an hour of work to it, and will blame hv, correctly. The cost of being
+// wrong in the other direction is a background process that holds no panes and
+// exits on `hv kill-daemon`.
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"text/tabwriter"
+	"time"
+
+	"github.com/charmbracelet/x/term"
+
+	"github.com/Dukotah/hv/internal/hv/config"
+	"github.com/Dukotah/hv/internal/hv/daemon"
+)
+
+// defaultAgentCommand is what a pane runs when the user names no command.
+//
+// hv's first-class citizen is a coding agent, so the default is the agent, not a
+// shell. `hv new` with no arguments has to be the whole happy path.
+//
+// The value itself lives in internal/hv/config (DefaultCommand), where the
+// user's config file can override it; this name is kept so a grep for the
+// default finds the place that explains it.
+var defaultAgentCommand = config.DefaultCommand
+
+// daemonStartTimeout bounds how long `hv new` waits for a daemon it just
+// spawned. Generous: on Windows the first ConPTY touch and the AV scan of a
+// fresh binary are both slow, and a false "daemon did not come up" sends the
+// user hunting a problem that does not exist.
+const daemonStartTimeout = 10 * time.Second
+
+// dialDaemon connects to an already-running daemon. It never starts one, so a
+// caller that must not spawn (ls, kill) can say so.
+func dialDaemon(ctx context.Context) (*daemon.Client, error) {
+	c, err := daemon.Dial(ctx, daemon.ClientOptions{Name: clientName()})
+	if err == nil && !c.Hello().Has(daemon.FeaturePaneInput) {
+		staleDaemonOnce.Do(func() {
+			staleDaemonNotice = "the hv daemon is from an older build: typing into agents will not work until you run `hv kill-daemon -f` (that stops the agents it is running)"
+			fmt.Fprintln(os.Stderr, "hv: "+staleDaemonNotice)
+		})
+	}
+	return c, err
+}
+
+// staleDaemonNotice is set when the running daemon predates this binary. The
+// daemon is never restarted for the user: restarting it stops their agents,
+// and that is their call. It is said plainly instead, here and in the Console.
+var (
+	staleDaemonNotice string
+	staleDaemonOnce   sync.Once
+)
+
+// clientName identifies this process to the daemon. The Manager applies the
+// smallest-attached-viewport rule per client name, so two consoles on one box
+// must not share one: the pid is the discriminator.
+func clientName() string {
+	host, _ := os.Hostname()
+	if host == "" {
+		host = "local"
+	}
+	return fmt.Sprintf("hv/%s/%d", host, os.Getpid())
+}
+
+// ensureDaemon dials the daemon, starting one if nothing answers.
+//
+// The started daemon is detached: its own process group, no inherited stdio
+// beyond a log file, so it is not killed when this process's terminal closes.
+// That is the entire point — a daemon that dies with the terminal that spawned
+// it would take the user's agents with it.
+func ensureDaemon(ctx context.Context) (*daemon.Client, error) {
+	if c, err := dialDaemon(ctx); err == nil {
+		return c, nil
+	}
+	if err := spawnDaemon(); err != nil {
+		return nil, fmt.Errorf("start daemon: %w", err)
+	}
+	// Poll rather than sleep-and-hope: the daemon has to create its socket
+	// directory, bind, and clear any stale endpoint before it answers.
+	deadline := time.Now().Add(daemonStartTimeout)
+	var last error
+	for attempt := 0; time.Now().Before(deadline); attempt++ {
+		wait := time.Duration(25+attempt*25) * time.Millisecond
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+		c, err := dialDaemon(ctx)
+		if err == nil {
+			return c, nil
+		}
+		last = err
+	}
+	return nil, fmt.Errorf("daemon did not come up within %s: %w", daemonStartTimeout, last)
+}
+
+// spawnDaemon launches `hv daemon` detached from this process.
+func spawnDaemon() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	logPath, logFile, err := daemonLog()
+	if err != nil {
+		return err
+	}
+	defer logFile.Close()
+
+	cmd := exec.Command(exe, "daemon")
+	cmd.Stdin = nil
+	cmd.Stdout = logFile
+	cmd.Stderr = logFile
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Release it: a child we never Wait() for is a zombie only while this
+	// process lives, and this process is about to become a console or exit.
+	_ = cmd.Process.Release()
+	fmt.Fprintf(os.Stderr, "hv: started daemon (log: %s)\n", logPath)
+	return nil
+}
+
+// daemonLog opens the autostarted daemon's log, appending.
+//
+// A daemon started behind the user's back with its diagnostics thrown away is
+// unsupportable: when it refuses to bind, or a pane dies on exec, this file is
+// the only place that says why.
+func daemonLog() (string, *os.File, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	dir = filepath.Join(dir, "hv")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", nil, err
+	}
+	name := "daemon.log"
+	if inst := strings.TrimSpace(os.Getenv(daemon.InstanceEnv)); inst != "" {
+		name = "daemon-" + filepath.Base(inst) + ".log"
+	}
+	path := filepath.Join(dir, name)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return "", nil, err
+	}
+	return path, f, nil
+}
+
+// ---------------------------------------------------------------------------
+// hv new
+// ---------------------------------------------------------------------------
+
+// runNew implements `hv new [flags] [-- command ...]`.
+//
+//	hv new                     a new session running the agent, attached
+//	hv new -name api           named, so `hv attach api` works
+//	hv new -dir ~/src/thing    the agent starts there
+//	hv new -d                  create it and do not attach
+//	hv new -- bash -l          run something else
+func runNew(args []string) int {
+	fs := newFlagSet("new")
+	name := fs.String("name", "", "session name (default: the directory's base name)")
+	dir := fs.String("dir", "", "working directory for the first pane (default: cwd)")
+	detached := fs.Bool("d", false, "create the session but do not attach")
+	cols := fs.Int("cols", 0, "initial width (default: this terminal's)")
+	rows := fs.Int("rows", 0, "initial height (default: this terminal's)")
+	if code, done := parseFlags(fs, args); done {
+		return code
+	}
+	command := fs.Args()
+	if len(command) == 0 {
+		command = loadConfig().PaneCommand()
+	}
+
+	cwd := *dir
+	if cwd == "" {
+		if wd, err := os.Getwd(); err == nil {
+			cwd = wd
+		}
+	}
+	if abs, err := filepath.Abs(cwd); err == nil {
+		cwd = abs
+	}
+	sessionName := *name
+	if sessionName == "" {
+		sessionName = filepath.Base(cwd)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	c, err := ensureDaemon(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+		return 1
+	}
+
+	w, h := terminalSize(*cols, *rows)
+	info, err := c.CreateSession(ctx, daemon.SessionCreateRequest{
+		Name:    sessionName,
+		CWD:     cwd,
+		Command: command,
+		Cols:    w,
+		Rows:    h,
+	})
+	if err != nil {
+		_ = c.Close()
+		fmt.Fprintf(os.Stderr, "hv: create session: %v\n", err)
+		return 1
+	}
+
+	if *detached {
+		_ = c.Close()
+		fmt.Printf("%s\t%s\n", info.ID, info.Name)
+		return 0
+	}
+	return attachTo(c, info.ID)
+}
+
+// ---------------------------------------------------------------------------
+// hv attach
+// ---------------------------------------------------------------------------
+
+// runAttach implements `hv attach [name-or-id]`.
+//
+// With no argument it attaches to the only session, or refuses and lists them if
+// there is more than one — guessing which of several live agents the user meant
+// is worse than asking.
+func runAttach(args []string) int {
+	fs := newFlagSet("attach")
+	if code, done := parseFlags(fs, args); done {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	c, err := dialDaemon(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hv: no daemon is running (start one with `hv new`): %v\n", err)
+		return 1
+	}
+	list, err := c.ListSessions(ctx)
+	if err != nil {
+		_ = c.Close()
+		fmt.Fprintf(os.Stderr, "hv: list sessions: %v\n", err)
+		return 1
+	}
+	want := ""
+	if fs.NArg() > 0 {
+		want = fs.Arg(0)
+	}
+	id, err := pickSession(list, want)
+	if err != nil {
+		_ = c.Close()
+		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+		if len(list) > 0 {
+			printSessions(os.Stderr, list)
+		}
+		return 1
+	}
+	return attachTo(c, id)
+}
+
+// pickSession resolves a user-typed session reference.
+//
+// Exact ID first, then exact name, then unique prefix of either. A prefix that
+// matches two sessions is an error, never a coin flip: the two candidates are
+// somebody's two live agents.
+func pickSession(list []daemon.SessionInfo, want string) (string, error) {
+	if len(list) == 0 {
+		return "", errors.New("no sessions")
+	}
+	if want == "" {
+		if len(list) == 1 {
+			return list[0].ID, nil
+		}
+		return "", fmt.Errorf("%d sessions — name one", len(list))
+	}
+	for _, s := range list {
+		if s.ID == want || s.Name == want {
+			return s.ID, nil
+		}
+	}
+	var hits []daemon.SessionInfo
+	for _, s := range list {
+		if strings.HasPrefix(s.ID, want) || strings.HasPrefix(s.Name, want) {
+			hits = append(hits, s)
+		}
+	}
+	switch len(hits) {
+	case 0:
+		return "", fmt.Errorf("no session matches %q", want)
+	case 1:
+		return hits[0].ID, nil
+	default:
+		return "", fmt.Errorf("%q matches %d sessions — be more specific", want, len(hits))
+	}
+}
+
+// ---------------------------------------------------------------------------
+// hv ls
+// ---------------------------------------------------------------------------
+
+// runLs implements `hv ls`. It deliberately does NOT start a daemon: "what is
+// running?" must be answerable without changing what is running.
+func runLs(args []string) int {
+	fs := newFlagSet("ls")
+	if code, done := parseFlags(fs, args); done {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := dialDaemon(ctx)
+	if err != nil {
+		// Only a daemon that genuinely is not there is "not running". Any
+		// other failure — a pipe we refuse to trust, a permission problem — is
+		// reported as itself: reporting it as "no daemon" sent me hunting a
+		// missing process when the real message was right there.
+		if errors.Is(err, daemon.ErrNotRunning) {
+			fmt.Println("no hv daemon running")
+			return 0
+		}
+		fmt.Fprintf(os.Stderr, "hv: cannot reach the daemon: %v\n", err)
+		return 1
+	}
+	defer c.Close()
+	list, err := c.ListSessions(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hv: list sessions: %v\n", err)
+		return 1
+	}
+	if len(list) == 0 {
+		fmt.Println("no sessions")
+		return 0
+	}
+	printSessions(os.Stdout, list)
+	return 0
+}
+
+func printSessions(w *os.File, list []daemon.SessionInfo) {
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NAME\tID\tPANES\tATTACHED\tCWD")
+	for _, s := range list {
+		cwd := s.CWD
+		if cwd == "" && len(s.Panes) > 0 {
+			cwd = s.Panes[0].CWD
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\n", s.Name, s.ID, len(s.Panes), s.Attached, cwd)
+	}
+	_ = tw.Flush()
+}
+
+// ---------------------------------------------------------------------------
+// hv kill
+// ---------------------------------------------------------------------------
+
+// runKill implements `hv kill <name-or-id>...`.
+//
+// It takes an explicit target and has no "all" flag. Killing a session kills
+// live coding agents mid-task; that is not a thing to make convenient.
+func runKill(args []string) int {
+	fs := newFlagSet("kill")
+	force := fs.Bool("f", false, "kill panes that do not exit on request")
+	if code, done := parseFlags(fs, args); done {
+		return code
+	}
+	if fs.NArg() == 0 {
+		fmt.Fprintln(os.Stderr, "hv: kill needs a session name or id")
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, err := dialDaemon(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hv: no daemon is running: %v\n", err)
+		return 1
+	}
+	defer c.Close()
+	list, err := c.ListSessions(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hv: list sessions: %v\n", err)
+		return 1
+	}
+	rc := 0
+	for _, want := range fs.Args() {
+		id, err := pickSession(list, want)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+			rc = 1
+			continue
+		}
+		if err := c.KillSession(ctx, id, *force); err != nil {
+			fmt.Fprintf(os.Stderr, "hv: kill %s: %v\n", want, err)
+			rc = 1
+			continue
+		}
+		fmt.Printf("killed %s\n", want)
+	}
+	return rc
+}
+
+// ---------------------------------------------------------------------------
+// shared
+// ---------------------------------------------------------------------------
+
+// newFlagSet builds a subcommand flag set. ContinueOnError so a bad flag is a
+// usage exit, not a panic, and so -h is distinguishable from a mistake.
+func newFlagSet(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	return fs
+}
+
+// parseFlags parses and reports whether the caller should stop: -h exits 0, a
+// bad flag exits 2.
+func parseFlags(fs *flag.FlagSet, args []string) (int, bool) {
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0, true
+		}
+		return 2, true
+	}
+	return 0, false
+}
+
+// terminalSize is the session's initial grid.
+//
+// Best effort on purpose: the Console reports its true viewport to the Manager
+// the moment it attaches, so an initial guess that is wrong costs one resize,
+// and a zero here means "the daemon's documented default" rather than a
+// zero-sized session.
+func terminalSize(cols, rows int) (int, int) {
+	// Ask the terminal first. COLUMNS and LINES are shell variables that most
+	// shells do not export and PowerShell does not set at all, so on Windows
+	// every new pane used to start at the 80x24 fallback and the agent drew its
+	// first screen for a window it was not in.
+	if cols <= 0 || rows <= 0 {
+		for _, f := range []*os.File{os.Stdout, os.Stderr, os.Stdin} {
+			if w, h, err := term.GetSize(f.Fd()); err == nil && w > 0 && h > 0 {
+				if cols <= 0 {
+					cols = w
+				}
+				if rows <= 0 {
+					rows = h
+				}
+				break
+			}
+		}
+	}
+	if cols <= 0 {
+		cols = envInt("COLUMNS")
+	}
+	if rows <= 0 {
+		rows = envInt("LINES")
+	}
+	return cols, rows
+}
+
+func envInt(key string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
+}
+
+// ---------------------------------------------------------------------------
+// hv kill-daemon
+// ---------------------------------------------------------------------------
+
+// runKillDaemon implements `hv kill-daemon`.
+//
+// Without -f the daemon REFUSES while any session is alive, and that refusal is
+// the feature: the daemon is autostarted behind the user's back, so the command
+// that stops it must not be able to take a working agent with it by accident.
+func runKillDaemon(args []string) int {
+	fs := newFlagSet("kill-daemon")
+	force := fs.Bool("f", false, "stop even with sessions still alive (kills their panes)")
+	if code, done := parseFlags(fs, args); done {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	c, err := dialDaemon(ctx)
+	if err != nil {
+		if errors.Is(err, daemon.ErrNotRunning) {
+			fmt.Println("no hv daemon running")
+			return 0
+		}
+		fmt.Fprintf(os.Stderr, "hv: cannot reach the daemon: %v\n", err)
+		return 1
+	}
+	defer c.Close()
+	if err := c.Shutdown(ctx, *force); err != nil {
+		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+		return 1
+	}
+	fmt.Println("daemon stopping")
+	return 0
+}

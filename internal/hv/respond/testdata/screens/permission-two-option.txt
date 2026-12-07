@@ -1,0 +1,17 @@
+# harness: claude-code
+# want: needs_input
+# how: derived. The permission menu with only Yes and No, which is the layout
+# claude-code.toml's approve_always guard is written for: no option on the
+# screen starts "Yes, ", so approve_always must not be offered at all rather
+# than pressing 2 for No.
+---
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+
+   rm -rf build
+   Delete the build directory
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No, and tell Claude what to do differently (esc)
+────────────────────────────────────────────────────────────────────────────────────────────────────
