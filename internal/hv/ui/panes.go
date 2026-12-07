@@ -71,6 +71,8 @@ type PaneLayout interface {
 // and what the Manager last said about it.
 type paneSlot struct {
 	id      session.PaneID
+	sid     session.ID  // the session this pane belongs to
+	caption string      // grid: the agent's name, shown instead of the pane title
 	outer   pane.Region // including the border
 	content pane.Region // inside the border: where cells go
 	be      pane.PaneBackend
@@ -130,6 +132,12 @@ type paneView struct {
 	// consulted when the geometry cannot say (see zoomState), and it is this
 	// view's own intent, never a claim about the session.
 	zoomWant bool
+
+	// The grid: every agent on one screen. See grid.go.
+	grid       bool
+	gridList   []session.Info // every session, in tab order
+	gridHidden int            // agents that did not fit
+	gridSig    string         // the tile sizes last reported to the Manager
 }
 
 func newPaneView(mgr session.Manager, client string) *paneView {
@@ -149,6 +157,16 @@ func newPaneView(mgr session.Manager, client string) *paneView {
 
 // open points the view at a session and forces a full repaint.
 func (pv *paneView) open(id session.ID) {
+	if pv.grid {
+		// The slot table is the grid's tiles, and its ids are not pane ids.
+		pv.grid = false
+		pv.gridSig = ""
+		pv.slots = nil
+		pv.dispFor = ""
+		pv.copy = nil
+		pv.status = ""
+		pv.disp.SetMode(input.ModePassthrough)
+	}
 	if pv.sid != id {
 		pv.info = session.Info{}
 		pv.primed = false
@@ -188,6 +206,18 @@ func (pv *paneView) mode() input.Mode { return pv.disp.Mode() }
 // Border, cursor and input all read this one function, so what takes the keys
 // is always the pane drawn as focused.
 func (pv *paneView) focused() session.PaneID {
+	if pv.grid {
+		want := gridSlotID(pv.sid)
+		for _, s := range pv.slots {
+			if s.id == want {
+				return want
+			}
+		}
+		if len(pv.slots) > 0 {
+			return pv.slots[0].id
+		}
+		return ""
+	}
 	if id := pv.info.Focused; id != "" {
 		for _, s := range pv.slots {
 			if s.id == id {
@@ -402,6 +432,10 @@ func borderInset(outer pane.Region) pane.Region {
 // Info — the same degrade rule the Inbox uses — and records the error for the
 // status bar.
 func (pv *paneView) sync(ctx context.Context) {
+	if pv.mgr != nil && pv.grid {
+		pv.syncGrid(ctx)
+		return
+	}
 	if pv.mgr == nil || pv.sid == "" {
 		return
 	}
@@ -434,13 +468,17 @@ func (pv *paneView) managerGet(ctx context.Context) (info session.Info, err erro
 	return pv.mgr.Get(ctx, pv.sid)
 }
 
-func (pv *paneView) managerBackend(id session.PaneID) (be pane.PaneBackend) {
+func (pv *paneView) managerBackend(id session.PaneID) pane.PaneBackend {
+	return pv.backendOf(pv.sid, id)
+}
+
+func (pv *paneView) backendOf(sid session.ID, id session.PaneID) (be pane.PaneBackend) {
 	defer func() {
 		if r := recover(); r != nil {
 			be = nil // paintMissing says so on screen; a blank pane would not
 		}
 	}()
-	b, ok := pv.mgr.Backend(pv.sid, id)
+	b, ok := pv.mgr.Backend(sid, id)
 	if !ok {
 		return nil
 	}
@@ -471,6 +509,9 @@ func sameShape(a, b session.Info) bool {
 // buildSlots recomputes the slot table from the current Info and geometry. It
 // returns false when there is nothing to paint.
 func (pv *paneView) buildSlots() bool {
+	if pv.grid {
+		return pv.buildGridSlots()
+	}
 	outer := pv.outer()
 	rs, note := pv.rects(pv.info, outer)
 	pv.note = note
@@ -483,7 +524,7 @@ func (pv *paneView) buildSlots() bool {
 			// Hidden behind a zoom, per layout.Tree.Geometry.
 			continue
 		}
-		s := paneSlot{id: pi.ID, outer: r, content: borderInset(r), info: pi}
+		s := paneSlot{id: pi.ID, sid: pv.sid, outer: r, content: borderInset(r), info: pi}
 		if pv.mgr != nil {
 			s.be = pv.managerBackend(pi.ID)
 		}
@@ -511,7 +552,7 @@ func sameSlots(a, b []paneSlot) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].id != b[i].id || a[i].outer != b[i].outer || a[i].be != b[i].be ||
+		if a[i].id != b[i].id || a[i].caption != b[i].caption || a[i].outer != b[i].outer || a[i].be != b[i].be ||
 			a[i].cols != b[i].cols || a[i].rows != b[i].rows {
 			return false
 		}
@@ -754,7 +795,10 @@ var (
 // that must never be dropped — why it exited, if it did.
 func paneLabel(s paneSlot, focused bool) string {
 	parts := []string{}
-	title := s.info.Title
+	title := s.caption
+	if title == "" {
+		title = s.info.Title
+	}
 	if title == "" {
 		if t, ok := s.be.(interface{ Title() string }); ok && s.be != nil {
 			title = t.Title()

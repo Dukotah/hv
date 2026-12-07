@@ -351,6 +351,11 @@ func (m *model) listLines(items []rank.Item, width int) []line {
 // because a screen where four headers compete has no headline at all.
 func renderSection(b rank.Bucket, n, width int) string {
 	label := strings.ToUpper(string(b))
+	if b == rank.BucketDone {
+		// The bucket holds agents that are idle, not only ones that completed
+		// something: a fresh agent nobody has asked anything is in it too.
+		label = "READY FOR YOU"
+	}
 	if b == rank.BucketBlocked {
 		head := truncate(fmt.Sprintf("▌ %s (%d) ", label, n), width)
 		return styBand.Render(padRight(head, width))

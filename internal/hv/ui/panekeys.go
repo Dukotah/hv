@@ -145,6 +145,7 @@ const (
 	paneStay     paneAction = iota // nothing further
 	paneConsole                    // leave the pane view for the Inbox
 	paneProjects                   // leave it for the project picker
+	paneGrid                       // turn the grid on or off
 )
 
 // key routes one key press. It returns the outcome and a tea.Cmd for whatever
@@ -215,6 +216,24 @@ func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
 		pv.status = ""
 		return paneConsole, nil
 
+	case input.ActGrid:
+		pv.status = ""
+		return paneGrid, nil
+
+	case input.ActSplitRight, input.ActSplitDown:
+		if pv.grid {
+			pv.status = "open this agent first (" + pv.prefixHint("z") + "), then split it"
+			pv.scr.dirty = true
+			return paneStay, nil
+		}
+		return pv.split(res.Action)
+	}
+	return pv.act2(res)
+}
+
+// split adds a pane beside or below the focused one.
+func (pv *paneView) split(a input.Action) (paneAction, tea.Cmd) {
+	switch a {
 	case input.ActSplitRight:
 		return paneStay, pv.mgrCmd("split", func(ctx context.Context) error {
 			_, err := pv.mgr.NewPane(ctx, pv.sid, session.PaneSpec{
@@ -229,14 +248,25 @@ func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
 			})
 			return err
 		})
+	}
+	return paneStay, nil
+}
 
+// act2 is the rest of act: the actions that mean the same thing in the grid.
+func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
+	switch res.Action {
 	case input.ActClosePane:
-		id := pv.focused()
+		sid, id := pv.target()
 		return paneStay, pv.mgrCmd("close", func(ctx context.Context) error {
-			return pv.mgr.ClosePane(ctx, pv.sid, id)
+			return pv.mgr.ClosePane(ctx, sid, id)
 		})
 
 	case input.ActZoom:
+		if pv.grid {
+			// In the grid, zoom means "this agent, full screen".
+			sid := pv.sid
+			return paneStay, func() tea.Msg { return paneSessionMsg{ID: sid} }
+		}
 		id := pv.focused()
 		_, zoomed := pv.zoomState()
 		want := !zoomed
@@ -263,8 +293,16 @@ func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
 		return pv.focusIndex(res.Arg - 1)
 
 	case input.ActNextSession:
+		if pv.grid {
+			pv.gridStep(1)
+			return paneStay, nil
+		}
 		return paneStay, pv.sessionStepCmd(1)
 	case input.ActPrevSession:
+		if pv.grid {
+			pv.gridStep(-1)
+			return paneStay, nil
+		}
 		return paneStay, pv.sessionStepCmd(-1)
 
 	case input.ActPasteClipboard:
@@ -514,6 +552,13 @@ func (pv *paneView) mgrCmd(verb string, fn func(context.Context) error) tea.Cmd 
 }
 
 func (pv *paneView) focusCmd(id session.PaneID) tea.Cmd {
+	if pv.grid {
+		// Focus in the grid is this view's own: which tile has the keyboard.
+		if s, ok := pv.slot(id); ok {
+			pv.gridFocus(s.sid)
+		}
+		return nil
+	}
 	return pv.mgrCmd("focus", func(ctx context.Context) error {
 		return pv.mgr.Focus(ctx, pv.sid, id)
 	})

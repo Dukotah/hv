@@ -77,6 +77,7 @@ const (
 	actNew      action = "new"
 	actProjects action = "projects" // open the project picker
 	actSettings action = "settings" // open the settings screen
+	actGrid     action = "grid"     // every agent on one screen
 	actStop     action = "stop"
 	actRespawn  action = "respawn"
 	actFilter   action = "filter"      // open the filter box
@@ -161,6 +162,8 @@ var bindings = []binding{
 		desc: "new session: an hv pane with a daemon, else a background agent"},
 	{keys: []string{"o"}, modes: inList, act: actProjects,
 		desc: "open a project: pick a repository, get the agent in it"},
+	{keys: []string{"a"}, modes: inList, act: actGrid,
+		desc: "all agents on one screen (the grid)"},
 	{keys: []string{","}, modes: inList, act: actSettings,
 		desc: "settings: skip permission prompts, mouse, banner"},
 	{keys: []string{"s"}, modes: inList, act: actStop, desc: "stop the focused session"},
@@ -269,9 +272,9 @@ func helpLines() []string {
 // hintLine is the footer's one-line reminder: the handful of bindings a new user
 // needs, pulled from the same table so it cannot name a key that does not exist.
 func hintLine() string {
-	want := []action{actDown, actActivate, actNew, actProjects, actSettings, actFilter, actHelp, actQuit}
+	want := []action{actDown, actActivate, actNew, actProjects, actGrid, actSettings, actFilter, actHelp, actQuit}
 	short := map[action]string{
-		actDown: "move", actActivate: "open", actNew: "new", actProjects: "projects", actSettings: "settings",
+		actDown: "move", actActivate: "open", actNew: "new", actProjects: "projects", actGrid: "all", actSettings: "settings",
 		actFilter: "filter", actHelp: "help", actQuit: "quit",
 	}
 	parts := make([]string, 0, len(want))

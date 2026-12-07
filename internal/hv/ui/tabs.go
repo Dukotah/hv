@@ -37,6 +37,7 @@ const (
 	tabConsole tabKind = iota
 	tabSession
 	tabNew
+	tabGrid
 )
 
 // paneTab is one agent in the tab strip.
@@ -58,6 +59,13 @@ const tabNameMax = 16
 // setSessions records the daemon's sessions in a stable order, so a tab keeps
 // its number for as long as its agent lives.
 func (m *model) setSessions(list []session.Info) {
+	m.sessions = sortedSessions(list)
+}
+
+// sortedSessions is the one order agents are shown in: oldest first, so a tab
+// keeps its number for as long as the agent lives. The grid uses it too, which
+// is what makes tile 2 and tab 2 the same agent.
+func sortedSessions(list []session.Info) []session.Info {
 	out := append([]session.Info(nil), list...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].Created.Equal(out[j].Created) {
@@ -65,7 +73,7 @@ func (m *model) setSessions(list []session.Info) {
 		}
 		return out[i].ID < out[j].ID
 	})
-	m.sessions = out
+	return out
 }
 
 // buildTabs is the strip's contents: every hv session, with the state the
@@ -122,6 +130,13 @@ func (pv *paneView) renderTabs() string {
 		return true
 	}
 	add(" ≡ agents ", styTitle, tabConsole, "")
+	if len(pv.tabs) > 1 {
+		st := styTitle
+		if pv.grid {
+			st = styTabCur
+		}
+		add(" ▦ grid ", st, tabGrid, "")
+	}
 	for i, t := range pv.tabs {
 		mark := ""
 		st := styTabIdle
@@ -152,7 +167,11 @@ func (pv *paneView) renderTabs() string {
 	if s, ok := pv.slot(pv.focused()); ok && s.info.Exited {
 		bits = append(bits, "focused pane "+exitSummary(s.info))
 	}
-	if len(pv.slots) > 1 {
+	switch {
+	case pv.grid && pv.gridHidden > 0:
+		bits = append(bits, fmt.Sprintf("%d more do not fit: alt+number shows one", pv.gridHidden))
+	case pv.grid:
+	case len(pv.slots) > 1:
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
 	}
 	for _, s := range []string{pv.note, pv.status} {
@@ -187,7 +206,13 @@ func (pv *paneView) tabClick(x int) (paneAction, tea.Cmd) {
 			return paneConsole, nil
 		case tabNew:
 			return paneProjects, nil
+		case tabGrid:
+			return paneGrid, nil
 		case tabSession:
+			if pv.grid {
+				pv.gridFocus(h.sid)
+				return paneStay, nil
+			}
 			if h.sid == pv.sid {
 				return paneStay, nil
 			}
@@ -209,6 +234,10 @@ func (m *model) directKey(key string) (tea.Cmd, bool) {
 			return nil
 		}
 		sid := tabs[i].ID
+		if m.panes.grid {
+			m.panes.gridFocus(sid)
+			return nil
+		}
 		if sid == m.panes.sid {
 			return nil
 		}
@@ -224,6 +253,8 @@ func (m *model) directKey(key string) (tea.Cmd, bool) {
 	case "alt+0":
 		m.leavePanes()
 		return nil, true
+	case "alt+g":
+		return m.toggleGrid(), true
 	case "ctrl+pgdown":
 		if n := len(tabs); n > 0 {
 			return goTo((at + 1) % n), true

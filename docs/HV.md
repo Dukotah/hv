@@ -136,7 +136,8 @@ Sessions are grouped into four buckets, in significance order:
 - **waiting on you** — blocked on a question, an approval, or a usage limit. The
   only loud thing on the screen: an amber full-width band, a `!` in the gutter, and
   a `N WAITING` badge in the status bar.
-- **finished** — done or idle, ready for a new task (`✓`).
+- **finished** — done or idle, ready for a new task (`✓`). Its heading on screen
+  reads `READY FOR YOU`, because an agent nobody has asked anything is in it too.
 - **working** — leave them alone. Deliberately faint and unmarked.
 - **unknown** — state could not be read.
 
@@ -156,6 +157,7 @@ under your hand never moves what `enter` is pointing at.
 | `enter` | open the agent (an hv pane, a background agent, or its tmux pane) |
 | `n` | new session: an hv pane with a daemon, else a background agent |
 | `o` | open a project: pick a repository, get the agent in it |
+| `a` | all agents on one screen (the grid) |
 | `,` | settings: skip permission prompts, mouse, banner |
 | `s` | stop the focused session |
 | `r` | respawn the focused session |
@@ -185,6 +187,7 @@ You do not need the prefix key to move between agents.
 | `alt+1` … `alt+9` | open the agent with that tab number |
 | `alt+0` | the agent list |
 | `ctrl+pgdown` / `ctrl+pgup` | next / previous agent |
+| `alt+g`, or click `▦ grid` | the grid on / off |
 | click a pane | focus it (when a session is split) |
 | mouse wheel | scroll the agent's history |
 
@@ -192,8 +195,29 @@ In the agent list: arrows move, `enter` or `→` opens, and the mouse works — 
 a row to select it, click it again to open it. The same goes for the project
 picker and the settings screen.
 
-To see two agents at once, split: `ctrl+]` then `|` (side by side) or `-`
-(stacked) starts a second agent in the same project next to the first.
+### The grid: every agent at once
+
+`a` in the agent list, `alt+g` inside an agent, or a click on `▦ grid` tiles the
+screen with one live tile per agent. One tile has the keyboard — the one with
+the heavy border — and everything you type goes to that agent.
+
+| Do this | To |
+| --- | --- |
+| click a tile | give it the keyboard |
+| `alt+1` … `alt+9` | give that agent's tile the keyboard |
+| `ctrl+pgdown` / `ctrl+pgup` | next / previous tile |
+| `ctrl+]` then an arrow | the tile in that direction |
+| `alt+g`, or `ctrl+]` then `z` | this agent on its own, full screen |
+| `alt+0` | the agent list |
+
+Each tile's border carries the agent's tab number, name and state, so `2 api ✓
+ready` in the grid is tab 2. Agents are resized to fit their tile, the same as
+in a split, and grow back when you open one on its own. A tile is never drawn
+smaller than 34 by 8 cells: on a small window the grid shows as many agents as
+fit and says how many it left out; `alt+number` brings any of them in.
+
+To put two agents from the SAME project side by side, split instead: `ctrl+]`
+then `|` (side by side) or `-` (stacked) starts a second agent next to the first.
 
 `,` in the agent list opens settings. **Skip permission prompts** starts new
 Claude agents with `--dangerously-skip-permissions`, so they keep working
@@ -236,6 +260,7 @@ key, except where a row says it repeats.
 | `n` | next session |
 | `p` | previous session |
 | `w` | the Console (session list + Inbox) |
+| `g` | grid: every agent on one screen, on/off |
 | `d` | detach, leaving everything running |
 | `[` | scrollback / copy mode |
 | `]` | paste the clipboard (bracketed) |
@@ -382,6 +407,7 @@ Works:
   project picker and `hv new` all make the same kind of session, and `enter` on
   any of them opens it.
 - **Scrollback and copy mode**, and history that survives the pane being resized.
+- **The grid**: every agent tiled on one screen, each one live and typeable.
 - `enter` on a **background** session suspends the console and hands the terminal
   to `claude attach`; on an **interactive** session inside tmux it jumps to that
   pane.

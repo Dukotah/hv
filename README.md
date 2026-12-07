@@ -42,6 +42,7 @@ In the Console:
 | `o` | pick a project and get an agent in it |
 | `n` | new agent here |
 | `/` | filter |
+| `a` | all your agents on one screen (the grid) |
 | `,` | settings (skip permission prompts, mouse, banner) |
 | `?` | every key |
 
@@ -52,6 +53,7 @@ Inside an agent, every ordinary key goes to the agent. To get around:
 | click a tab on the bottom row | switch agent |
 | `alt+1` … `alt+9`, `alt+0` | jump to an agent, or back to the list |
 | `ctrl+pgdown` / `ctrl+pgup` | next / previous agent |
+| `alt+g`, or click `▦ grid` | every agent tiled on one screen; click a tile to type in it |
 | mouse wheel | scroll the agent's history; `space` selects, `y` copies |
 | `ctrl+]` then `\|` or `-` | split: a second agent beside or below |
 | `ctrl+]` then `?` | everything else |

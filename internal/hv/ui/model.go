@@ -222,6 +222,49 @@ func (m *model) enterPanes(id session.ID) {
 	m.mode = modePanes
 }
 
+// paneOutcome does what the pane view asked for and could not do itself.
+func (m *model) paneOutcome(act paneAction, cmd tea.Cmd) tea.Cmd {
+	switch act {
+	case paneConsole:
+		m.leavePanes()
+	case paneProjects:
+		m.leavePanes()
+		return tea.Batch(cmd, m.openProjects())
+	case paneGrid:
+		return tea.Batch(cmd, m.toggleGrid())
+	}
+	return cmd
+}
+
+// enterGrid shows every agent on one screen, with the keyboard on id.
+func (m *model) enterGrid(id session.ID) {
+	if m.panes == nil {
+		return
+	}
+	if id == "" && len(m.sessions) > 0 {
+		id = m.sessions[0].ID
+	}
+	m.panes.openGrid(id)
+	m.panes.setSize(m.width, m.height)
+	m.panes.sync(context.Background())
+	m.paneTicks = 0
+	m.mode = modePanes
+}
+
+// toggleGrid flips between the grid and the focused agent on its own. It is
+// only called from the pane view, which is already ticking.
+func (m *model) toggleGrid() tea.Cmd {
+	if m.panes == nil {
+		return nil
+	}
+	if m.panes.grid {
+		m.enterPanes(m.panes.sid)
+	} else {
+		m.enterGrid(m.panes.sid)
+	}
+	return m.resizeCmd(m.width, m.height)
+}
+
 // leavePanes goes back to the Inbox. Per session's package doc this is a
 // DETACH: nothing is killed, and the panes keep running for the next attach.
 func (m *model) leavePanes() {
@@ -392,6 +435,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.paneTicks++
 		if m.paneTicks%paneSyncEvery == 0 {
 			m.panes.sync(context.Background())
+			// An agent started or ended, so the tiles moved: tell each one its
+			// new size.
+			if m.panes.gridStale() {
+				return m, tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd())
+			}
 		}
 		return m, m.paneTickCmd()
 
@@ -469,14 +517,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMsg:
 		if m.mode == modePanes && m.panes != nil {
 			act, cmd := m.panes.mouse(msg)
-			switch act {
-			case paneConsole:
-				m.leavePanes()
-			case paneProjects:
-				m.leavePanes()
-				return m, tea.Batch(cmd, m.openProjects())
-			}
-			return m, cmd
+			return m, m.paneOutcome(act, cmd)
 		}
 		return m.consoleMouse(msg)
 
@@ -546,10 +587,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 			act, cmd := m.panes.key(msg)
-			if act == paneConsole {
-				m.leavePanes()
-			}
-			return m, cmd
+			return m, m.paneOutcome(act, cmd)
 		}
 		return m.handleKey(msg)
 	}
@@ -565,6 +603,9 @@ func (m *model) resizeCmd(w, h int) tea.Cmd {
 	// Computed HERE, on the Update goroutine, because it reads the slot table
 	// that the render path owns. See paneView.drawSize for why the reported
 	// size is not the terminal's size.
+	if pv.grid {
+		return pv.gridResizeCmd()
+	}
 	cols, rows := pv.drawSize(w, h)
 	return func() (msg tea.Msg) {
 		defer func() {
@@ -714,6 +755,18 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case actGroup:
 		m.grouped = !m.grouped
 		return m, nil
+
+	case actGrid:
+		if !m.ownsPanes() || len(m.sessions) == 0 {
+			m.status = "no agents to show yet: press o to open a project"
+			return m, nil
+		}
+		var id session.ID
+		if it, ok := focusedItem(m.visible(), m.focusID); ok {
+			id, _ = m.ownedSession(it.Session)
+		}
+		m.enterGrid(id)
+		return m, tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd())
 
 	case actHelp:
 		if m.mode == modeHelp {

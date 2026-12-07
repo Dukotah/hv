@@ -122,6 +122,7 @@ const (
 	ActNextSession Action = "session.next"
 	ActPrevSession Action = "session.prev"
 	ActConsole     Action = "console"
+	ActGrid        Action = "grid"
 	ActDetach      Action = "detach"
 	ActHelp        Action = "help"
 
@@ -233,6 +234,7 @@ func DefaultBindings() []Binding {
 		{Keys: []string{"n"}, Modes: InCommand, Act: ActNextSession, Desc: "next session"},
 		{Keys: []string{"p"}, Modes: InCommand, Act: ActPrevSession, Desc: "previous session"},
 		{Keys: []string{"w"}, Modes: InCommand, Act: ActConsole, Desc: "the Console (session list + Inbox)"},
+		{Keys: []string{"g"}, Modes: InCommand, Act: ActGrid, Desc: "grid: every agent on one screen, on/off"},
 		{Keys: []string{"d"}, Modes: InCommand, Act: ActDetach, Desc: "detach, leaving everything running"},
 		{Keys: []string{"["}, Modes: InCommand, Act: ActEnterCopy, After: AfterCopy, Desc: "scrollback / copy mode"},
 		{Keys: []string{"]"}, Modes: InCommand, Act: ActPasteClipboard, Desc: "paste the clipboard (bracketed)"},

@@ -56,7 +56,8 @@ func (pv *paneView) enterScroll() tea.Cmd {
 	if pv.mgr == nil || pv.sid == "" {
 		return nil
 	}
-	sid, p, mgr := pv.sid, pv.focused(), pv.mgr
+	sid, p := pv.target()
+	mgr := pv.mgr
 	if p == "" {
 		pv.disp.SetMode(input.ModePassthrough)
 		return nil
