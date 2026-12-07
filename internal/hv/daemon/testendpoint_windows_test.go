@@ -91,7 +91,10 @@ func assertEndpointIsPrivate(t *testing.T, ep Endpoint) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(sddl, sid) {
+	// The built-in Administrator account (RID 500) is printed as the alias LA
+	// rather than as its SID, and that is the account a CI runner uses.
+	granted := strings.Contains(sddl, sid) || (strings.HasSuffix(sid, "-500") && strings.Contains(sddl, ";LA)"))
+	if !granted {
 		t.Errorf("DACL does not grant this account (%s): %s", sid, sddl)
 	}
 	// 5. SYSTEM is granted, in either alias or SID form.

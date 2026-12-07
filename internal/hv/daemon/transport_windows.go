@@ -332,6 +332,19 @@ func verifyPipeOwner(name string) error {
 	if err == nil && owner.Equals(system) {
 		return nil
 	}
+	// An elevated process does not own what it creates: Windows makes the
+	// Administrators group the owner instead. So from an "Run as administrator"
+	// terminal hv's own daemon looked like somebody else's and every command
+	// refused to talk to it. Accepting that owner is only done when this
+	// process is itself elevated — where any administrator could already do
+	// anything to it, so the pipe's owner being one adds no trust that was not
+	// already extended. An ordinary process still refuses it.
+	if windows.GetCurrentProcessToken().IsElevated() {
+		admins, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+		if err == nil && owner.Equals(admins) {
+			return nil
+		}
+	}
 	return fmt.Errorf("daemon: %s is owned by %s, not by this account (%s) — refusing to use a control pipe somebody else created",
 		name, owner.String(), me.User.Sid.String())
 }

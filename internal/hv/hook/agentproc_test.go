@@ -1,10 +1,14 @@
 package hook
 
 import (
+	"runtime"
 	"testing"
 )
 
 func TestAgentProcess(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("walks a fake /proc; the Windows walk reads the real process table")
+	}
 	tests := []struct {
 		name string
 		// chain is walked from the first element upward: pid, comm, ppid.

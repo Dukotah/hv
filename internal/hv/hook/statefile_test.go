@@ -407,6 +407,9 @@ func TestStale(t *testing.T) {
 }
 
 func TestProcessLive(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("reads a fake /proc; the Windows check reads the real process table")
+	}
 	root := t.TempDir()
 	old := procRoot
 	procRoot = root
