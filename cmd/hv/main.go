@@ -76,6 +76,8 @@ func main() {
 			os.Exit(runKillDaemon(os.Args[2:]))
 		case "upgrade":
 			os.Exit(runDaemonUpgrade(os.Args[2:]))
+		case "restart":
+			os.Exit(runRestart(os.Args[2:]))
 		case "restore":
 			os.Exit(runRestore(os.Args[2:]))
 		case "open":

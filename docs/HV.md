@@ -90,6 +90,8 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |
+| `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its Claude conversation continued. Asks first: whatever an agent is doing at that moment is interrupted. |
+| `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). `R` in the Console does the same. |
 | `hv hooks install` | teach Claude Code to report its state to `hv`. |
 | `hv hooks status` | is it installed, and current? Exit `0` yes, `1` no or stale. |
 | `hv hooks diff` | print the settings file `install` would write, and change nothing. |
@@ -478,8 +480,8 @@ are coarse or missing.
 **`the hv daemon is from an older build`** — you installed a new `hv` while the
 daemon from the previous one was still running, which is normal: the daemon is
 what keeps your agents alive. `hv` will not restart it for you, because that
-stops them. When you are ready, `hv kill-daemon -f`; the next `hv` starts a new
-one.
+stops them. When you are ready, `hv restart`: it restarts the daemon and starts
+every agent again in its folder, continuing each Claude conversation.
 
 **Empty list, "discovery failed"** — usually `claude` is not on your `PATH`; the
 console prints the source's own error, which says so. Run

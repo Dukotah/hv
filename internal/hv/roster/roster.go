@@ -118,6 +118,29 @@ func FromSessions(list []session.Info) []Entry {
 	return out
 }
 
+// FromDaemon is FromSessions for the list a daemon client is given.
+func FromDaemon(list []daemon.SessionInfo) []Entry {
+	out := make([]Entry, 0, len(list))
+	for _, in := range list {
+		for _, p := range in.Panes {
+			if p.Exited || len(p.Command) == 0 {
+				continue
+			}
+			name := in.Name
+			if name == "" {
+				name = in.ID
+			}
+			dir := p.CWD
+			if dir == "" {
+				dir = in.CWD
+			}
+			out = append(out, Entry{Name: name, Dir: dir, Command: append([]string(nil), p.Command...)})
+			break
+		}
+	}
+	return out
+}
+
 // Save records the agents running now.
 func Save(agents []Entry) error { return write("roster", agents) }
 

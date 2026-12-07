@@ -197,6 +197,7 @@ Inside an agent: ctrl+] then  d back to the Console · [ scrollback · | - split
 
 Closing the window never stops an agent. They run in a background daemon:
 
+  hv restart            restart the daemon on this build and bring every agent back
   hv kill-daemon        stop the daemon (refuses while agents are running)
   hv upgrade            reload the daemon without restarting agents (not on Windows)
 

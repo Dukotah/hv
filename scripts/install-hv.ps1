@@ -7,7 +7,7 @@
 # Safe to run while hv is running. Windows will not let a running program's
 # file be overwritten, but it will let it be renamed, so the old binary is moved
 # aside and the new one takes its name. The background daemon keeps running the
-# old build until you restart it (`hv kill-daemon`), and hv tells you when that
+# old build until you restart it (`hv restart`), and hv tells you when that
 # matters.
 param(
     [string]$Dir = (Join-Path $HOME 'bin'),

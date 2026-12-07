@@ -33,6 +33,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/hv/config"
 	"github.com/Dukotah/hv/internal/hv/daemon"
+	"github.com/Dukotah/hv/internal/hv/roster"
 )
 
 // defaultAgentCommand is what a pane runs when the user names no command.
@@ -57,7 +58,7 @@ func dialDaemon(ctx context.Context) (*daemon.Client, error) {
 	c, err := daemon.Dial(ctx, daemon.ClientOptions{Name: clientName()})
 	if err == nil && !c.Hello().Has(daemon.FeaturePaneInput) {
 		staleDaemonOnce.Do(func() {
-			staleDaemonNotice = "the hv daemon is from an older build: typing into agents will not work until you run `hv kill-daemon -f` (that stops the agents it is running)"
+			staleDaemonNotice = "the hv daemon is from an older build: typing into agents will not work until you run `hv restart` (it restarts your agents and continues their conversations)"
 			fmt.Fprintln(os.Stderr, "hv: "+staleDaemonNotice)
 		})
 	}
@@ -514,10 +515,96 @@ func runKillDaemon(args []string) int {
 		return 1
 	}
 	defer c.Close()
+	// Written from here as well as by the daemon, because the daemon being
+	// stopped may be a build from before it kept a roster at all.
+	saved := 0
+	if *force {
+		saved = saveRoster(ctx, c)
+	}
 	if err := c.Shutdown(ctx, *force); err != nil {
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
 		return 1
 	}
 	fmt.Println("daemon stopping")
+	if saved > 0 {
+		fmt.Printf("%d agent(s) were stopped with it. `hv restore` brings them back.\n", saved)
+	}
 	return 0
+}
+
+// saveRoster records the agents a daemon is running, just before it is told to
+// stop. It returns how many there were.
+func saveRoster(ctx context.Context, c *daemon.Client) int {
+	list, err := c.ListSessions(ctx)
+	if err != nil {
+		return 0
+	}
+	agents := roster.FromDaemon(list)
+	if err := roster.Save(agents); err != nil {
+		fmt.Fprintf(os.Stderr, "hv: could not save the agent list: %v\n", err)
+		return 0
+	}
+	return len(agents)
+}
+
+// runRestart implements `hv restart`: stop the daemon, start the one this
+// binary is, and bring every agent back.
+//
+// It is what `hv upgrade` cannot be on Windows. Nothing survives the restart
+// in memory — the agent processes are stopped and started — but Claude Code
+// keeps each conversation on disk, so every agent comes back in its folder
+// with its conversation continued. Work an agent was in the middle of is
+// interrupted, and the command says so before it does anything.
+func runRestart(args []string) int {
+	fs := newFlagSet("restart")
+	yes := fs.Bool("y", false, "do not ask before interrupting agents that are running")
+	if code, done := parseFlags(fs, args); done {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	c, err := dialDaemon(ctx)
+	switch {
+	case errors.Is(err, daemon.ErrNotRunning):
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "hv: cannot reach the daemon: %v\n", err)
+		return 1
+	default:
+		list, _ := c.ListSessions(ctx)
+		if n := len(roster.FromDaemon(list)); n > 0 && !*yes {
+			fmt.Printf("This stops %d agent(s) and starts them again. Each conversation continues,\n", n)
+			fmt.Print("but anything an agent is doing right now is interrupted. Go ahead? [y/N] ")
+			var answer string
+			_, _ = fmt.Scanln(&answer)
+			if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+				_ = c.Close()
+				fmt.Println("left everything as it was")
+				return 0
+			}
+		}
+		saveRoster(ctx, c)
+		err := c.Shutdown(ctx, true)
+		_ = c.Close()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+			return 1
+		}
+		// Wait for it to be gone: starting the new one while the old still
+		// holds the endpoint would just reconnect to the old one.
+		gone := false
+		for i := 0; i < 150 && !gone; i++ {
+			time.Sleep(100 * time.Millisecond)
+			probe, err := daemon.Dial(ctx, daemon.ClientOptions{Name: clientName()})
+			if err != nil {
+				gone = true
+				break
+			}
+			_ = probe.Close()
+		}
+		if !gone {
+			fmt.Fprintln(os.Stderr, "hv: the old daemon did not stop; nothing was restarted. `hv restore` brings the agents back once it has.")
+			return 1
+		}
+	}
+	return runRestore(nil)
 }
