@@ -25,6 +25,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/hv/actions"
 	"github.com/Dukotah/hv/internal/hv/fleet"
+	"github.com/Dukotah/hv/internal/hv/roster"
 	"github.com/Dukotah/hv/internal/hv/session"
 )
 
@@ -60,6 +61,9 @@ type Options struct {
 	// Notice is shown in the status bar at startup: something the user must
 	// know that was found out before the Console drew.
 	Notice string
+	// Lost is the agents that were running when hv last stopped without
+	// shutting them down. The Console offers to bring them back.
+	Lost []roster.Entry
 }
 
 // Run starts the console and blocks until the user quits.

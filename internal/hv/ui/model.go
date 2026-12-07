@@ -15,6 +15,7 @@ import (
 	"github.com/Dukotah/hv/internal/hv/fleet"
 	"github.com/Dukotah/hv/internal/hv/projects"
 	"github.com/Dukotah/hv/internal/hv/rank"
+	"github.com/Dukotah/hv/internal/hv/roster"
 	"github.com/Dukotah/hv/internal/hv/session"
 )
 
@@ -78,7 +79,10 @@ type model struct {
 	// rule is that a failed poll costs freshness, not the screen.
 	items  []rank.Item
 	counts map[rank.Bucket]int
-	lastOK time.Time
+	// lost is the last run's agents, offered back until restored or dismissed.
+	lost      []roster.Entry
+	restoring bool
+	lastOK    time.Time
 
 	// focusID is the pin. Not an index. Ever.
 	focusID string
@@ -155,6 +159,7 @@ func newModel(opts Options) *model {
 
 		projectRoots: opts.ProjectRoots,
 		status:       opts.Notice,
+		lost:         opts.Lost,
 	}
 	m.cfg, _ = config.LoadFile()
 	m.baseCommand = opts.PaneCommand
@@ -456,6 +461,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case restoredMsg:
+		m.restoring = false
+		m.status = msg.summary()
+		if msg.failed == 0 {
+			m.lost = nil
+			if err := roster.Forget(); err != nil {
+				m.status += " (could not clear the list: " + err.Error() + ")"
+			}
+		}
+		return m, tea.Batch(m.ownersCmd(), m.scanCmd())
+
 	case projectsMsg:
 		m.projList, m.projLoading = msg.list, false
 		if m.projIdx >= len(m.shownProjects()) {
@@ -670,6 +686,20 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeSettings {
 		return m.handleSettingsKey(key.String())
+	}
+	if m.mode == modeList && len(m.lostShown()) > 0 {
+		switch key.String() {
+		case "R", "shift+r":
+			return m, m.restoreCmd()
+		case "X", "shift+x":
+			n := len(m.lost)
+			m.lost = nil
+			m.status = fmt.Sprintf("forgot %d agent(s) from last time", n)
+			if err := roster.Forget(); err != nil {
+				m.status = "could not forget them: " + err.Error()
+			}
+			return m, nil
+		}
 	}
 	cmd := mapKey(key.String(), key.Key().Text, m.mode)
 	if m.mode == modeProjects {

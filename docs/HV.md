@@ -408,6 +408,9 @@ Works:
   any of them opens it.
 - **Scrollback and copy mode**, and history that survives the pane being resized.
 - **The grid**: every agent tiled on one screen, each one live and typeable.
+- **Bringing agents back**: after a reboot, a crash or a forced daemon restart,
+  the Console says which agents were running and `R` (or `hv restore`) starts
+  them again in the same folders, continuing each Claude conversation.
 - `enter` on a **background** session suspends the console and hands the terminal
   to `claude attach`; on an **interactive** session inside tmux it jumps to that
   pane.

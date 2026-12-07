@@ -160,6 +160,9 @@ func (m *model) render() string {
 	if b := renderBanner(width, height); b != "" && !m.cfg.NoBanner {
 		header = b + "\n" + header
 	}
+	if offer := m.renderLost(width); offer != "" && m.mode == modeList {
+		header += "\n" + offer
+	}
 	m.listTop = lipgloss.Height(header)
 	footer := m.renderFooter(width)
 	bodyHeight := height - lipgloss.Height(header) - lipgloss.Height(footer)
@@ -656,7 +659,7 @@ func (m *model) footerRight() (string, lipgloss.Style) {
 func countsLine(counts map[rank.Bucket]int) string {
 	labels := map[rank.Bucket]string{
 		rank.BucketBlocked: "waiting",
-		rank.BucketDone:    "finished",
+		rank.BucketDone:    "ready",
 		rank.BucketWorking: "working",
 		rank.BucketUnknown: "unknown",
 	}

@@ -16,6 +16,10 @@ import (
 // people run next to their source code, so it does not do that. Identification
 // works from the image name and path, and the Claude Code listing already
 // supplies the working directory for the sessions it knows.
+//
+// The one place arguments are consulted is to drop Claude's own service
+// processes, and that asks the kernel for the command line (winproc.Args)
+// rather than reading the process.
 func platformProcs(ctx context.Context) ([]Proc, error) {
 	snap, err := winproc.Snapshot()
 	if err != nil {
@@ -30,6 +34,11 @@ func platformProcs(ctx context.Context) ([]Proc, error) {
 		// every poll for names that can never be an agent. Only candidates pay.
 		if !agentImageNames[e.Name] {
 			continue
+		}
+		if e.Name == "claude" {
+			if args, ok := winproc.Args(e.PID); ok && isClaudeService(args) {
+				continue
+			}
 		}
 		p := Proc{PID: e.PID, PPID: e.PPID, Comm: e.Name}
 		if d, ok := winproc.Query(e.PID); ok {
@@ -79,6 +88,28 @@ func dropClaudePlumbing(in []Proc) []Proc {
 		out = append(out, p)
 	}
 	return out
+}
+
+// isClaudeService reports whether a claude command line is one of its own
+// background services rather than an agent somebody is talking to.
+//
+// `claude daemon run` is the supervisor Claude Code leaves behind for its
+// background sessions. It outlives the session that started it, so it has no
+// claude parent and dropClaudePlumbing cannot tell it from an agent: it sat in
+// the Inbox as "pid:22924 · state unknown" for as long as the machine was up.
+//
+// `claude agents` is hv's own question to Claude Code, asked on every poll. It
+// lives for a moment, and for that moment the process scan listed the question
+// as one more agent in an unknown state.
+func isClaudeService(args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	switch args[1] {
+	case "daemon", "agents", "update", "doctor", "mcp":
+		return true
+	}
+	return false
 }
 
 // agentImageNames are the image names worth opening a handle for. It is a

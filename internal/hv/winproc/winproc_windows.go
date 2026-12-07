@@ -114,3 +114,45 @@ func Query(pid int) (d Detail, ok bool) {
 // stillActive is STILL_ACTIVE (STATUS_PENDING), the exit code of a process
 // that has not exited.
 const stillActive = 259
+
+// Args is a process's command line, split into arguments.
+//
+// It asks the kernel (NtQueryInformationProcess, ProcessCommandLineInformation)
+// with the same limited-query handle Query uses. It does NOT read the target's
+// memory: no PROCESS_VM_READ, no ReadProcessMemory — which is the behaviour
+// endpoint security flags, and which this package does not do.
+func Args(pid int) ([]string, bool) {
+	if pid <= 0 {
+		return nil, false
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return nil, false
+	}
+	defer windows.CloseHandle(h) //nolint:errcheck
+
+	// The answer is a UNICODE_STRING header followed by the characters it
+	// points at, both inside the buffer handed in.
+	buf := make([]byte, 2048)
+	for try := 0; try < 3; try++ {
+		var need uint32
+		err := windows.NtQueryInformationProcess(h, windows.ProcessCommandLineInformation,
+			unsafe.Pointer(&buf[0]), uint32(len(buf)), &need)
+		if err == nil {
+			line := (*windows.NTUnicodeString)(unsafe.Pointer(&buf[0])).String()
+			if line == "" {
+				return nil, false
+			}
+			args, err := windows.DecomposeCommandLine(line)
+			if err != nil || len(args) == 0 {
+				return nil, false
+			}
+			return args, true
+		}
+		if int(need) <= len(buf) {
+			return nil, false
+		}
+		buf = make([]byte, need)
+	}
+	return nil, false
+}

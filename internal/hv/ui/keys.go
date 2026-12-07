@@ -272,10 +272,12 @@ func helpLines() []string {
 // hintLine is the footer's one-line reminder: the handful of bindings a new user
 // needs, pulled from the same table so it cannot name a key that does not exist.
 func hintLine() string {
-	want := []action{actDown, actActivate, actNew, actProjects, actGrid, actSettings, actFilter, actHelp, actQuit}
+	// Six, not every key: the footer shares its row with the counts, and a hint
+	// that ends in an ellipsis teaches nothing. `?` has the rest.
+	want := []action{actActivate, actProjects, actGrid, actSettings, actHelp, actQuit}
 	short := map[action]string{
-		actDown: "move", actActivate: "open", actNew: "new", actProjects: "projects", actGrid: "all", actSettings: "settings",
-		actFilter: "filter", actHelp: "help", actQuit: "quit",
+		actActivate: "open", actProjects: "projects", actGrid: "all at once", actSettings: "settings",
+		actHelp: "all keys", actQuit: "quit",
 	}
 	parts := make([]string, 0, len(want))
 	for _, a := range want {
@@ -284,9 +286,6 @@ func hintLine() string {
 				continue
 			}
 			k := prettyKey(b.keys[0])
-			if a == actDown {
-				k = "j/k"
-			}
 			parts = append(parts, k+" "+short[a])
 			break
 		}

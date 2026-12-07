@@ -46,6 +46,7 @@ import (
 	"github.com/Dukotah/hv/internal/hv/hook"
 	"github.com/Dukotah/hv/internal/hv/rank"
 	"github.com/Dukotah/hv/internal/hv/remote"
+	"github.com/Dukotah/hv/internal/hv/roster"
 	"github.com/Dukotah/hv/internal/hv/session"
 	"github.com/Dukotah/hv/internal/hv/ui"
 )
@@ -75,6 +76,8 @@ func main() {
 			os.Exit(runKillDaemon(os.Args[2:]))
 		case "upgrade":
 			os.Exit(runDaemonUpgrade(os.Args[2:]))
+		case "restore":
+			os.Exit(runRestore(os.Args[2:]))
 		case "open":
 			os.Exit(runOpen(os.Args[2:]))
 		case "config":
@@ -163,6 +166,11 @@ func main() {
 
 	uiOpts.Sources = srcs
 	uiOpts.Notice = staleDaemonNotice
+	if uiOpts.Manager != nil {
+		// Read after the daemon is up: starting one is what moves the last
+		// run's agents into this list.
+		uiOpts.Lost = roster.Lost()
+	}
 	if err := ui.Run(uiOpts); err != nil {
 		fatal(err)
 	}
@@ -580,8 +588,31 @@ func runDaemon(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Remember what is running, so a daemon that dies with agents in it can
+	// offer them back. An image that adopted its predecessor's panes lost
+	// nothing, so it has nothing to move aside.
+	if !adopted.Adopted {
+		if n, err := roster.Rotate(); err != nil {
+			log.Warn("hv daemon: could not keep the last run's agent list", "err", err)
+		} else if n > 0 {
+			log.Info("hv daemon: agents were running when hv last stopped; `hv restore` brings them back", "agents", n)
+		}
+	}
+	rosterCtx, stopRoster := context.WithCancel(context.Background())
+	rosterDone := make(chan struct{})
+	go func() {
+		defer close(rosterDone)
+		roster.Watch(rosterCtx, mgr, 2*time.Second, func(err error) {
+			log.Debug("hv daemon: could not save the agent list", "err", err)
+		})
+	}()
+
 	fmt.Printf("hv daemon listening on %s\n", endpoint)
 	serveErr := srv.Serve(ctx)
+	// Before anything is shut down: a roster emptied by our own shutdown would
+	// say nothing was running.
+	stopRoster()
+	<-rosterDone
 
 	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -190,6 +190,7 @@ hv — one terminal for all your coding agents
   hv attach [name]      open a running agent
   hv ls                 list the agents hv is running
   hv kill <name>...     stop one
+  hv restore            bring back the agents that were running when hv last stopped
 
 In the Console:  enter open · n new · o projects · / filter · ? all keys · q quit
 Inside an agent: ctrl+] then  d back to the Console · [ scrollback · | - split · ? all keys

@@ -532,7 +532,7 @@ func TestCountsLine(t *testing.T) {
 		{"empty", map[rank.Bucket]int{}, "nothing running"},
 		{"all buckets in significance order", map[rank.Bucket]int{
 			rank.BucketWorking: 4, rank.BucketBlocked: 2, rank.BucketDone: 1,
-		}, "2 waiting · 1 finished · 4 working"},
+		}, "2 waiting · 1 ready · 4 working"},
 		{"zeroes omitted", map[rank.Bucket]int{rank.BucketWorking: 3}, "3 working"},
 		{"unknown last", map[rank.Bucket]int{rank.BucketUnknown: 1, rank.BucketBlocked: 1}, "1 waiting · 1 unknown"},
 	}
