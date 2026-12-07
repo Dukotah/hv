@@ -368,6 +368,14 @@ func (mi *mirror) resyncOnce() {
 		mi.nudge()
 		return
 	}
+	// Let the pump catch up with everything that reached us before this
+	// response did, and count any of it as noise: see settleEvents.
+	mi.m.settleEvents(mi.stop)
+	mi.mu.Lock()
+	if mi.dirty {
+		quiet = false
+	}
+	mi.mu.Unlock()
 	if !mi.applySnapshot(snap, quiet) {
 		mi.nudge()
 	}

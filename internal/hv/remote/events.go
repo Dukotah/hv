@@ -194,6 +194,7 @@ func (m *Manager) pump() {
 			}
 			m.checkDropped()
 			m.dispatch(ev)
+			m.handled.Add(1)
 		}
 	}
 }
@@ -410,6 +411,35 @@ func (m *Manager) resizeMirrors(info session.Info) {
 		cols, rows := t.mi.vt.Size()
 		if cols != t.cols || rows != t.rows {
 			t.mi.markStale("the daemon resized this pane")
+		}
+	}
+}
+
+// settleEvents waits until every event the client had queued by now has been
+// dispatched, or gives up after a short bound.
+//
+// A snapshot response and the output events before it arrive on one connection
+// in order, but the response wakes the resync loop directly while the events
+// sit in the pump's queue. Without this, a chunk the snapshot already contains
+// could still be waiting there when the mirror left resync, and was then
+// painted a second time on top of it — a duplicated line that stayed until the
+// next resync. On Linux the pump usually won the race; on Windows it reliably
+// lost it.
+func (m *Manager) settleEvents(stop <-chan struct{}) {
+	target := m.c.Delivered()
+	deadline := time.NewTimer(250 * time.Millisecond)
+	defer deadline.Stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for m.handled.Load() < target {
+		select {
+		case <-stop:
+			return
+		case <-m.stop:
+			return
+		case <-deadline.C:
+			return
+		case <-tick.C:
 		}
 	}
 }

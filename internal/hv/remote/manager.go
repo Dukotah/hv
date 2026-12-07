@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Dukotah/hv/internal/hv/daemon"
@@ -139,6 +140,8 @@ type Manager struct {
 	// overflowing is a gap nobody else reports, and a mirror that does not hear
 	// about it paints a hole forever.
 	lastDropped uint64
+	// handled counts events the pump has finished dispatching (settleEvents).
+	handled atomic.Uint64
 }
 
 type paneKey struct {

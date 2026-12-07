@@ -46,9 +46,10 @@ type Client struct {
 	enc  *Encoder
 	dec  *Decoder
 
-	seq     atomic.Uint64
-	events  chan Event
-	dropped atomic.Uint64
+	seq       atomic.Uint64
+	events    chan Event
+	dropped   atomic.Uint64
+	delivered atomic.Uint64
 
 	mu      sync.Mutex
 	pending map[string]chan *Frame
@@ -119,6 +120,16 @@ func (c *Client) Hello() HelloResponse { return c.hello }
 // Events returns the event stream. It is closed once the read loop has stopped,
 // shortly after the connection ends; [Client.Done] is the synchronous signal.
 func (c *Client) Events() <-chan Event { return c.events }
+
+// Delivered returns how many events have been queued on [Client.Events] so far.
+//
+// Events and responses share one connection and are read in order, but they
+// leave the read loop by different doors: a response wakes its caller at once,
+// an event waits in a queue for whoever is draining it. So a caller holding a
+// response cannot assume the events that preceded it on the wire have been
+// seen yet. Delivered, read after the response, is the number its consumer
+// must have handled before that is true.
+func (c *Client) Delivered() uint64 { return c.delivered.Load() }
 
 // Dropped returns how many events were discarded because the buffer was full.
 // A non-zero value means the client must resync (fetch a snapshot), not that
@@ -215,6 +226,7 @@ func (c *Client) readLoop() {
 		case FrameEvent:
 			select {
 			case c.events <- Event{Kind: f.Event, Payload: f.Payload}:
+				c.delivered.Add(1)
 			default:
 				c.dropped.Add(1)
 			}
