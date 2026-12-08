@@ -257,7 +257,21 @@ func (pv *paneView) renderTabs() string {
 	case pv.grid && pv.gridHidden > 0:
 		// Short, because it shares the row with the tabs and was the first
 		// thing cut ("8…" on an 80-column window).
-		bits = append(bits, fmt.Sprintf("+%d not shown: alt+number", pv.gridHidden))
+		// The longest wording that fits: cut to "+…" it said nothing (seen at
+		// 80 columns with a dozen agents).
+		hidden := fmt.Sprintf("+%d", pv.gridHidden)
+		if displayWidth(hidden)+1 > budget-x && right != "" {
+			// Which agents are off screen outranks the help hint.
+			budget += 1 + displayWidth(right)
+			right = ""
+		}
+		for _, v := range []string{hidden + " not shown: alt+number", hidden + " not shown", hidden + " more"} {
+			if displayWidth(v)+1 <= budget-x {
+				hidden = v
+				break
+			}
+		}
+		bits = append(bits, hidden)
 	case pv.grid:
 	case len(pv.slots) > 1:
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))

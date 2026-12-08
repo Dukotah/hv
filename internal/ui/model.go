@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -362,6 +363,16 @@ func (m *model) mergeOwned() {
 	// Merged bucket by bucket rather than re-ranked, so the scanned rows keep
 	// exactly the order and wording the scan gave them.
 	added := rank.Inbox(extra, time.Now())
+	// These rows all say the same thing (state not read), so rank orders them
+	// by id, which put proj10 between proj01 and proj02. Tab order instead: the
+	// list then reads in the same order as the tab strip and alt+number.
+	tab := make(map[string]int, len(m.sessions))
+	for i, in := range m.sessions {
+		tab[string(in.ID)] = i
+	}
+	sort.SliceStable(added, func(i, j int) bool {
+		return tab[added[i].Session.ID] < tab[added[j].Session.ID]
+	})
 	out := make([]rank.Item, 0, len(base)+len(added))
 	placed := map[rank.Bucket]bool{}
 	for _, b := range bucketOrder {
