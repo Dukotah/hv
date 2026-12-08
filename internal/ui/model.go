@@ -128,6 +128,10 @@ type model struct {
 	setIdx      int
 	// pick is the new-agent box's choice of agent (agentpick.go).
 	pick agentPick
+	// path is the agents the empty list found on PATH, as of pathAt
+	// (firstrun.go).
+	path   onPath
+	pathAt time.Time
 
 	// sessions is the daemon's session list in tab order (tabs.go).
 	sessions []session.Info

@@ -230,7 +230,7 @@ func TestEmptyStateExplainsWhichEmptyItIs(t *testing.T) {
 			setup: func(m *model) {
 				m.lastOK = time.Now()
 			},
-			want: []string{"no agent sessions are running", "nothing is waiting on you", "press n"},
+			want: []string{"no agents running yet", "n   start"},
 		},
 		{
 			name: "every source errored",

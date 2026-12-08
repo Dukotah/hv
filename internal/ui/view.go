@@ -253,8 +253,12 @@ func (m *model) renderEmpty(width, height int) string {
 	}
 	for _, d := range detail {
 		out = append(out, "")
-		for _, l := range wrapPlain(d, width) {
-			out = append(out, styDim.Render(l))
+		// A detail may hold several lines that belong together (firstRun's
+		// two keys); each is wrapped on its own.
+		for _, part := range strings.Split(d, "\n") {
+			for _, l := range wrapPlain(part, width) {
+				out = append(out, styDim.Render(l))
+			}
 		}
 	}
 	return lines(out, height)
@@ -290,10 +294,7 @@ func (m *model) emptyReason() (string, []string) {
 		}
 
 	default:
-		return "no agent sessions are running.", []string{
-			"nothing is waiting on you.",
-			"press n to start one in this directory, ctrl+r to re-scan, ? for keys.",
-		}
+		return firstRun(m.agentsOnPath(), m.ownsPanes())
 	}
 }
 
