@@ -95,6 +95,9 @@ type model struct {
 	// annotator supplies tmux targets. A field, not a call to defaultAnnotator()
 	// inside the cmd, so a test can nil it out and never shell out to tmux.
 	annotator annotator
+	// tracker remembers each session's state between polls, to stamp when it
+	// changed (scan.go).
+	tracker *rank.Tracker
 
 	logID   string
 	logText string
@@ -160,6 +163,7 @@ func newModel(opts Options) *model {
 		// Phase 1 has exactly one annotator and no reason to make it an Option:
 		// cmd/hv would only ever pass this. A test nils the field.
 		annotator: defaultAnnotator(),
+		tracker:   rank.NewTracker(),
 		owned:     map[string]session.ID{},
 
 		projectRoots: opts.ProjectRoots,
@@ -435,8 +439,9 @@ func (m *model) tickCmd() tea.Cmd {
 func (m *model) scanCmd() tea.Cmd {
 	sources := m.sources
 	ann := m.annotator
+	tr := m.tracker
 	return func() tea.Msg {
-		return scanMsg(scanOnce(context.Background(), sources, time.Now(), ann))
+		return scanMsg(scanWith(context.Background(), sources, time.Now(), ann, tr))
 	}
 }
 

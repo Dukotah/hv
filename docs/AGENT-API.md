@@ -104,6 +104,10 @@ Embedded in every other document.
 `harness` is `""` when no manifest identified the command. `source` is where the
 state came from: `screen`, `hook`, `exit` or `none`. `exitCode` appears only once
 `exited` is true (`-1` when unknown or signalled). `pid` is omitted when unknown.
+`lastChange` (RFC 3339) and `sinceSeconds` say when the agent entered its
+current state and how long ago, when something knows: a hook's event time, the
+moment the process ended, or — in `hv wait` — the poll that saw the change.
+Both are absent when nothing does.
 
 ### `hv status -json`
 

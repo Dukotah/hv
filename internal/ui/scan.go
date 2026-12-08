@@ -51,7 +51,15 @@ type annotator interface {
 // fleet.Tmux holds no state worth keeping between polls.
 func defaultAnnotator() annotator { return &fleet.Tmux{} }
 
-func scanOnce(ctx context.Context, sources []fleet.Source, now time.Time, ann annotator) (res scanResult) {
+func scanOnce(ctx context.Context, sources []fleet.Source, now time.Time, ann annotator) scanResult {
+	return scanWith(ctx, sources, now, ann, nil)
+}
+
+// scanWith is scanOnce with the Console's memory between polls: tr stamps
+// each session's LastChange on a state transition (see rank.Tracker), which
+// is what orders "waiting on you" by who has waited longest. A nil tr ranks
+// on whatever times the sources reported, as a one-shot scan must.
+func scanWith(ctx context.Context, sources []fleet.Source, now time.Time, ann annotator, tr *rank.Tracker) (res scanResult) {
 	res.At = now
 	defer func() {
 		if r := recover(); r != nil {
@@ -95,6 +103,9 @@ func scanOnce(ctx context.Context, sources []fleet.Source, now time.Time, ann an
 		}
 	}
 
+	// After QualifyPIDs, so the clock is keyed by the identity the Console
+	// pins and a reused pid starts a clock of its own.
+	merged = tr.Stamp(merged, now)
 	res.Items = rank.Inbox(merged, now)
 	res.Count = rank.Counts(res.Items)
 	if res.Count == nil {

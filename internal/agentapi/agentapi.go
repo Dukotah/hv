@@ -116,6 +116,26 @@ type Agent struct {
 	ExitCode  *int      `json:"exitCode,omitempty"`
 	Attached  int       `json:"attached"`
 	CreatedAt time.Time `json:"createdAt,omitzero"`
+	// LastChange is when the agent entered its current state, when anything
+	// knows: the hook's event time when a hook decided the state, the moment
+	// the process ended for an exited agent, the poll that saw the change in
+	// `hv wait`. SinceSeconds is how long ago that was. Both are absent when
+	// unknown — a single screen reading cannot say how long it has looked so.
+	LastChange   time.Time `json:"lastChange,omitzero"`
+	SinceSeconds *int64    `json:"sinceSeconds,omitempty"`
+}
+
+// setSince fills LastChange and SinceSeconds from t, relative to now.
+func (ag *Agent) setSince(t, now time.Time) {
+	if t.IsZero() {
+		ag.LastChange, ag.SinceSeconds = time.Time{}, nil
+		return
+	}
+	if t.After(now) {
+		t = now
+	}
+	secs := int64(now.Sub(t) / time.Second)
+	ag.LastChange, ag.SinceSeconds = t.UTC(), &secs
 }
 
 // Conn is the slice of [daemon.Client] this package uses. *daemon.Client
@@ -400,6 +420,7 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 		for _, h := range hooks {
 			if h.PID == p.PID && h.State != "" && h.State != fleet.StateUnknown {
 				ag.State, ag.Source = string(h.State), SourceHook
+				ag.setSince(h.LastChange, a.now())
 				ag.Why = h.StateReason
 				if ag.Why == "" {
 					ag.Why = "the agent's hook reported " + string(h.State)

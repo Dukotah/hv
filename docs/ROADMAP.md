@@ -51,8 +51,6 @@ Known gaps, roughly in the order they hurt.
 - **Notifications** when an agent starts waiting on you, rate-limited per
   session.
 - **Answering from the Inbox** using the respond library, without attaching.
-- **"Waiting longest" ordering.** `Session.LastChange` is never stamped; the
-  scan loop should stamp it on a state transition.
 - **Ack and snooze**, keyed on `Session.ID`. Before that ships, `pid:<n>` needs
   a start-time qualifier so a reused pid cannot inherit an old ack.
 - **Write deadlines** in the daemon's pane wrapper, so a pane whose input drain

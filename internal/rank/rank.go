@@ -35,7 +35,10 @@ type Item struct {
 //     never outrank a blocked one, however long it has run.
 //   - Within Blocked, longer-waiting first — that is the cost being paid.
 //   - Within Done, most recently finished first.
-//   - Within Working, longest-running first.
+//   - Within Working, longest in that state first.
+//   - "How long" is measured from Session.LastChange — when the session entered
+//     its state, stamped by a hook or by a Tracker on the transition — and
+//     falls back to StartedAt only when nothing knows.
 //   - The order must be total and deterministic: ties break on ID so the list never
 //     flickers between two-second polls. This is a correctness requirement, not
 //     polish; a jittering list is unusable for selection.

@@ -138,7 +138,15 @@ without a TTY, and they work over SSH, in a cron job and inside another agent. A
 good shell alias is `alias waiting='hv -once'`.
 
 JSON fields per session: `id`, `name`, `bucket`, `state`, `why`, `cwd`, `kind`,
-`pid`, `attachable`, `tmuxTarget`, `inInbox`.
+`pid`, `attachable`, `tmuxTarget`, `inInbox`, and — when a source knows when the
+session entered its state (a hook's event time) — `lastChange` (RFC 3339) and
+`sinceSeconds`. A one-shot scan cannot see a transition, so without hooks those
+two are absent; the Console, which polls, dates every transition it sees.
+
+An `id` of the form `pid:<n>@<start>` is a session found by its process; the
+part after `@` is the process start time, so a pid the OS hands to another
+process later is a different id. It is accepted by `hv status`, `peek`, `send`
+and `wait` when it is an agent `hv` runs.
 
 Exit codes: `0` fine, `1` a real failure, `2` a bad argument, `3` **degraded** —
 the thing you asked for could not be done honestly (today only `keep-awake`
@@ -160,7 +168,9 @@ Sessions are grouped into four buckets, in significance order:
 
 - **waiting on you** — blocked on a question, an approval, or a usage limit. The
   only loud thing on the screen: an amber full-width band, a `!` in the gutter, and
-  a `N WAITING` badge in the status bar.
+  a `N WAITING` badge in the status bar. Whoever has waited longest is first:
+  measured from when it started waiting (the hook's own time, or the poll that
+  saw it change), not from when the agent started.
 - **finished** — done or idle, ready for a new task (`✓`). Its heading on screen
   reads `READY FOR YOU`, because an agent nobody has asked anything is in it too.
 - **working** — leave them alone. Deliberately faint and unmarked.

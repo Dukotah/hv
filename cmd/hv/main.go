@@ -411,21 +411,42 @@ type jsonItem struct {
 	Attachable bool   `json:"attachable"`
 	TmuxTarget string `json:"tmuxTarget,omitempty"`
 	InInbox    bool   `json:"inInbox"`
+	// LastChange is when the session entered its state, and SinceSeconds how
+	// long ago that was. A one-shot scan has no earlier scan to compare with,
+	// so both are present only when a source knew (a hook's event time).
+	LastChange   time.Time `json:"lastChange,omitzero"`
+	SinceSeconds *int64    `json:"sinceSeconds,omitempty"`
 }
 
 func emitJSON(items []rank.Item) error {
+	now := time.Now()
 	out := make([]jsonItem, 0, len(items))
 	for _, it := range items {
 		s := it.Session
-		out = append(out, jsonItem{
+		ji := jsonItem{
 			ID: s.ID, Name: s.Name, Bucket: string(it.Bucket), State: string(s.State),
 			Why: it.Why, CWD: s.CWD, Kind: string(s.Kind), Harness: s.Harness, PID: s.PID,
 			Attachable: s.Attachable, TmuxTarget: s.TmuxTarget, InInbox: s.InInbox(),
-		})
+		}
+		ji.LastChange, ji.SinceSeconds = sinceFields(s.LastChange, now)
+		out = append(out, ji)
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(out)
+}
+
+// sinceFields renders a state's start for JSON: the time, and whole seconds
+// since it (never negative). Both absent when the start is unknown.
+func sinceFields(t, now time.Time) (time.Time, *int64) {
+	if t.IsZero() {
+		return time.Time{}, nil
+	}
+	secs := int64(now.Sub(t) / time.Second)
+	if secs < 0 {
+		secs = 0
+	}
+	return t.UTC(), &secs
 }
 
 // nameBudget caps the Name column in -once output. `claude --bg "<prompt>"` names a
