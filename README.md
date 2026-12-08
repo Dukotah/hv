@@ -74,6 +74,8 @@ Inside an agent, every ordinary key goes to the agent. To get around:
 The full guide — every command, key, the daemon, hooks, keep-awake and
 troubleshooting — is in [`docs/HV.md`](docs/HV.md).
 
+Not only Claude Code: Codex, Gemini CLI, OpenCode, Aider, Cursor, Copilot, Amp, goose and Qwen Code are supported — see [`docs/AGENTS-SUPPORTED.md`](docs/AGENTS-SUPPORTED.md).
+
 ## Status
 
 Early. It is used daily by its author on Windows and under WSL. Known gaps: an

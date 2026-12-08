@@ -64,6 +64,8 @@ write a config file — `hv config` prints its path and what is in effect:
 
 `$HV_PROJECTS` (a path list) and `$HV_COMMAND` do the same per shell.
 
+Codex, Gemini CLI, OpenCode, Aider, Cursor, Copilot, Amp, goose and Qwen Code work too (`"agent": "codex"`, `hv new -agent gemini`, `tab` in the `n` box): see [AGENTS-SUPPORTED.md](AGENTS-SUPPORTED.md).
+
 ## Commands and flags
 
 This table is what `cmd/hv` dispatches. Anything not listed here does not exist

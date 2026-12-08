@@ -15,7 +15,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Dukotah/hv/internal/hv/roster"
-	"github.com/Dukotah/hv/internal/hv/session"
 )
 
 // lostShown is the lost agents that are not running now. One the user already
@@ -100,10 +99,7 @@ func (m *model) restoreCmd() tea.Cmd {
 				out.skipped = append(out.skipped, e.Name)
 				continue
 			}
-			_, err := mgr.Create(ctx, session.CreateSpec{
-				Name: e.Name, Cols: cols, Rows: rows,
-				First: &session.PaneSpec{Command: roster.ResumeCommand(e), Dir: e.Dir},
-			})
+			_, err := roster.Bring(ctx, e, &mgrStarter{mgr: mgr, e: e, cols: cols, rows: rows})
 			if err != nil {
 				out.failed++
 				if out.firstErr == nil {

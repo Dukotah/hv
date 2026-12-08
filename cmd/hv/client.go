@@ -180,6 +180,7 @@ func daemonLog() (string, *os.File, error) {
 //	hv new -name api           named, so `hv attach api` works
 //	hv new -dir ~/src/thing    the agent starts there
 //	hv new -d                  create it and do not attach
+//	hv new -agent codex        run another agent than the configured one
 //	hv new -- bash -l          run something else
 func runNew(args []string) int {
 	fs := newFlagSet("new")
@@ -188,12 +189,20 @@ func runNew(args []string) int {
 	detached := fs.Bool("d", false, "create the session but do not attach")
 	cols := fs.Int("cols", 0, "initial width (default: this terminal's)")
 	rows := fs.Int("rows", 0, "initial height (default: this terminal's)")
+	agent := fs.String("agent", "", "agent to run: claude, codex, gemini, ... (default: the configured one; `hv config` lists them)")
 	if code, done := parseFlags(fs, args); done {
 		return code
 	}
 	command := fs.Args()
 	if len(command) == 0 {
-		command = loadConfig().PaneCommand()
+		var err error
+		if command, err = agentCommand(loadConfig(), *agent); err != nil {
+			fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+			return 2
+		}
+	} else if *agent != "" {
+		fmt.Fprintln(os.Stderr, "hv: give -agent or a command after --, not both")
+		return 2
 	}
 
 	cwd := *dir

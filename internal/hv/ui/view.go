@@ -403,7 +403,7 @@ func (m *model) renderRow(it rank.Item, width int, focused bool, mark int) strin
 	}
 
 	nameW, metaW, whyW := rowColumns(width)
-	body := padRight(truncate(name, nameW), nameW)
+	body := padRight(withAgentLabel(name, s, nameW), nameW)
 	if metaW > 0 {
 		body += " " + padRight(truncate(meta, metaW), metaW)
 	}

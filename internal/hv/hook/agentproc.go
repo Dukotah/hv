@@ -3,6 +3,8 @@ package hook
 import (
 	"os"
 	"strings"
+
+	"github.com/Dukotah/hv/internal/hv/agents"
 )
 
 // procRoot is /proc, and hookParentPID is where the ancestor walk starts.
@@ -16,8 +18,12 @@ var (
 // agentAncestorNames are the process names a coding agent runs under. A hook
 // runs as a descendant of its agent (Claude Code spawns the command through a
 // shell, or directly in exec form), so the nearest ancestor with one of these
-// names IS the session's process.
-var agentAncestorNames = []string{"claude", "claude.exe", "codex", "node", "bun"}
+// names IS the session's process. Every agent hv knows (internal/hv/agents) is
+// here, plus the JavaScript runtimes the npm-installed ones run under, so a
+// hook from any of them is tied to its process, not only Claude Code's. Python
+// is deliberately absent: hook scripts are often Python themselves, and the
+// walk would stop at the script instead of the agent.
+var agentAncestorNames = append(agents.Executables(), "node", "bun", "deno")
 
 // agentProcess walks up from the hook process looking for the agent that
 // spawned it, and returns its pid and boot-relative start time.
@@ -53,7 +59,7 @@ func agentProcess() (pid int, startTicks int64) {
 }
 
 func isAgentComm(comm string) bool {
-	comm = strings.ToLower(strings.TrimSpace(comm))
+	comm = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(comm)), ".exe")
 	for _, n := range agentAncestorNames {
 		if comm == n {
 			return true

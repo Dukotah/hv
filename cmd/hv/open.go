@@ -40,6 +40,7 @@ var loadConfig = sync.OnceValue(func() config.Config {
 // would start an agent in the wrong one.
 func runOpen(args []string) int {
 	fs := newFlagSet("open")
+	agent := fs.String("agent", "", "agent to start if the project has none running (default: the configured one)")
 	if code, done := parseFlags(fs, args); done {
 		return code
 	}
@@ -79,7 +80,7 @@ func runOpen(args []string) int {
 	if sessionExists(p.Name) {
 		return runAttach([]string{p.Name})
 	}
-	return runNew([]string{"-name", p.Name, "-dir", p.Dir})
+	return runNew([]string{"-name", p.Name, "-dir", p.Dir, "-agent", *agent})
 }
 
 // matchProjects resolves a typed name: an exact name wins outright, then a
@@ -167,6 +168,7 @@ func runConfig(args []string) int {
 	}
 	fmt.Printf("config file:   %s (%s)\n", path, state)
 	fmt.Printf("new panes run: %s\n", strings.Join(cfg.PaneCommand(), " "))
+	printAgents(os.Stdout, cfg)
 	fmt.Println("project roots:")
 	for _, r := range cfg.Roots() {
 		fmt.Printf("  %s\n", r)

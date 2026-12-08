@@ -86,6 +86,15 @@ type newSessionMsg struct {
 // first pane are one round trip because session.CreateSpec.First exists for
 // exactly that — "make a session" and "start an agent in it" as one call.
 func (m *model) newHVSessionCmd(name, dir string) tea.Cmd {
+	return m.newHVSessionCmdWith(name, dir, defaultPaneCommand)
+}
+
+// newHVSessionCmdWith is newHVSessionCmd running a chosen agent's command
+// (agentpick.go) rather than the default one.
+func (m *model) newHVSessionCmdWith(name, dir string, command []string) tea.Cmd {
+	if len(command) == 0 {
+		command = defaultPaneCommand
+	}
 	if m.panes == nil || m.panes.mgr == nil {
 		return nil
 	}
@@ -99,7 +108,7 @@ func (m *model) newHVSessionCmd(name, dir string) tea.Cmd {
 		Cols: cols,
 		Rows: rows,
 		First: &session.PaneSpec{
-			Command: append([]string(nil), defaultPaneCommand...),
+			Command: append([]string(nil), command...),
 			Dir:     dir,
 		},
 	}
@@ -151,6 +160,9 @@ func (m *model) ownsPanes() bool { return m.panes != nil && m.panes.mgr != nil }
 // sentence expecting a prompt and gets a session named after it.
 func (m *model) promptLabel() string {
 	if m.ownsPanes() {
+		if len(m.pick.choices) > 1 {
+			return "new " + m.pickedLabel() + " session" + m.pickHint() + ", name: "
+		}
 		return "new " + strings.Join(defaultPaneCommand, " ") + " session, name: "
 	}
 	return "new session prompt: "

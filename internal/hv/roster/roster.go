@@ -5,8 +5,9 @@
 // kill, or on Windows simply installing a new build — every agent in it dies
 // too, and until now hv then came up empty with nothing to say about what had
 // been there. An agent's conversation is not lost when that happens: Claude
-// Code keeps it on disk, per directory. What was lost was only the list of
-// which directories had an agent in them. That list is what this keeps.
+// Code, Codex and most other agents keep it on disk, per directory. What was
+// lost was only the list of which directories had an agent in them. That list
+// is what this keeps.
 //
 // The daemon writes the live roster as sessions come and go. When a daemon
 // starts and finds a roster with agents in it, the daemon before it did not
@@ -19,11 +20,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/Dukotah/hv/internal/atomicio"
+	"github.com/Dukotah/hv/internal/hv/agents"
 	"github.com/Dukotah/hv/internal/hv/daemon"
 	"github.com/Dukotah/hv/internal/hv/session"
 )
@@ -213,52 +214,69 @@ func Watch(ctx context.Context, m Lister, every time.Duration, onErr func(error)
 	}
 }
 
-// ResumeCommand is the command that brings an agent back. For Claude Code it
-// adds --continue, which reopens the most recent conversation in that
-// directory — but only when there is one on disk, because asking to continue
-// nothing is an error and the pane would open already dead.
-func ResumeCommand(e Entry) []string {
-	cmd := append([]string(nil), e.Command...)
-	if len(cmd) == 0 || !isClaude(cmd[0]) {
-		return cmd
+// ResumeCommand is the command that brings an agent back: the agent's own
+// "continue the last conversation" arguments (claude --continue, codex resume
+// --last, ...; internal/hv/agents has the table) when hv knows them, and the
+// command as it was otherwise. Continue arguments are chosen by the program the
+// command runs, so one agent's flag is never handed to another.
+//
+// Where hv can see an agent's saved conversations it only continues one that
+// exists, because asking to continue nothing is an error and the pane would
+// open already dead. Where it cannot, see Plan and Bring.
+func ResumeCommand(e Entry) []string { return Plan(e).Command }
+
+// Plan is ResumeCommand with the fallback: when the continue arguments could
+// not be checked against the agent's saved conversations, Fallback is the
+// plain relaunch to use if the continued agent exits at once.
+func Plan(e Entry) agents.Resume { return agents.ResumeFor(e.Command, e.Dir) }
+
+// Starter is what Bring needs from whoever creates sessions: the daemon client
+// for `hv restore`, the session Manager for the Console.
+type Starter interface {
+	// Start creates the agent's session running cmd.
+	Start(ctx context.Context, cmd []string) error
+	// Exited reports whether the session's agent has already exited.
+	Exited(ctx context.Context) (bool, error)
+	// Discard removes the dead session so it can be started again.
+	Discard(ctx context.Context) error
+}
+
+// FallbackGrace is how long Bring watches an unverified continue before
+// trusting it. An agent with nothing to continue fails in well under it; one
+// that is continuing a conversation is still drawing its screen.
+var FallbackGrace = 3 * time.Second
+
+// Bring starts one lost agent and returns the command it ended up running.
+//
+// When the plan continues a conversation hv could not check for, it watches
+// the new agent for FallbackGrace and, if it has already exited, replaces it
+// with the plain command: an agent that comes back fresh beats one that comes
+// back dead.
+func Bring(ctx context.Context, e Entry, s Starter) ([]string, error) {
+	plan := Plan(e)
+	if err := s.Start(ctx, plan.Command); err != nil {
+		return plan.Command, err
 	}
-	for _, a := range cmd[1:] {
-		switch {
-		case a == "--continue", a == "-c", a == "--resume", a == "-r", strings.HasPrefix(a, "--resume="):
-			return cmd
+	if len(plan.Fallback) == 0 {
+		return plan.Command, nil
+	}
+	deadline := time.Now().Add(FallbackGrace)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return plan.Command, nil
+		case <-time.After(FallbackGrace / 10):
 		}
-	}
-	if !hasConversation(e.Dir) {
-		return cmd
-	}
-	return append(cmd, "--continue")
-}
-
-func isClaude(arg0 string) bool {
-	base := strings.ToLower(filepath.Base(strings.ReplaceAll(arg0, `\`, "/")))
-	for _, ext := range []string{".exe", ".cmd", ".bat"} {
-		base = strings.TrimSuffix(base, ext)
-	}
-	return base == "claude"
-}
-
-var notAlnum = regexp.MustCompile(`[^a-zA-Z0-9]`)
-
-// hasConversation reports whether Claude Code has a saved conversation for a
-// directory. It keeps them under <config>/projects/<the path with every
-// non-alphanumeric character turned into a dash>/*.jsonl.
-func hasConversation(dir string) bool {
-	if dir == "" {
-		return false
-	}
-	root := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR"))
-	if root == "" {
-		home, err := os.UserHomeDir()
+		exited, err := s.Exited(ctx)
 		if err != nil {
-			return false
+			return plan.Command, nil
 		}
-		root = filepath.Join(home, ".claude")
+		if exited {
+			if err := s.Discard(ctx); err != nil {
+				return plan.Command, err
+			}
+			return plan.Fallback, s.Start(ctx, plan.Fallback)
+		}
 	}
-	hits, _ := filepath.Glob(filepath.Join(root, "projects", notAlnum.ReplaceAllString(dir, "-"), "*.jsonl"))
-	return len(hits) > 0
+	return plan.Command, nil
 }
