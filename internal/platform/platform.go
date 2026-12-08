@@ -1,35 +1,43 @@
-// Package platform centralizes the handful of OS differences hv needs to run
-// natively across Windows, macOS and Linux without scattering runtime.GOOS checks through
-// the codebase. Adapted from the equivalent helpers in the Odysseus project
-// (core/platform_compat.py) to Go's os/exec model.
+// Package platform holds the few process and path differences between
+// Windows, macOS and Linux that hv cannot avoid, so the rest of the code does
+// not branch on runtime.GOOS.
 //
-// The headline reason this exists: an agent CLI such as `claude` spawns a node process tree
-// and tool subprocesses of its own. exec.CommandContext only kills the direct child on
-// cancel, leaving the rest of the tree orphaned. DetachedSysProcAttr + KillProcessTree let
-// the caller tear the whole tree down.
+// The one that matters most is killing a process tree. A coding agent such as
+// `claude` is a node process that starts more node processes and tool
+// subprocesses; ending only the direct child (which is all exec.Cmd's
+// Process.Kill and CommandContext do) leaves the rest running in the user's
+// worktree. [DetachedSysProcAttr] starts a child so that its tree can be named
+// later, and [KillProcessTree] ends that tree.
 package platform
 
 import (
 	"os"
-	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
 )
 
-// Windows reports, at compile time, whether the target OS is Windows. runtime.GOOS is a
-// constant, so this folds away in dead-code elimination on non-Windows builds.
+// Windows is true when hv is built for Windows. It is a constant, so a branch
+// on it costs nothing on the other platforms.
 const Windows = runtime.GOOS == "windows"
 
-// DetachedSysProcAttr returns the SysProcAttr that places a spawned child in its own process
-// group (POSIX) or process group on Windows, so the whole descendant tree can be killed
-// together later via KillProcessTree. Assign it to exec.Cmd.SysProcAttr before Start.
+// DetachedSysProcAttr returns the exec.Cmd.SysProcAttr that starts a child as
+// the root of a tree [KillProcessTree] can end as a whole: its own process
+// group on POSIX (setpgid, so its process group id is its pid), and a new
+// process group on Windows. Set it before Start.
 func DetachedSysProcAttr() *syscall.SysProcAttr { return detachedSysProcAttr() }
 
-// KillProcessTree terminates pid and all of its descendants. On POSIX it signals the child's
-// process group; on Windows it shells out to `taskkill /T /F`, which walks the child tree
-// (Windows has no process-group signalling). Best-effort: a missing/already-dead process is
-// not an error. A non-positive pid is a no-op.
+// KillProcessTree asks pid and every process below it to end.
+//
+// On POSIX it sends SIGTERM to pid's process group when pid leads one (as a
+// child started with [DetachedSysProcAttr] or setsid does) and to pid alone
+// otherwise: signalling the group of a process that merely belongs to someone
+// else's group would hit that someone, which may be hv itself. SIGTERM only;
+// a caller that must be sure escalates after a grace period. On Windows there
+// is no group signal, so it runs `taskkill /T /F`, which walks the children
+// and terminates them outright.
+//
+// A process that is already gone is not an error, and a pid <= 0 does nothing.
 func KillProcessTree(pid int) error {
 	if pid <= 0 {
 		return nil
@@ -37,38 +45,38 @@ func KillProcessTree(pid int) error {
 	return killProcessTree(pid)
 }
 
-// IsWSL reports whether the process is running inside Windows Subsystem for Linux. Used to
-// decide whether Windows-style paths handed to hv need translating to /mnt/<drive>.
+// IsWSL reports whether hv is a Linux process running under the Windows
+// Subsystem for Linux, whose kernel names Microsoft in /proc/version.
 func IsWSL() bool {
 	if runtime.GOOS != "linux" {
 		return false
 	}
-	data, err := os.ReadFile("/proc/version")
-	if err != nil {
-		return false
-	}
-	return strings.Contains(strings.ToLower(string(data)), "microsoft")
+	b, err := os.ReadFile("/proc/version")
+	return err == nil && strings.Contains(strings.ToLower(string(b)), "microsoft")
 }
 
-var winDriveRe = regexp.MustCompile(`^([a-zA-Z]):(.*)`)
-
-// TranslatePath converts a Windows-style path (C:\foo or C:/foo) to its WSL mount form
-// (/mnt/c/foo) when running under WSL. Outside WSL, or for paths that aren't Windows-drive
-// paths, it returns the input unchanged. This lets a user paste a Windows repo path into
-// hv running in WSL and have git find it.
+// TranslatePath turns a Windows drive path (C:\work\repo or C:/work/repo)
+// into the path WSL mounts it at (/mnt/c/work/repo), so a path copied from
+// Windows works for hv running under WSL. Outside WSL, and for anything that
+// is not a drive path, it returns p unchanged.
 func TranslatePath(p string) string {
-	if p == "" || !IsWSL() {
+	if !IsWSL() {
 		return p
 	}
-	p = strings.ReplaceAll(p, `\`, "/")
-	m := winDriveRe.FindStringSubmatch(p)
-	if m == nil {
+	return wslPath(p)
+}
+
+// wslPath is TranslatePath's rewrite without the WSL check, so it can be
+// tested on any OS.
+func wslPath(p string) string {
+	if len(p) < 2 || p[1] != ':' || !isASCIILetter(p[0]) {
 		return p
 	}
-	drive := strings.ToLower(m[1])
-	rest := m[2]
+	rest := strings.ReplaceAll(p[2:], `\`, "/")
 	if !strings.HasPrefix(rest, "/") {
 		rest = "/" + rest
 	}
-	return "/mnt/" + drive + rest
+	return "/mnt/" + strings.ToLower(p[:1]) + rest
 }
+
+func isASCIILetter(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
