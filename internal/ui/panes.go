@@ -73,6 +73,7 @@ type paneSlot struct {
 	id      session.PaneID
 	sid     session.ID  // the session this pane belongs to
 	caption string      // grid: the agent's name, shown instead of the pane title
+	name    string      // the session's name, which the border label leads with
 	outer   pane.Region // including the border
 	content pane.Region // inside the border: where cells go
 	be      pane.PaneBackend
@@ -524,7 +525,7 @@ func (pv *paneView) buildSlots() bool {
 			// Hidden behind a zoom, per layout.Tree.Geometry.
 			continue
 		}
-		s := paneSlot{id: pi.ID, sid: pv.sid, outer: r, content: borderInset(r), info: pi}
+		s := paneSlot{id: pi.ID, sid: pv.sid, name: pv.info.Name, outer: r, content: borderInset(r), info: pi}
 		if pv.mgr != nil {
 			s.be = pv.managerBackend(pi.ID)
 		}
@@ -552,7 +553,7 @@ func sameSlots(a, b []paneSlot) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].id != b[i].id || a[i].caption != b[i].caption || a[i].outer != b[i].outer || a[i].be != b[i].be ||
+		if a[i].id != b[i].id || a[i].caption != b[i].caption || a[i].name != b[i].name || a[i].outer != b[i].outer || a[i].be != b[i].be ||
 			a[i].cols != b[i].cols || a[i].rows != b[i].rows {
 			return false
 		}
@@ -791,24 +792,13 @@ var (
 	heavyBox = boxGlyphs{"━", "┃", "┏", "┓", "┗", "┛"}
 )
 
-// paneLabel is the border caption: the pane's number, its title, and — the part
-// that must never be dropped — why it exited, if it did.
+// paneLabel is the border caption: which agent this is, and — the part that
+// must never be dropped — why it exited, if it did. See paneName for the first.
 func paneLabel(s paneSlot, focused bool) string {
 	parts := []string{}
 	title := s.caption
 	if title == "" {
-		title = s.info.Title
-	}
-	if title == "" {
-		if t, ok := s.be.(interface{ Title() string }); ok && s.be != nil {
-			title = t.Title()
-		}
-	}
-	if title == "" && len(s.info.Command) > 0 {
-		title = s.info.Command[0]
-	}
-	if title == "" {
-		title = string(s.id)
+		title = paneName(s)
 	}
 	parts = append(parts, title)
 	if s.info.Exited {
