@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Dukotah/hv/internal/hv/config"
+	"github.com/Dukotah/hv/internal/config"
 )
 
 func TestAgentFlagResolvesTheRightCommand(t *testing.T) {

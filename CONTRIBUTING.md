@@ -34,7 +34,7 @@ go test ./...
 - CI runs the suite on `ubuntu-latest` and `windows-latest`. If you cannot run
   Windows locally, cross-build and vet with `GOOS=windows` and let CI run the
   tests; say so in the PR.
-- The end-to-end and paste-gate tests (`internal/hv/e2e`, `internal/hv/pane`)
+- The end-to-end and paste-gate tests (`internal/e2e`, `internal/pane`)
   drive a real `claude` if one is on your `PATH`, in a throwaway `HOME`. They
   skip without it and under `-short`. A green `-short` run has not proved the
   paste gate.

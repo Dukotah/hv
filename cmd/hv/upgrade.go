@@ -16,7 +16,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/daemon"
+	"github.com/Dukotah/hv/internal/daemon"
 )
 
 // upgradeRedialTimeout bounds how long `hv upgrade` waits for the new image.

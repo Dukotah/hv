@@ -197,8 +197,8 @@ under your hand never moves what `enter` is pointing at.
 | `q` / `ctrl+c` | quit |
 
 `?` inside the app is generated from the keymap itself. This table is a mirror of
-it, and `TestDocsKeyTableMatchesTheKeymap` in `internal/hv/ui` fails if the two
-ever disagree — so change `bindings` in `internal/hv/ui/keys.go` and this table in
+it, and `TestDocsKeyTableMatchesTheKeymap` in `internal/ui` fails if the two
+ever disagree — so change `bindings` in `internal/ui/keys.go` and this table in
 the same commit.
 
 ## Getting around
@@ -314,7 +314,7 @@ under the cursor while the agent keeps working. The mouse wheel opens it too.
 into an agent, use your terminal's own paste: it arrives as one bracketed paste
 and passes the same safety gate.
 
-Both tables mirror `DefaultBindings()` in `internal/hv/input/keymap.go`, which is
+Both tables mirror `DefaultBindings()` in `internal/input/keymap.go`, which is
 also what the in-app `?` is generated from.
 
 ## Panes, the daemon and detaching
@@ -326,12 +326,12 @@ session over it.
 
 `hv new` starts a session there, `hv attach` opens a Console on it, and
 `hv ls` / `hv kill` manage them. The Console paints a daemon-owned pane through
-`internal/hv/remote`, a client-side `session.Manager`: it keeps its own VT
+`internal/remote`, a client-side `session.Manager`: it keeps its own VT
 emulator per pane, seeded from a snapshot and fed the pane's output bytes, so the
-renderer in `internal/hv/ui` is the same code whether the grid lives in this
+renderer in `internal/ui` is the same code whether the grid lives in this
 process or behind the socket. One renderer, one set of bugs.
 
-What that buys, and what is actually tested end to end in `internal/hv/e2e`:
+What that buys, and what is actually tested end to end in `internal/e2e`:
 
 - **A pane outlives its clients.** Detach with `ctrl+] d`, kill the terminal, lose
   the SSH connection: the agent keeps working, and the next `hv attach` is handed
@@ -447,7 +447,7 @@ Works:
   exact tiling, snapshots and reattach, the modal keymap with full passthrough,
   the daemon and its protocol, and the session manager that ties them together.
   All of it is proven end to end against a real `claude` in
-  `internal/hv/e2e`, including the paste gate, surviving a client that drops
+  `internal/e2e`, including the paste gate, surviving a client that drops
   dead, surviving the daemon server shutting down under a live pane, and a
   subscriber that never reads stalling neither the pane nor anybody else.
 - **Falling behind is bounded and honest**: a client that cannot keep up has its
@@ -534,8 +534,8 @@ not replace.
 
 **A pasted block submitted itself line by line** — that is zellij#3865 and `hv`
 may not ship with it. Run
-`go test -run TestGate ./internal/hv/pane/` and
-`go test -run TestWholeStack ./internal/hv/e2e/`; both drive a real `claude` and
+`go test -run TestGate ./internal/pane/` and
+`go test -run TestWholeStack ./internal/e2e/`; both drive a real `claude` and
 both must be green.
 
 **Tests skip with "the claude binary is not on this machine"** — the end-to-end

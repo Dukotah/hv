@@ -9,11 +9,11 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/agents"
-	"github.com/Dukotah/hv/internal/hv/config"
-	"github.com/Dukotah/hv/internal/hv/daemon"
-	"github.com/Dukotah/hv/internal/hv/roster"
-	"github.com/Dukotah/hv/internal/hv/session"
+	"github.com/Dukotah/hv/internal/agents"
+	"github.com/Dukotah/hv/internal/config"
+	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/roster"
+	"github.com/Dukotah/hv/internal/session"
 )
 
 // clientStarter is roster.Starter over the daemon client: how `hv restore`

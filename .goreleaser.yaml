@@ -23,12 +23,12 @@ builds:
     flags:
       - -trimpath
     # The same identity `hv version` and the daemon handshake report; see
-    # internal/hv/buildinfo.
+    # internal/buildinfo.
     ldflags:
       - -s -w
-      - -X github.com/Dukotah/hv/internal/hv/buildinfo.version={{ .Version }}
-      - -X github.com/Dukotah/hv/internal/hv/buildinfo.commit={{ .FullCommit }}
-      - -X github.com/Dukotah/hv/internal/hv/buildinfo.date={{ .CommitDate }}
+      - -X github.com/Dukotah/hv/internal/buildinfo.version={{ .Version }}
+      - -X github.com/Dukotah/hv/internal/buildinfo.commit={{ .FullCommit }}
+      - -X github.com/Dukotah/hv/internal/buildinfo.date={{ .CommitDate }}
     # Commit date, not wall-clock time, so the same tag always builds the same
     # bytes.
     mod_timestamp: "{{ .CommitTimestamp }}"

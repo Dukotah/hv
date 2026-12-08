@@ -12,7 +12,7 @@ orchestrating AI agent that supervises a fleet of other agents.
 | `hv wait [name\|id...] [-for C] [-timeout D] [-edge] [-settle D] [-interval D] [-json]` | sleep until an agent reaches a state |
 | `hv mcp` | all of the above as an MCP server on stdio |
 
-The same code (`internal/hv/agentapi`) answers the CLI and the MCP server, so
+The same code (`internal/agentapi`) answers the CLI and the MCP server, so
 they never disagree about an agent's state or about when typing is safe.
 
 ## Agents, names and state
@@ -46,7 +46,7 @@ report from Claude Code's own hook (`hv hooks install`) wins when there is one.
 
 A command no bundled manifest identifies has state `unknown`. Put a manifest
 for it in a directory and point `$HV_HARNESS_DIR` (a path list) at it; the
-format is tuios.dev/harness's, and `internal/hv/agentapi/agentapitest` has a
+format is tuios.dev/harness's, and `internal/agentapi/agentapitest` has a
 small complete example.
 
 ## Exit codes

@@ -5,11 +5,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/daemon"
-	"github.com/Dukotah/hv/internal/hv/fleet"
-	"github.com/Dukotah/hv/internal/hv/pane"
-	"github.com/Dukotah/hv/internal/hv/remote"
-	"github.com/Dukotah/hv/internal/hv/session"
+	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/fleet"
+	"github.com/Dukotah/hv/internal/pane"
+	"github.com/Dukotah/hv/internal/remote"
+	"github.com/Dukotah/hv/internal/session"
 )
 
 // paneScreen is the seam fleet.HarnessSource was built with and never given:

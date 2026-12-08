@@ -33,7 +33,7 @@ decision gate was not a benchmark, it was correctness:
 A throwaway spike binary did this headlessly: `xpty` + `vt.NewSafeEmulator`, then
 `Render()` dumps the grid as text, so the gate is an assertion and not an opinion.
 (The spike is gone; the same check now lives on as the gate tests in
-`internal/hv/pane` and `internal/hv/e2e`.)
+`internal/pane` and `internal/e2e`.)
 
 ### Result — PASS on the pure-Go backend
 
@@ -50,7 +50,7 @@ toolchain buys nothing today.
 
 1. **`x/vt` is the default and only shipped backend.** Plain `go build`, trivial
    Windows cross-compile, no C.
-2. **A `PaneBackend` interface is defined anyway** (`internal/hv/pane`), narrow enough that
+2. **A `PaneBackend` interface is defined anyway** (`internal/pane`), narrow enough that
    libghostty can drop in later: write bytes, resize, read a cell, dump damage,
    send keys/mouse/paste, snapshot/restore. The seam is cheap now and expensive
    to retrofit.
@@ -62,7 +62,7 @@ toolchain buys nothing today.
 
 - Detach/reattach repaint must be built on `x/vt`'s `Touched()`/`Damage` plus our
   own snapshot format, since we are not getting libghostty's `Snapshot` for free.
-  `internal/hv/pane` owns that format.
+  `internal/pane` owns that format.
 - The paste gate becomes a permanent CI test, not a one-off spike result. Any
   backend swap must re-pass it.
 

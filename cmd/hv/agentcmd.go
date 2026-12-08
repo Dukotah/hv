@@ -3,7 +3,7 @@ package main
 // This file is hv's agent API on the command line: `hv status`, `hv peek`,
 // `hv send` and `hv wait` — what a script or an orchestrating agent needs to
 // drive a fleet of agents without a terminal. The logic lives in
-// internal/hv/agentapi, shared with `hv mcp`; this file is flags, output and
+// internal/agentapi, shared with `hv mcp`; this file is flags, output and
 // exit codes. docs/AGENT-API.md is the contract.
 
 import (
@@ -20,11 +20,11 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/agentapi"
-	"github.com/Dukotah/hv/internal/hv/daemon"
-	"github.com/Dukotah/hv/internal/hv/fleet"
-	"github.com/Dukotah/hv/internal/hv/hook"
-	"github.com/Dukotah/hv/internal/hv/ui"
+	"github.com/Dukotah/hv/internal/agentapi"
+	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/fleet"
+	"github.com/Dukotah/hv/internal/hook"
+	"github.com/Dukotah/hv/internal/ui"
 	"tuios.dev/harness"
 )
 

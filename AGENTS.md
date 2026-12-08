@@ -14,24 +14,24 @@ product and [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and missing.
 | --- | --- |
 | `cmd/hv` | the CLI: subcommand dispatch, daemon autostart, `-once`/`-json` output |
 | `cmd/hv-awake` | Windows-side keep-awake helper for hv running under WSL |
-| `internal/hv/fleet` | domain model: `Session`, `Source`s that discover agents, `Merge` |
-| `internal/hv/rank` | pure: turns a fleet into the ranked Inbox |
-| `internal/hv/hook` | Claude Code hooks: `agent-hook` handler, state files, settings.json install/uninstall |
-| `internal/hv/actions` | everything hv does TO a session; the only package that shells out |
-| `internal/hv/ui` | the Bubble Tea Console: Inbox, pane view, grid, pickers, settings |
-| `internal/hv/input` | pure key/mouse/paste/clipboard mapping; the keymap and the paste gate |
-| `internal/hv/pane` | the VT seam (`PaneBackend`) and its `x/vt` + PTY implementation |
-| `internal/hv/layout` | pure BSP layout: splits, zoom, integer rectangles |
-| `internal/hv/session` | the integration layer: a `Manager` that owns panes and arranges them |
-| `internal/hv/daemon` | control plane: socket/pipe transport, protocol, server, client, `upgrade` handoff |
-| `internal/hv/remote` | client-side `session.Manager` that mirrors daemon-owned panes |
-| `internal/hv/respond` | peek / respond / queue: read a blocked prompt, answer it, hold messages |
-| `internal/hv/roster` | remembers which agents were running so `hv restore` can bring them back |
-| `internal/hv/projects` | finds git repositories for the project picker and `hv open` |
-| `internal/hv/config` | the optional JSON config file |
-| `internal/hv/awake` | keep-awake: per-platform sleep inhibitors, honest about WSL |
-| `internal/hv/winproc` | reads the Windows process table |
-| `internal/hv/e2e` | whole-stack tests against a real daemon (and a real `claude` if present) |
+| `internal/fleet` | domain model: `Session`, `Source`s that discover agents, `Merge` |
+| `internal/rank` | pure: turns a fleet into the ranked Inbox |
+| `internal/hook` | Claude Code hooks: `agent-hook` handler, state files, settings.json install/uninstall |
+| `internal/actions` | everything hv does TO a session; the only package that shells out |
+| `internal/ui` | the Bubble Tea Console: Inbox, pane view, grid, pickers, settings |
+| `internal/input` | pure key/mouse/paste/clipboard mapping; the keymap and the paste gate |
+| `internal/pane` | the VT seam (`PaneBackend`) and its `x/vt` + PTY implementation |
+| `internal/layout` | pure BSP layout: splits, zoom, integer rectangles |
+| `internal/session` | the integration layer: a `Manager` that owns panes and arranges them |
+| `internal/daemon` | control plane: socket/pipe transport, protocol, server, client, `upgrade` handoff |
+| `internal/remote` | client-side `session.Manager` that mirrors daemon-owned panes |
+| `internal/respond` | peek / respond / queue: read a blocked prompt, answer it, hold messages |
+| `internal/roster` | remembers which agents were running so `hv restore` can bring them back |
+| `internal/projects` | finds git repositories for the project picker and `hv open` |
+| `internal/config` | the optional JSON config file |
+| `internal/awake` | keep-awake: per-platform sleep inhibitors, honest about WSL |
+| `internal/winproc` | reads the Windows process table |
+| `internal/e2e` | whole-stack tests against a real daemon (and a real `claude` if present) |
 | `internal/platform` | small OS helpers: process groups, tree kill, WSL path translation |
 | `internal/atomicio` | crash-safe file writes (temp file, fsync, rename) |
 

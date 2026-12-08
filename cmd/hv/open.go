@@ -11,9 +11,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/config"
-	"github.com/Dukotah/hv/internal/hv/projects"
-	"github.com/Dukotah/hv/internal/hv/ui"
+	"github.com/Dukotah/hv/internal/config"
+	"github.com/Dukotah/hv/internal/projects"
+	"github.com/Dukotah/hv/internal/ui"
 )
 
 // loadConfig reads the user's config once per process. A broken file is

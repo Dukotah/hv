@@ -29,7 +29,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/Dukotah/hv/internal/hv/awake"
+	"github.com/Dukotah/hv/internal/awake"
 )
 
 func main() {

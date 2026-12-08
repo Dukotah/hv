@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/daemon"
+	"github.com/Dukotah/hv/internal/daemon"
 )
 
 // fakeDaemonPID is the pid both images report. It is not this process's pid on

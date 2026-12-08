@@ -85,7 +85,7 @@ Notes on the columns:
 
 ## Adding an agent
 
-One entry in `internal/hv/agents/agents.go`:
+One entry in `internal/agents/agents.go`:
 
 ```go
 {
@@ -98,7 +98,7 @@ One entry in `internal/hv/agents/agents.go`:
 },
 ```
 
-Then run `go test ./internal/hv/agents/`: it fails if the harness id is not a
+Then run `go test ./internal/agents/`: it fails if the harness id is not a
 bundled manifest, if the manifest does not recognise the program, or if the skip
 flag disagrees with the manifest. Add a row to `TestResumeFor` and
 `TestWithSkipPermissions`, and a line to the matrix above saying how you know.

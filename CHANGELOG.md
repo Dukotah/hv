@@ -11,7 +11,7 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
-## [0.1.0] - YYYY-MM-DD <!-- integrator: set the tag date -->
+## [0.1.0] - 2026-12-08
 
 The first public release.
 
@@ -43,10 +43,21 @@ The first public release.
   so `hv upgrade` names the build it moved to.
 - Native Windows support (ConPTY, named-pipe control endpoint), alongside Linux
   and WSL. macOS builds and is vetted in CI; its tests are not yet gating.
-- Multi-CLI agent support: agents other than Claude Code, chosen with `-agent`. <!-- integrator: confirm -->
-- Agent-facing API: `hv send`, `hv peek`, `hv wait`, `hv status`. <!-- integrator: confirm -->
-- MCP server: `hv mcp`, so agents can drive other agents through hv. <!-- integrator: confirm -->
-- Console and pane fixes from the pre-release QA pass. <!-- integrator: confirm -->
+- **Any agent CLI.** Claude Code, Codex, Gemini CLI, OpenCode, Aider, Cursor,
+  Copilot, Amp, goose and Qwen Code are known by name (`hv new -agent codex`,
+  `"agent"` in the config, `tab` in the new-agent box). Each gets its own
+  skip-permissions flag and resume arguments; see `docs/AGENTS-SUPPORTED.md`
+  for what has been verified against the real CLI.
+- **Agent API.** `hv status`, `hv peek`, `hv send` and `hv wait`, all with
+  `-json`, so a script or an orchestrating agent can read, answer and wait on
+  other agents without a terminal. See `docs/AGENT-API.md`.
+- **MCP server.** `hv mcp` exposes the same as tools
+  (`claude mcp add hv -- hv mcp`).
+- **Jump to waiting.** `w` in the Console or `alt+w` anywhere opens the next
+  agent waiting on you; the tab row shows how many are.
+- Console fixes from a Windows QA pass: agents started from hv are always
+  listed, splits start the configured agent, a clear message when the agent
+  CLI is not on PATH, and no dead ends after an agent exits.
 
 ### Release engineering
 
@@ -57,7 +68,7 @@ The first public release.
   safe to run while hv is running, and never restarts the daemon).
 - CI on Linux, Windows and macOS, plus `go test -race`, golangci-lint for all
   three platforms, govulncheck, and a cross-compile of every release target.
-- LICENSE (MIT), CONTRIBUTING, SECURITY and issue templates. <!-- integrator: confirm -->
+- LICENSE (MIT), CONTRIBUTING, SECURITY and issue templates.
 
 [Unreleased]: https://github.com/Dukotah/hv/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Dukotah/hv/releases/tag/v0.1.0

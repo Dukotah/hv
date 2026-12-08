@@ -33,7 +33,7 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
   agents (Unix). After a crash, reboot or `hv restart`, `hv restore` brings
   agents back in their folders with their Claude conversations continued.
 - **Keep-awake,** including the `hv-awake` Windows helper for WSL.
-- **Peek / respond / queue** (`internal/hv/respond`) as a tested library: read
+- **Peek / respond / queue** (`internal/respond`) as a tested library: read
   what an agent is blocked on, answer it, hold a message for a busy agent.
 
 ## Next

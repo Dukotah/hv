@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/roster"
+	"github.com/Dukotah/hv/internal/roster"
 )
 
 // runRestore implements `hv restore`: start again the agents that were running

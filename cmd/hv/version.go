@@ -17,8 +17,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/buildinfo"
-	"github.com/Dukotah/hv/internal/hv/daemon"
+	"github.com/Dukotah/hv/internal/buildinfo"
+	"github.com/Dukotah/hv/internal/daemon"
 )
 
 // versionDaemonTimeout bounds the look at a running daemon. `hv version` must

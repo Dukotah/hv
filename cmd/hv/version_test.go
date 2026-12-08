@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dukotah/hv/internal/hv/buildinfo"
+	"github.com/Dukotah/hv/internal/buildinfo"
 )
 
 func testInfo() buildinfo.Info {

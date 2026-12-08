@@ -35,7 +35,7 @@ body:
       label: How to verify
       description: The exact commands that prove it works.
       placeholder: |
-        go test ./internal/hv/... -run TestX
+        go test ./internal/... -run TestX
     validations:
       required: true
   - type: dropdown

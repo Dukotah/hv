@@ -39,17 +39,17 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/actions"
-	"github.com/Dukotah/hv/internal/hv/awake"
-	"github.com/Dukotah/hv/internal/hv/buildinfo"
-	"github.com/Dukotah/hv/internal/hv/daemon"
-	"github.com/Dukotah/hv/internal/hv/fleet"
-	"github.com/Dukotah/hv/internal/hv/hook"
-	"github.com/Dukotah/hv/internal/hv/rank"
-	"github.com/Dukotah/hv/internal/hv/remote"
-	"github.com/Dukotah/hv/internal/hv/roster"
-	"github.com/Dukotah/hv/internal/hv/session"
-	"github.com/Dukotah/hv/internal/hv/ui"
+	"github.com/Dukotah/hv/internal/actions"
+	"github.com/Dukotah/hv/internal/awake"
+	"github.com/Dukotah/hv/internal/buildinfo"
+	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/fleet"
+	"github.com/Dukotah/hv/internal/hook"
+	"github.com/Dukotah/hv/internal/rank"
+	"github.com/Dukotah/hv/internal/remote"
+	"github.com/Dukotah/hv/internal/roster"
+	"github.com/Dukotah/hv/internal/session"
+	"github.com/Dukotah/hv/internal/ui"
 )
 
 func main() {

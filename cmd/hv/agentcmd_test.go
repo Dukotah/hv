@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Dukotah/hv/internal/hv/agentapi"
-	"github.com/Dukotah/hv/internal/hv/daemon"
+	"github.com/Dukotah/hv/internal/agentapi"
+	"github.com/Dukotah/hv/internal/daemon"
 )
 
 // TestParseInterleaved pins the argument shapes docs/AGENT-API.md promises:

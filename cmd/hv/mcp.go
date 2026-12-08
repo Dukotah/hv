@@ -7,10 +7,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/Dukotah/hv/internal/hv/agentapi"
-	"github.com/Dukotah/hv/internal/hv/buildinfo"
-	"github.com/Dukotah/hv/internal/hv/daemon"
-	"github.com/Dukotah/hv/internal/hv/mcp"
+	"github.com/Dukotah/hv/internal/agentapi"
+	"github.com/Dukotah/hv/internal/buildinfo"
+	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/mcp"
 )
 
 // runMCP implements `hv mcp`: an MCP server on stdin/stdout, for an AI agent to

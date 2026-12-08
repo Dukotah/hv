@@ -1,0 +1,131 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/Dukotah/hv/internal/config"
+)
+
+// The settings screen: `,` in the Console.
+//
+// A handful of switches that are worth changing without finding and editing a
+// JSON file. Each one is written to the config file the moment it is flipped,
+// so the Console, `hv new` and `hv open` all agree from then on.
+
+type setting struct {
+	name string
+	help string
+	get  func(config.Config) bool
+	flip func(*config.Config)
+}
+
+var settings = []setting{
+	{
+		name: "Skip permission prompts",
+		help: "New agents start with their own no-prompts flag (Claude Code --dangerously-skip-permissions, Codex --dangerously-bypass-approvals-and-sandbox, " +
+			"Gemini --approval-mode=yolo, ...), so they run without stopping to ask. An agent with no such flag starts unchanged. " +
+			"They can then edit files and run commands unasked: use it in folders you trust. Applies to agents started from now on.",
+		get:  func(c config.Config) bool { return c.SkipPermissions },
+		flip: func(c *config.Config) { c.SkipPermissions = !c.SkipPermissions },
+	},
+	{
+		name: "Mouse",
+		help: "Click tabs, rows and panes; wheel through history. While it is on, selecting text with the terminal itself needs shift held.",
+		get:  func(c config.Config) bool { return !c.NoMouse },
+		flip: func(c *config.Config) { c.NoMouse = !c.NoMouse },
+	},
+	{
+		name: "Banner",
+		help: "The hv wordmark at the top of this screen, in windows tall enough to spare the rows.",
+		get:  func(c config.Config) bool { return !c.NoBanner },
+		flip: func(c *config.Config) { c.NoBanner = !c.NoBanner },
+	},
+}
+
+func (m *model) openSettings() {
+	m.mode = modeSettings
+	m.setIdx = 0
+	m.status = ""
+}
+
+// toggleSetting flips one switch, saves it, and applies it to this Console.
+func (m *model) toggleSetting(i int) {
+	if i < 0 || i >= len(settings) {
+		return
+	}
+	// Re-read first: the file is the user's, and another hv may have changed it.
+	if fresh, err := config.LoadFile(); err == nil {
+		m.cfg = fresh
+	}
+	settings[i].flip(&m.cfg)
+	if err := config.Save(m.cfg); err != nil {
+		m.status = "could not save settings: " + err.Error()
+	} else {
+		m.status = ""
+	}
+	m.applyConfig()
+}
+
+// applyConfig makes the running Console match the config.
+func (m *model) applyConfig() {
+	defaultPaneCommand = m.effectiveConfig().PaneCommand()
+}
+
+func (m *model) handleSettingsKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc", "q", ",", "left":
+		m.mode = modeList
+	case "up", "k":
+		if m.setIdx > 0 {
+			m.setIdx--
+		}
+	case "down", "j":
+		if m.setIdx < len(settings)-1 {
+			m.setIdx++
+		}
+	case "enter", "space", " ", "right":
+		m.toggleSetting(m.setIdx)
+	}
+	return m, nil
+}
+
+// settingsRowY is the first setting's line within the body.
+const settingsRowY = 2
+
+func (m *model) renderSettings(width, height int) string {
+	out := []string{styTitle.Render(truncate("settings", width)), ""}
+	for i, s := range settings {
+		box := "[ ]"
+		if s.get(m.cfg) {
+			box = "[x]"
+		}
+		cursor := "  "
+		if i == m.setIdx {
+			cursor = "▶ "
+		}
+		text := truncate(fmt.Sprintf("%s %s", box, s.name), width-2)
+		if i == m.setIdx {
+			out = append(out, styCursor.Render(cursor)+styText.Bold(true).Render(text))
+		} else {
+			out = append(out, cursor+styText.Render(text))
+		}
+	}
+	out = append(out, "")
+	for _, l := range wrapPlain(settings[m.setIdx].help, min(width, 78)) {
+		out = append(out, styDim.Render(l))
+	}
+	out = append(out, "", styDim.Render(truncate("new agents run: "+strings.Join(defaultPaneCommand, " "), width)))
+	if path, err := config.Path(); err == nil {
+		out = append(out, styDim.Render(truncate("saved in: "+path, width)))
+	}
+	for len(out) < height-1 {
+		out = append(out, "")
+	}
+	out = append(out, styDim.Render(truncate("↑/↓ move · enter or click to switch · esc back", width)))
+	return lines(out, height)
+}

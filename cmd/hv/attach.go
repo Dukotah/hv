@@ -6,7 +6,7 @@ package main
 //
 // The Console is given a remote.Manager, which satisfies the same
 // session.Manager interface the in-process Mux does. That is the design choice
-// that matters here — the renderer in internal/hv/ui does not know or care
+// that matters here — the renderer in internal/ui does not know or care
 // whether the grid it is painting lives in this process or behind a socket, so
 // there is one renderer with one set of bugs rather than a local one and a
 // remote one that drift.
@@ -16,11 +16,11 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/Dukotah/hv/internal/hv/actions"
-	"github.com/Dukotah/hv/internal/hv/daemon"
-	"github.com/Dukotah/hv/internal/hv/remote"
-	"github.com/Dukotah/hv/internal/hv/session"
-	"github.com/Dukotah/hv/internal/hv/ui"
+	"github.com/Dukotah/hv/internal/actions"
+	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/remote"
+	"github.com/Dukotah/hv/internal/session"
+	"github.com/Dukotah/hv/internal/ui"
 )
 
 // consoleLogger is where a Console's remote manager logs: the daemon's log file,

@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Dukotah/hv/internal/hv/daemon"
+	"github.com/Dukotah/hv/internal/daemon"
 )
 
 func sessions(pairs ...[2]string) []daemon.SessionInfo {
