@@ -424,11 +424,12 @@ func (m *model) renderRow(it rank.Item, width int, focused bool, mark int) strin
 // Returns 0 for a column there is no room for, so the row degrades by dropping
 // columns rather than by overflowing.
 //
-//	metaCol is "bg · 1h04m" at its longest; 12 fits it with a space to spare.
+//	metaCol is "term · 22h34m" at its longest (13); a narrower column cut the
+//	age of every agent older than ten hours to "22h3…".
 //	nameFloor is short enough to still identify a project directory.
 func rowColumns(width int) (nameW, metaW, whyW int) {
 	const (
-		metaCol   = 12
+		metaCol   = 13
 		nameFloor = 10
 		nameCeil  = 40
 		whyFloor  = 8
@@ -594,8 +595,17 @@ func (m *model) renderHelp(width, height int) string {
 // first — at 34 columns the counts alone fill the bar, and a status bar that
 // overflows its width wraps and shoves the list off the screen.
 func (m *model) renderFooter(width int) string {
-	rightPlain, rightStyle := m.footerRight()
-	rightPlain = truncate(rightPlain, width/2)
+	counts := countsLine(m.counts)
+	// The right half may have whatever the counts leave, and never less than
+	// half the row. It used to be capped at half outright, which cut the key
+	// hint to "? al…" even on a 120-column terminal with a short count line.
+	leftNeed := displayWidth(counts)
+	if n := m.counts[rank.BucketBlocked]; n > 0 {
+		leftNeed += displayWidth(fmt.Sprintf(" %d WAITING ", n)) + 1
+	}
+	rightMax := max(width/2, width-leftNeed-1)
+	rightPlain, rightStyle := m.footerRightFit(rightMax)
+	rightPlain = truncate(rightPlain, rightMax)
 	budget := width - displayWidth(rightPlain) - 1
 	if budget < minFooterLeft {
 		// Not enough room for both. The counts are the summary of the whole
@@ -603,7 +613,6 @@ func (m *model) renderFooter(width int) string {
 		rightPlain, budget = "", width
 	}
 
-	counts := countsLine(m.counts)
 	var left string
 	if n := m.counts[rank.BucketBlocked]; n > 0 {
 		// The badge repeats the Inbox count in inverse video, so the answer to
@@ -633,7 +642,10 @@ const minFooterLeft = 12
 // footerRight is the right half of the status bar as PLAIN text plus the style to
 // render it in. Plain, because the caller has to measure and cut it, and cutting
 // a styled string slices through escapes (roadmap note 1f).
-func (m *model) footerRight() (string, lipgloss.Style) {
+func (m *model) footerRight() (string, lipgloss.Style) { return m.footerRightFit(1 << 20) }
+
+// footerRightFit is footerRight with the key hint fitted to width cells.
+func (m *model) footerRightFit(width int) (string, lipgloss.Style) {
 	switch {
 	case m.mode == modeFilter:
 		return "/" + m.filter + "█", styTitle
@@ -646,11 +658,12 @@ func (m *model) footerRight() (string, lipgloss.Style) {
 	case m.status != "":
 		return m.status, styDim
 	default:
-		hint := hintLine()
+		waiting := m.counts[rank.BucketBlocked] > 0
 		if m.filter != "" {
-			hint = "/" + m.filter + " · esc clears · " + hint
+			lead := "/" + m.filter + " · esc clears · "
+			return lead + hintFit(width-displayWidth(lead), waiting), styDim
 		}
-		return hint, styDim
+		return hintFit(width, waiting), styDim
 	}
 }
 

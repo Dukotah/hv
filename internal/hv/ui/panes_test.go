@@ -49,12 +49,14 @@ type fakeManager struct {
 	panicBackend bool
 
 	// Recorded calls.
-	focused  []session.PaneID
-	closed   []session.PaneID
-	zooms    []bool
-	splits   []layout.Orient
-	resizes  []resizeCall
-	listSeen int
+	focused   []session.PaneID
+	closed    []session.PaneID
+	zooms     []bool
+	splits    []layout.Orient
+	paneSpecs []session.PaneSpec
+	killed    []session.ID
+	resizes   []resizeCall
+	listSeen  int
 }
 
 type resizeCall struct {
@@ -159,12 +161,18 @@ func (m *fakeManager) Get(_ context.Context, _ session.ID) (session.Info, error)
 	}
 	return m.info(), nil
 }
-func (m *fakeManager) Kill(context.Context, session.ID) error { return nil }
+func (m *fakeManager) Kill(_ context.Context, id session.ID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.killed = append(m.killed, id)
+	return nil
+}
 
 func (m *fakeManager) NewPane(_ context.Context, _ session.ID, spec session.PaneSpec) (session.PaneInfo, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.splits = append(m.splits, spec.Split)
+	m.paneSpecs = append(m.paneSpecs, spec)
 	return session.PaneInfo{}, nil
 }
 func (m *fakeManager) ClosePane(_ context.Context, _ session.ID, p session.PaneID) error {

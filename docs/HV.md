@@ -157,9 +157,10 @@ under your hand never moves what `enter` is pointing at.
 | `k` / `↑` / `ctrl+p` | move up |
 | `1-9` | jump straight to that row |
 | `enter` | open the agent (an hv pane, a background agent, or its tmux pane) |
+| `w` / `alt+w` | open the next agent waiting on you |
 | `n` | new session: an hv pane with a daemon, else a background agent |
 | `o` | open a project: pick a repository, get the agent in it |
-| `a` | all agents on one screen (the grid) |
+| `a` / `alt+g` | all agents on one screen (the grid) |
 | `,` | settings: skip permission prompts, mouse, banner |
 | `s` | stop the focused session |
 | `r` | respawn the focused session |
@@ -179,7 +180,8 @@ the same commit.
 
 ## Getting around
 
-You do not need the prefix key to move between agents.
+You do not need the prefix key to move between agents, and these work the same
+in the agent list as inside an agent.
 
 | Do this | To |
 | --- | --- |
@@ -188,6 +190,7 @@ You do not need the prefix key to move between agents.
 | click `+` | pick a project and start an agent in it |
 | `alt+1` … `alt+9` | open the agent with that tab number |
 | `alt+0` | the agent list |
+| `alt+w` | the next agent waiting on you (the tab row says how many are) |
 | `ctrl+pgdown` / `ctrl+pgup` | next / previous agent |
 | `alt+g`, or click `▦ grid` | the grid on / off |
 | click a pane | focus it (when a session is split) |

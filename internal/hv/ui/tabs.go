@@ -76,6 +76,25 @@ func sortedSessions(list []session.Info) []session.Info {
 	return out
 }
 
+func hasSession(list []session.Info, id session.ID) bool {
+	for _, s := range list {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func dropSession(list []session.Info, id session.ID) []session.Info {
+	out := make([]session.Info, 0, len(list))
+	for _, s := range list {
+		if s.ID != id {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // buildTabs is the strip's contents: every hv session, with the state the
 // fleet scan last saw for it.
 func (m *model) buildTabs() []paneTab {
@@ -101,6 +120,18 @@ var (
 	styTabIdle = lipgloss.NewStyle().Foreground(colText)
 )
 
+// waitingElsewhere is how many OTHER agents in the strip are waiting on the
+// user: the number worth interrupting them with, wherever they are.
+func (pv *paneView) waitingElsewhere() int {
+	n := 0
+	for _, t := range pv.tabs {
+		if t.bucket == rank.BucketBlocked && t.sid != pv.sid {
+			n++
+		}
+	}
+	return n
+}
+
 // renderTabs is the pane view's status row when there are tabs to show.
 func (pv *paneView) renderTabs() string {
 	pv.hits = pv.hits[:0]
@@ -112,9 +143,27 @@ func (pv *paneView) renderTabs() string {
 	case input.ModeCopy:
 		right, rightStyle = "SCROLLBACK", styBlocked
 	}
-	budget := pv.w - displayWidth(right) - 1
+	// Another agent waiting on you is the one thing worth saying from inside
+	// this one, with the key that goes there. It outranks the help hint when
+	// there is room for only one.
+	wait := ""
+	if n := pv.waitingElsewhere(); n > 0 && pv.mode() == input.ModePassthrough {
+		wait = fmt.Sprintf(" %d waiting · alt+w ", n)
+	}
+	tail := func() int {
+		t := displayWidth(wait)
+		if right != "" {
+			t += 1 + displayWidth(right)
+		}
+		return t
+	}
+	budget := pv.w - tail()
+	if budget < 12 && right != "" && wait != "" {
+		right = ""
+		budget = pv.w - tail()
+	}
 	if budget < 12 {
-		budget, right = pv.w, ""
+		budget, right, wait = pv.w, "", ""
 	}
 
 	var b strings.Builder
@@ -137,6 +186,9 @@ func (pv *paneView) renderTabs() string {
 		}
 		add(" ▦ grid ", st, tabGrid, "")
 	}
+	labels := make([]string, len(pv.tabs))
+	styles := make([]lipgloss.Style, len(pv.tabs))
+	cur := -1
 	for i, t := range pv.tabs {
 		mark := ""
 		st := styTabIdle
@@ -149,27 +201,63 @@ func (pv *paneView) renderTabs() string {
 			mark = " ✓"
 		}
 		if t.sid == pv.sid {
-			st = styTabCur
+			st, cur = styTabCur, i
 		}
-		if !add(fmt.Sprintf(" %d %s%s ", i+1, truncate(t.name, tabNameMax), mark), st, tabSession, t.sid) {
+		labels[i] = fmt.Sprintf(" %d %s%s ", i+1, truncate(t.name, tabNameMax), mark)
+		styles[i] = st
+	}
+	// The strip scrolls to keep the CURRENT agent's tab on it. It used to
+	// always start at tab 1, so on an 80-column window with a dozen agents the
+	// tab of the agent on screen was cut off: the one row that says where you
+	// are did not say it. " + " always keeps its three cells, and on a window
+	// too narrow for both, the help hint gives way to the current tab.
+	const plusW = 3
+	if cur >= 0 && right != "" && budget-x-plusW < displayWidth(labels[cur])+2 {
+		right = ""
+		budget = pv.w - tail()
+	}
+	room := budget - x - plusW
+	start := 0
+	for cur >= 0 && start < cur {
+		w := 2 // the trailing " …"
+		if start > 0 {
+			w += 2 // the leading one
+		}
+		for i := start; i <= cur; i++ {
+			w += displayWidth(labels[i])
+		}
+		if w <= room {
+			break
+		}
+		start++
+	}
+	if start > 0 && x+2 <= budget-plusW {
+		b.WriteString(styDim.Render(" …"))
+		x += 2
+	}
+	for i := start; i < len(pv.tabs); i++ {
+		if x+displayWidth(labels[i]) > budget-plusW {
 			// Out of room: say there are more rather than silently hiding them.
-			if x+2 <= budget {
+			if x+2 <= budget-plusW {
 				b.WriteString(styDim.Render(" …"))
 				x += 2
 			}
 			break
 		}
+		add(labels[i], styles[i], tabSession, pv.tabs[i].sid)
 	}
 	add(" + ", styTitle, tabNew, "")
 
 	// Whatever hv has to say about this pane goes in the space that is left.
 	var bits []string
 	if s, ok := pv.slot(pv.focused()); ok && s.info.Exited {
-		bits = append(bits, "focused pane "+exitSummary(s.info))
+		bits = append(bits, pv.exitBit(s.info))
 	}
 	switch {
 	case pv.grid && pv.gridHidden > 0:
-		bits = append(bits, fmt.Sprintf("%d more do not fit: alt+number shows one", pv.gridHidden))
+		// Short, because it shares the row with the tabs and was the first
+		// thing cut ("8…" on an 80-column window).
+		bits = append(bits, fmt.Sprintf("+%d not shown: alt+number", pv.gridHidden))
 	case pv.grid:
 	case len(pv.slots) > 1:
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
@@ -188,6 +276,9 @@ func (pv *paneView) renderTabs() string {
 			mid = " " + strings.Join(bits, " · ")
 		}
 		b.WriteString(styDim.Render(padRight(truncate(mid, fill), fill)))
+	}
+	if wait != "" {
+		b.WriteString(styBand.Render(wait))
 	}
 	if right != "" {
 		b.WriteString(styDim.Render(" ") + rightStyle.Render(right))
@@ -255,6 +346,23 @@ func (m *model) directKey(key string) (tea.Cmd, bool) {
 		return nil, true
 	case "alt+g":
 		return m.toggleGrid(), true
+	case "alt+w":
+		// The agent that needs you, from inside any other: one key, no prefix.
+		tabs := m.buildTabs()
+		for i := 1; i <= len(tabs); i++ {
+			t := tabs[(at+i)%len(tabs)]
+			if t.bucket == rank.BucketBlocked && t.sid != m.panes.sid {
+				if m.panes.grid {
+					m.panes.gridFocus(t.sid)
+					return nil, true
+				}
+				sid := t.sid
+				return func() tea.Msg { return paneSessionMsg{ID: sid} }, true
+			}
+		}
+		m.panes.status = "nothing else is waiting on you"
+		m.panes.scr.dirty = true
+		return nil, true
 	case "ctrl+pgdown":
 		if n := len(tabs); n > 0 {
 			return goTo((at + 1) % n), true
@@ -270,6 +378,27 @@ func (m *model) directKey(key string) (tea.Cmd, bool) {
 		return goTo(int(key[4] - '1')), true
 	}
 	return nil, false
+}
+
+// consoleTabKey gives the agent list the same alt+number chords an agent has.
+// They used to work only from inside an agent, so alt+2 from the list — the
+// place you land after alt+0 — did nothing at all; "agent 2" has to be one
+// chord from anywhere. (alt+w and alt+g are ordinary bindings in keys.go.)
+func (m *model) consoleTabKey(key string) (tea.Cmd, bool) {
+	if !m.ownsPanes() || len(key) != 5 || !strings.HasPrefix(key, "alt+") || key[4] < '0' || key[4] > '9' {
+		return nil, false
+	}
+	if key[4] == '0' {
+		return nil, true // already here
+	}
+	i := int(key[4] - '1')
+	if i >= len(m.sessions) {
+		m.status = fmt.Sprintf("no agent %d", i+1)
+		return nil, true
+	}
+	m.status = ""
+	m.enterPanes(m.sessions[i].ID)
+	return tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd()), true
 }
 
 // consoleMouse is the mouse in the Console: the agent list and the project

@@ -1007,14 +1007,17 @@ func (pv *paneView) renderStatus() string {
 	}
 	mode := strings.ToUpper(pv.mode().String())
 	left := "hv · " + pv.sessionLabel()
-	bits := []string{fmt.Sprintf("%d panes", len(pv.slots))}
+	var bits []string
+	if len(pv.slots) > 1 {
+		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
+	}
 	// The focused pane's death, on the one row that is always on screen. Its
 	// border caption says the same thing, but a caption is truncated to the
 	// pane's own width and a narrow pane loses it — and the pane the keyboard
 	// points at is the one whose being dead the user most needs to know, since
 	// it is why their typing does nothing.
 	if s, ok := pv.slot(pv.focused()); ok && s.info.Exited {
-		bits = append(bits, "focused pane "+exitSummary(s.info))
+		bits = append(bits, pv.exitBit(s.info))
 	}
 	if pv.note != "" {
 		bits = append(bits, pv.note)
@@ -1027,6 +1030,9 @@ func (pv *paneView) renderStatus() string {
 	}
 	right := mode + " · " + pv.prefixHint("?") + " keys"
 	mid := strings.Join(bits, " · ")
+	if mid != "" {
+		left += " · " + mid
+	}
 
 	style := styDim
 	switch pv.mode() {
@@ -1042,13 +1048,13 @@ func (pv *paneView) renderStatus() string {
 	// that renders as whitespace is the same as no status bar at all — which at
 	// h == 1 would be a blank screen.
 	if pv.w < displayWidth(right)+12 {
-		return style.Render(padRight(truncate(left+" · "+mid, pv.w), pv.w))
+		return style.Render(padRight(truncate(left, pv.w), pv.w))
 	}
 	budget := pv.w - displayWidth(right) - 1
 	if budget < 0 {
 		budget = 0
 	}
-	line := truncate(left+" · "+mid, budget)
+	line := truncate(left, budget)
 	return style.Render(padRight(line, budget)) + styDim.Render(" ") +
 		styText.Render(truncate(right, pv.w-displayWidth(line)-1))
 }

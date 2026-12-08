@@ -175,6 +175,12 @@ func (pv *paneView) key(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 		pv.status = ""
 		pv.scr.dirty = true
 	}
+	if pv.disp.Mode() == input.ModePassthrough && pv.focusedExited() && !pv.isPrefix(k) {
+		// The agent is gone, so there is nothing for this key to reach. Sending
+		// it anyway failed in the backend for every keystroke and logged a
+		// warning per key. The status row already says what to do (exitBit).
+		return paneStay, nil
+	}
 	ev := paneKeyEvent(k)
 	res, err := pv.disp.Key(ev)
 	if err != nil {
@@ -231,25 +237,110 @@ func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
 	return pv.act2(res)
 }
 
-// split adds a pane beside or below the focused one.
+// split adds a pane beside or below the focused one, running a new agent in the
+// focused pane's folder.
+//
+// The spec has to carry the command. It used to carry only the split, and the
+// daemon refuses a pane with nothing to run, so every split on a real session
+// failed with "new pane: no command".
 func (pv *paneView) split(a input.Action) (paneAction, tea.Cmd) {
+	spec := session.PaneSpec{
+		Target:  pv.focused(),
+		Command: append([]string(nil), defaultPaneCommand...),
+	}
+	if s, ok := pv.slot(pv.focused()); ok {
+		spec.Dir = s.info.Dir
+	}
 	switch a {
 	case input.ActSplitRight:
-		return paneStay, pv.mgrCmd("split", func(ctx context.Context) error {
-			_, err := pv.mgr.NewPane(ctx, pv.sid, session.PaneSpec{
-				Target: pv.focused(), Split: layout.Columns,
-			})
-			return err
-		})
+		spec.Split = layout.Columns
 	case input.ActSplitDown:
-		return paneStay, pv.mgrCmd("split", func(ctx context.Context) error {
-			_, err := pv.mgr.NewPane(ctx, pv.sid, session.PaneSpec{
-				Target: pv.focused(), Split: layout.Rows,
-			})
-			return err
-		})
+		spec.Split = layout.Rows
+	default:
+		return paneStay, nil
 	}
-	return paneStay, nil
+	return paneStay, pv.mgrCmd("split", func(ctx context.Context) error {
+		_, err := pv.mgr.NewPane(ctx, pv.sid, spec)
+		return err
+	})
+}
+
+// exitBit is the status row's line about a focused pane that has exited: what
+// happened, and the key that clears it away. Without the key it was a fact with
+// no way forward, and typing into the dead pane did nothing visible.
+func (pv *paneView) exitBit(pi session.PaneInfo) string {
+	return exitSummary(pi) + " · " + pv.prefixHint("x") + " closes it"
+}
+
+// focusedExited reports whether the pane the keyboard points at has exited.
+func (pv *paneView) focusedExited() bool {
+	s, ok := pv.slot(pv.focused())
+	return ok && s.info.Exited
+}
+
+// isPrefix reports whether a key press is hv's prefix chord.
+func (pv *paneView) isPrefix(k tea.KeyPressMsg) bool {
+	c, err := input.ParseChord(k.Keystroke())
+	return err == nil && c == pv.keymap.Prefix
+}
+
+// panesIn is how many panes a session has, as this view last saw it.
+func (pv *paneView) panesIn(sid session.ID) int {
+	if !pv.grid {
+		return len(pv.info.Panes)
+	}
+	for _, in := range pv.gridList {
+		if in.ID == sid {
+			return len(in.Panes)
+		}
+	}
+	return 0
+}
+
+// closeCmd closes one pane, and the agent's session with it when that was its
+// last pane: a session with no panes left is a husk that showed "has no panes",
+// answered a second close with a protocol error, and stayed in `hv ls` forever.
+func (pv *paneView) closeCmd(sid session.ID, id session.PaneID) tea.Cmd {
+	if id == "" {
+		pv.status = "nothing to close here"
+		pv.scr.dirty = true
+		return nil
+	}
+	if pv.mgr == nil {
+		pv.status = "no session manager: the pane view is read-only"
+		return nil
+	}
+	last := pv.panesIn(sid) <= 1
+	name := string(sid)
+	if pv.grid {
+		for _, in := range pv.gridList {
+			if in.ID == sid && in.Name != "" {
+				name = in.Name
+			}
+		}
+	} else if pv.info.Name != "" {
+		name = pv.info.Name
+	}
+	mgr := pv.mgr
+	return func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = paneMsg{Verb: "close", Err: fmt.Errorf("close unavailable: %v", r)}
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := mgr.ClosePane(ctx, sid, id); err != nil {
+			return paneMsg{Verb: "close", Err: err}
+		}
+		if !last {
+			return paneMsg{Verb: "close"}
+		}
+		if err := mgr.Kill(ctx, sid); err != nil {
+			return paneMsg{Verb: "close", Err: err}
+		}
+		return paneMsg{Verb: "close", Ended: sid, Name: name}
+	}
 }
 
 // act2 is the rest of act: the actions that mean the same thing in the grid.
@@ -257,9 +348,7 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 	switch res.Action {
 	case input.ActClosePane:
 		sid, id := pv.target()
-		return paneStay, pv.mgrCmd("close", func(ctx context.Context) error {
-			return pv.mgr.ClosePane(ctx, sid, id)
-		})
+		return paneStay, pv.closeCmd(sid, id)
 
 	case input.ActZoom:
 		if pv.grid {
@@ -523,6 +612,10 @@ func (pv *paneView) paste(text string) (paneAction, tea.Cmd) {
 type paneMsg struct {
 	Verb string
 	Err  error
+	// Ended is set when the call ended a whole session (its last pane was
+	// closed), and Name is that session's name for the status line.
+	Ended session.ID
+	Name  string
 }
 
 // paneSessionMsg switches the pane view to another session.
