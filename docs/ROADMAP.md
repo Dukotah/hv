@@ -55,8 +55,6 @@ Known gaps, roughly in the order they hurt.
   scan loop should stamp it on a state transition.
 - **Ack and snooze**, keyed on `Session.ID`. Before that ships, `pid:<n>` needs
   a start-time qualifier so a reused pid cannot inherit an old ack.
-- **Hook state writes on Windows.** Concurrent renames onto one state file can
-  be refused; one uniquely named file per write, newest wins on read, fixes it.
 - **Write deadlines** in the daemon's pane wrapper, so a pane whose input drain
   stopped cannot block a delivery forever.
 - **Event coalescing** of hook storms in the daemon (`Server.Broadcast`).

@@ -379,7 +379,11 @@ of times a turn and all they would say is "working".
 
 Each event writes a small state file under `$HV_HOOK_STATE_DIR` (default
 `~/.cache/hv/agents`), which `hv` reads last in the merge, so hook-reported state
-beats inferred state. The hook always exits `0` and prints nothing: a non-zero
+beats inferred state. Every event gets a file of its own
+(`<session>.<time>.<nonce>.state`) and the newest one per session is its state,
+so two hooks firing at once never fight over one file — which Windows used to
+refuse. The next event prunes the older files; the single `<session>.json` an
+older `hv` wrote is still read until something newer replaces it. The hook always exits `0` and prints nothing: a non-zero
 hook exit can block the user's tool call, and `hv`'s bookkeeping must never fail
 somebody's agent.
 
