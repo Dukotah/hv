@@ -410,8 +410,8 @@ func ownedRow(in session.Info) fleet.Session {
 		s.CWD, s.PID = p.Dir, p.Pid
 		switch {
 		case p.Exited:
-			// Short enough to keep the key on an 80-column row.
-			s.StateReason = "exited: " + exitReason(p) + " · r restarts"
+			// The key first: a narrow row cuts the end, and the key is what to do.
+			s.StateReason = "r restarts · exited: " + exitReason(p)
 		case len(p.Command) > 0:
 			// Both separators: a Windows path read by a Linux build is still a path.
 			cmd := p.Command[0]

@@ -19,7 +19,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -233,7 +232,8 @@ func (m *model) applyRestart(msg restartMsg) tea.Cmd {
 		return tea.Batch(m.ownersCmd(), m.scanCmd())
 	}
 	// Said last: opening the pane view clears its status line.
-	defer say("restarted " + msg.name + " (" + strings.Join(msg.cmd, " ") + ")")
+	// The agent kind, not argv: on Windows argv[0] is a long interpreter path.
+	defer say("restarted " + msg.name + " · " + agentKind(msg.cmd))
 	if msg.sid != "" && msg.sid != msg.was {
 		m.sessions = dropSession(m.sessions, msg.was)
 		delete(m.owned, string(msg.was))

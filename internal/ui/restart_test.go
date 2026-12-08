@@ -90,6 +90,12 @@ func TestROnAnExitedAgentsRowRestartsItInPlace(t *testing.T) {
 	if len(items) != 1 || !strings.Contains(items[0].Why, "r restarts") {
 		t.Fatalf("the exited row does not say how to restart it: %+v", items)
 	}
+	// Seen at 80 columns in the real ConPTY: the row ended "r restar…".
+	m.width, m.height = 80, 24
+	if row := ansi.Strip(m.render()); !strings.Contains(row, "r restarts") {
+		t.Fatalf("at 80 columns the r key is cut off the row:\n%s", row)
+	}
+	m.width, m.height = 100, 25
 	m.focusID = items[0].Session.ID
 
 	_, cmd := m.Update(keyPress("r"))
