@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Dukotah/hv/internal/hv/config"
 	"github.com/Dukotah/hv/internal/hv/session"
 )
 
@@ -131,6 +132,26 @@ func (m *model) newHVSessionCmdWith(name, dir string, command []string) tea.Cmd 
 		}
 		return newSessionMsg{ID: info.ID, Name: name}
 	}
+}
+
+// startFailure says why an agent could not be started in words a user can act
+// on. The common case is the agent not being installed, and what reached the
+// screen for it was the daemon's chain of wrappers, cut off at the width of the
+// status bar before the part that said so: "new session failed: session: no
+// such session: : n…".
+func startFailure(err error) string {
+	msg := err.Error()
+	notFound := strings.Contains(msg, "executable file not found") ||
+		(strings.Contains(msg, "fork/exec") && strings.Contains(msg, "no such file or directory"))
+	if !notFound || len(defaultPaneCommand) == 0 {
+		return msg
+	}
+	where := "the config file (`hv config` shows where)"
+	if p, perr := config.Path(); perr == nil {
+		where = p
+	}
+	return fmt.Sprintf("%s is not on your PATH: install it, or set \"command\" in %s",
+		defaultPaneCommand[0], where)
 }
 
 // newSessionDir is where a new session starts: the focused row's directory, else

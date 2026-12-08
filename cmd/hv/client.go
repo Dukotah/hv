@@ -239,6 +239,11 @@ func runNew(args []string) int {
 	if err != nil {
 		_ = c.Close()
 		fmt.Fprintf(os.Stderr, "hv: create session: %v\n", err)
+		if strings.Contains(err.Error(), "executable file not found") && len(command) > 0 {
+			// The line above is the daemon's whole chain of wrappers; this is
+			// the sentence the user can act on.
+			fmt.Fprintf(os.Stderr, "hv: %s is not installed or not on your PATH. Install it, or set \"command\" in the config file (`hv config` shows where).\n", command[0])
+		}
 		return 1
 	}
 

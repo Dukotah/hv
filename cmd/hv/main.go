@@ -140,7 +140,12 @@ func main() {
 		c, err := ensureDaemon(ctx)
 		cancel()
 		if err == nil {
-			rm := remote.New(c, remote.Options{Name: clientName()})
+			// Never slog.Default(): that is stderr, which is the Console's own
+			// screen. Typing into an exited agent printed a WARN per keystroke
+			// straight over the frame.
+			logger, _, closeLog := consoleLogger()
+			defer closeLog()
+			rm := remote.New(c, remote.Options{Name: clientName(), Logger: logger})
 			defer func() { _ = rm.Close(); _ = c.Close() }()
 			screens, uiOpts.Manager, uiOpts.Client = rm, rm, clientName()
 		} else {

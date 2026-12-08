@@ -208,7 +208,8 @@ func TestANewSessionFailureStaysInTheInboxAndSaysSo(t *testing.T) {
 	if m.panes.sid != "" {
 		t.Fatalf("a failed create opened the pane view on %q", m.panes.sid)
 	}
-	if !strings.Contains(m.status, "not found") {
+	// In words the user can act on: which program, and that it is not on PATH.
+	if !strings.Contains(m.status, "claude is not on your PATH") {
 		t.Fatalf("the status bar does not say why nothing started: %q", m.status)
 	}
 	// Still usable: the next keystroke navigates, it does not fall over.

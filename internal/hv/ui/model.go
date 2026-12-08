@@ -111,8 +111,11 @@ type model struct {
 	panes *paneView
 	// owned is the hv-owned sessions, keyed by every identity a fleet row might
 	// carry for them. Refreshed on the same poll as the fleet.
-	owned     map[string]session.ID
-	ownedErr  error
+	owned    map[string]session.ID
+	ownedErr error
+	// synth is the ids of the rows mergeOwned added for agents the fleet scan
+	// did not report, so the next merge can tell them from scanned rows.
+	synth     map[string]bool
 	paneTicks int
 	// want is the session to open the pane view on at startup, from
 	// Options.Session.
@@ -313,6 +316,100 @@ func (m *model) ownedSession(s fleet.Session) (session.ID, bool) {
 	return "", false
 }
 
+// mergeOwned makes sure every agent hv runs is a row in the list.
+//
+// The list is built from the fleet scan, which finds agents by reading the
+// process table for programs it recognises. An hv session the scan does not
+// report was simply missing: one whose agent exited (crashed, or was quit), one
+// running a command the scan does not know, and every new one for the couple of
+// seconds until the next poll. Those are exactly the agents the user started
+// here, they were in the tab strip, and alt+0 showed a list without them.
+//
+// So each such session gets a row of its own, ranked like any other. A session
+// the scan DOES report keeps the scan's row, which carries the real state.
+func (m *model) mergeOwned() {
+	base := make([]rank.Item, 0, len(m.items))
+	for _, it := range m.items {
+		if !m.synth[it.Session.ID] {
+			base = append(base, it)
+		}
+	}
+	covered := make(map[session.ID]bool, len(m.sessions))
+	for _, it := range base {
+		if sid, ok := m.ownedSession(it.Session); ok {
+			covered[sid] = true
+		}
+	}
+	var extra []fleet.Session
+	synth := map[string]bool{}
+	for _, in := range m.sessions {
+		if covered[in.ID] {
+			continue
+		}
+		s := ownedRow(in)
+		extra = append(extra, s)
+		synth[s.ID] = true
+	}
+	changed := len(base) != len(m.items) || len(extra) > 0
+	m.synth = synth
+	if !changed {
+		return
+	}
+	// Merged bucket by bucket rather than re-ranked, so the scanned rows keep
+	// exactly the order and wording the scan gave them.
+	added := rank.Inbox(extra, time.Now())
+	out := make([]rank.Item, 0, len(base)+len(added))
+	placed := map[rank.Bucket]bool{}
+	for _, b := range bucketOrder {
+		placed[b] = true
+		for _, it := range base {
+			if it.Bucket == b {
+				out = append(out, it)
+			}
+		}
+		for _, it := range added {
+			if it.Bucket == b {
+				out = append(out, it)
+			}
+		}
+	}
+	for _, it := range append(base, added...) {
+		if !placed[it.Bucket] {
+			out = append(out, it)
+		}
+	}
+	m.items = out
+	m.counts = rank.Counts(out)
+}
+
+// ownedRow is the list row for an hv session the fleet scan did not report.
+// Its id is the session's own, which is what ownedSession keys on, so enter
+// opens it like any other hv row.
+func ownedRow(in session.Info) fleet.Session {
+	s := fleet.Session{
+		ID: string(in.ID), Name: in.Name, Kind: fleet.KindInteractive,
+		StartedAt: in.Created, State: fleet.StateUnknown,
+		StateReason: "no agent running in it",
+	}
+	if p, ok := gridPane(in); ok {
+		s.CWD, s.PID = p.Dir, p.Pid
+		switch {
+		case p.Exited:
+			s.StateReason = "agent exited · " + exitReason(p)
+		case len(p.Command) > 0:
+			// Both separators: a Windows path read by a Linux build is still a path.
+			cmd := p.Command[0]
+			if i := strings.LastIndexAny(cmd, `/\`); i >= 0 && i+1 < len(cmd) {
+				cmd = cmd[i+1:]
+			}
+			s.StateReason = cmd + " running · state not read"
+		default:
+			s.StateReason = "running · state not read"
+		}
+	}
+	return s
+}
+
 // pidKey is the owned-index key for a pane's child process. The prefix keeps it
 // from ever colliding with a session id or a name.
 func pidKey(pid int) string { return fmt.Sprintf("\x00pid:%d", pid) }
@@ -453,9 +550,24 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case paneMsg:
 		if m.panes != nil {
 			if msg.Err != nil {
-				m.panes.status = msg.Verb + " failed: " + msg.Err.Error()
+				m.panes.status = msg.Verb + " failed: " + startFailure(msg.Err)
 			} else {
 				m.panes.status = ""
+			}
+			if msg.Ended != "" {
+				// The last pane of an agent was closed, and the session with it.
+				// Showing its empty husk ("session has no panes") was a dead end;
+				// the list is where the user goes next anyway.
+				m.sessions = dropSession(m.sessions, msg.Ended)
+				delete(m.owned, string(msg.Ended))
+				m.mergeOwned()
+				if !m.panes.grid && m.panes.sid == msg.Ended {
+					m.leavePanes()
+					m.status = "closed " + msg.Name
+					return m, tea.Batch(m.ownersCmd(), m.scanCmd())
+				}
+				m.panes.sync(context.Background())
+				return m, tea.Batch(m.ownersCmd(), m.resizeCmd(m.width, m.height))
 			}
 			// A mutation invalidates the shape: re-read now rather than waiting
 			// out paneSyncEvery, so the screen agrees with what the user did.
@@ -503,7 +615,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Stay in the Inbox and say so. A create that failed has no pane to
 			// drop into, and a Console that swapped to an empty pane view on a
 			// failure would be a dead end the user cannot read.
-			m.status = "new session failed: " + msg.Err.Error()
+			m.status = "cannot start: " + startFailure(msg.Err)
 			return m, nil
 		}
 		m.status = "started " + m.newSessionLabel(msg)
@@ -514,11 +626,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Name != "" {
 			m.owned[msg.Name] = msg.ID
 		}
+		// And give it its tab now. Until the next poll the strip, alt+number
+		// and ctrl+pgdown did not know it existed: alt+1 from a brand-new
+		// second agent went to the first one, and ctrl+pgdown did nothing.
+		if !hasSession(m.sessions, msg.ID) {
+			m.setSessions(append(m.sessions, session.Info{ID: msg.ID, Name: msg.Name, Created: time.Now()}))
+		}
+		m.mergeOwned()
 		m.enterPanes(msg.ID)
 		// Starting the pane tick is this path's job: unlike paneSessionMsg,
 		// which arrives while the pane view is already ticking, this one comes
 		// from the Inbox where nothing is driving repaints.
-		return m, tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd())
+		return m, tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd(), m.ownersCmd())
 
 	case ownersMsg:
 		m.ownedErr = msg.Err
@@ -529,6 +648,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.owned = owned
 			m.setSessions(msg.Sessions)
+			m.mergeOwned()
+			_, m.focusID = resolveFocus(m.visible(), m.focusID)
 		}
 		return m, nil
 
@@ -575,6 +696,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.items = res.Items
 			m.counts = res.Count
 			m.lastOK = res.At
+			m.synth = nil
+			m.mergeOwned()
 		}
 		// Re-pin: resolveFocus keeps the same ID if it is still there.
 		_, id := resolveFocus(m.visible(), m.focusID)
@@ -606,6 +729,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			act, cmd := m.panes.key(msg)
 			return m, m.paneOutcome(act, cmd)
+		}
+		if m.mode == modeList && !m.attaching {
+			if cmd, ok := m.consoleTabKey(msg.String()); ok {
+				return m, cmd
+			}
 		}
 		return m.handleKey(msg)
 	}
@@ -711,10 +839,26 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleProjectsKey(cmd)
 	}
 	items := m.visible()
+	// The status line is where the key hint lives, and a status used to stay
+	// there until esc: after the first "started api" the footer never showed
+	// a key again. A message is news for one keystroke; the action this key
+	// takes can write a new one.
+	if m.mode == modeList && cmd.Action != actNone {
+		m.status = ""
+	}
 
 	switch cmd.Action {
 	case actQuit:
 		return m, tea.Quit
+
+	case actWaiting:
+		id, ok := nextWaitingRow(items, m.focusID)
+		if !ok {
+			m.status = "nothing is waiting on you"
+			return m, nil
+		}
+		m.focusID = id
+		return m, tea.Batch(m.refreshLogs(), m.activate())
 
 	case actUp:
 		m.focusID = moveFocus(items, m.focusID, -1)
@@ -908,6 +1052,19 @@ func (m *model) activate() tea.Cmd {
 		m.status = "that agent lives in another terminal window, so hv cannot open it — start one with n and hv owns it"
 		return nil
 	}
+}
+
+// nextWaitingRow is the next row waiting on the user after the focused one,
+// wrapping, so pressing w again walks through all of them.
+func nextWaitingRow(items []rank.Item, focusID string) (string, bool) {
+	at := indexOfID(items, focusID)
+	for i := 1; i <= len(items); i++ {
+		it := items[((at+i)%len(items)+len(items))%len(items)]
+		if it.Bucket == rank.BucketBlocked {
+			return it.Session.ID, true
+		}
+	}
+	return "", false
 }
 
 // haveRunner reports whether there is anything to act through, and says so in

@@ -74,6 +74,7 @@ const (
 	actTop      action = "top"
 	actBottom   action = "bottom"
 	actActivate action = "activate" // enter: attach (background) or jump (tmux)
+	actWaiting  action = "waiting"  // open the next agent that is waiting on you
 	actNew      action = "new"
 	actProjects action = "projects" // open the project picker
 	actSettings action = "settings" // open the settings screen
@@ -155,6 +156,10 @@ var bindings = []binding{
 		label: "1-9", desc: "jump straight to that row"},
 	{keys: []string{"enter", "right"}, modes: inList, act: actActivate,
 		desc: "open the agent (an hv pane, a background agent, or its tmux pane)"},
+	// The one question hv exists to answer, as one key: take me to whoever
+	// needs me. alt+w does the same from inside an agent (tabs.go).
+	{keys: []string{"w", "alt+w"}, modes: inList, act: actWaiting,
+		desc: "open the next agent waiting on you"},
 	// Two doors, one key, and the help has to name both: with a daemon this
 	// starts a session hv OWNS and drops into its pane; without one it starts a
 	// background agent hv can only watch. See newsession.go.
@@ -162,7 +167,7 @@ var bindings = []binding{
 		desc: "new session: an hv pane with a daemon, else a background agent"},
 	{keys: []string{"o"}, modes: inList, act: actProjects,
 		desc: "open a project: pick a repository, get the agent in it"},
-	{keys: []string{"a"}, modes: inList, act: actGrid,
+	{keys: []string{"a", "alt+g"}, modes: inList, act: actGrid,
 		desc: "all agents on one screen (the grid)"},
 	{keys: []string{","}, modes: inList, act: actSettings,
 		desc: "settings: skip permission prompts, mouse, banner"},
@@ -271,24 +276,61 @@ func helpLines() []string {
 
 // hintLine is the footer's one-line reminder: the handful of bindings a new user
 // needs, pulled from the same table so it cannot name a key that does not exist.
-func hintLine() string {
-	// Six, not every key: the footer shares its row with the counts, and a hint
-	// that ends in an ellipsis teaches nothing. `?` has the rest.
-	want := []action{actActivate, actProjects, actGrid, actSettings, actHelp, actQuit}
-	short := map[action]string{
-		actActivate: "open", actProjects: "projects", actGrid: "all at once", actSettings: "settings",
-		actHelp: "all keys", actQuit: "quit",
+func hintLine() string { return hintFit(1<<20, true) }
+
+// hintActs is the footer hint in display order; hintDrop is the order its
+// entries give way when the row is short. `?` is never dropped: it is the one
+// key that leads to all the others, and a hint cut to "? al…" (which is what an
+// 80-column footer used to show) teaches nothing.
+var (
+	hintActs  = []action{actActivate, actWaiting, actProjects, actGrid, actSettings, actHelp, actQuit}
+	hintDrop  = []action{actQuit, actSettings, actGrid, actActivate, actProjects, actWaiting}
+	hintShort = map[action]string{
+		actActivate: "open", actWaiting: "next waiting", actProjects: "projects", actGrid: "all at once",
+		actSettings: "settings", actHelp: "all keys", actQuit: "quit",
 	}
-	parts := make([]string, 0, len(want))
-	for _, a := range want {
-		for _, b := range bindings {
-			if b.act != a || !b.modes.has(modeList) || b.desc == "" {
-				continue
-			}
-			k := prettyKey(b.keys[0])
-			parts = append(parts, k+" "+short[a])
-			break
+)
+
+// hintFit is the footer's reminder in at most width cells, dropping whole
+// entries rather than cutting one in half. waiting says whether anything is
+// waiting on the user; the key that goes to it is only worth its room then.
+func hintFit(width int, waiting bool) string {
+	acts := make([]action, 0, len(hintActs))
+	for _, a := range hintActs {
+		if a != actWaiting || waiting {
+			acts = append(acts, a)
 		}
 	}
-	return strings.Join(parts, " · ")
+	for {
+		parts := make([]string, 0, len(acts))
+		for _, a := range acts {
+			for _, b := range bindings {
+				if b.act != a || !b.modes.has(modeList) || b.desc == "" {
+					continue
+				}
+				parts = append(parts, prettyKey(b.keys[0])+" "+hintShort[a])
+				break
+			}
+		}
+		s := strings.Join(parts, " · ")
+		if displayWidth(s) <= width {
+			return s
+		}
+		dropped := false
+		for _, d := range hintDrop {
+			for i, a := range acts {
+				if a == d {
+					acts = append(acts[:i:i], acts[i+1:]...)
+					dropped = true
+					break
+				}
+			}
+			if dropped {
+				break
+			}
+		}
+		if !dropped {
+			return truncate(s, width)
+		}
+	}
 }
