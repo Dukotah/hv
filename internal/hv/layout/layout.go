@@ -1,6 +1,6 @@
-// Package layout computes pane geometry. It is the Phase 2c lane of the hv
-// roadmap and it is deliberately the most boring package in hv: a BSP tree, an
-// integer rectangle assignment pass, and nothing else.
+// Package layout computes pane geometry. It is deliberately the most boring
+// package in hv: a BSP tree, an integer rectangle assignment pass, and nothing
+// else.
 //
 // The isolation is the point. layout does no I/O, owns no panes, spawns no
 // goroutines and imports neither the daemon nor the UI. It borrows exactly one

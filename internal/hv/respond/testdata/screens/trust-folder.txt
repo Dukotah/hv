@@ -6,7 +6,7 @@
 ---
  Do you trust the files in this folder?
 
- /home/u/dev/overseer
+ /home/u/dev/api
 
  Claude Code may read files in this folder. Reading untrusted files may lead
  Claude Code to behave in unexpected ways.

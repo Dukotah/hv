@@ -39,10 +39,9 @@ package awake
 //     bounded by the daemon's scan interval, never longer.
 //
 //  5. Still to do, for a later lane:
-//     - cmd/hv-awake does not exist yet; [RunHelper] is its whole body, and the
-//       orchestrator owns cmd/. Until that binary is built for GOOS=windows and
-//       its /mnt/c/... path is in $HV_AWAKE_HELPER, WSL correctly reports
-//       degraded rather than holding nothing quietly.
+//     - cmd/hv-awake is a thin wrapper around [RunHelper]. Until it is built
+//       for GOOS=windows and its /mnt/c/... path is in $HV_AWAKE_HELPER, WSL
+//       correctly reports degraded rather than holding nothing quietly.
 //     - No config plumbing: 5b owns config.toml, and keep-awake's mode is one
 //       of the keys it should carry. [ParseMode] is deliberately strict so a
 //       typo there is reported, not defaulted.

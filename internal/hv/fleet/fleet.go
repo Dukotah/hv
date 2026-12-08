@@ -1,9 +1,9 @@
 // Package fleet is hv's domain model: the agent sessions running on this machine,
 // and the Sources that discover them.
 //
-// A Session is deliberately NOT "a pane". In Phase 1 hv owns no panes at all — it
-// observes sessions other terminals own. Phase 2 adds panes hv does own, and they
-// become one more Source. Nothing in this package may assume hv is the parent.
+// A Session is deliberately NOT "a pane". hv observes sessions other terminals
+// own as well as the panes its own daemon owns, and the latter are just one more
+// Source. Nothing in this package may assume hv is the parent.
 package fleet
 
 import (
@@ -46,8 +46,8 @@ const (
 type Session struct {
 	// ID is stable across scans and is what every Action takes. For a background
 	// session it is Claude Code's short id; otherwise "pid:<n>". Stability is a
-	// hard requirement: Phase 4 hangs ack/snooze lifecycle off it, exactly as
-	// missionctl.DeriveDecisions does.
+	// hard requirement: a planned ack/snooze lifecycle hangs off it (see
+	// docs/ROADMAP.md).
 	ID        string
 	SessionID string // Claude Code's conversation UUID, when known
 	Name      string

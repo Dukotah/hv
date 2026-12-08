@@ -124,8 +124,8 @@ func Merge(prior, next []Session) []Session {
 
 // enrich applies one later session over an earlier one.
 func enrich(base, add Session) Session {
-	// ID is identity: the earlier source named it and Phase 4 hangs ack/snooze
-	// lifecycle off that name.
+	// ID is identity: the earlier source named it and the planned ack/snooze
+	// lifecycle hangs off that name.
 	if base.ID == "" {
 		base.ID = add.ID
 	}

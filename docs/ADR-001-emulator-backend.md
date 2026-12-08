@@ -2,11 +2,11 @@
 
 - **Status:** accepted
 - **Date:** 2026-11-30
-- **Phase:** 0 (spike & seam decision)
+- **Stage:** initial spike & seam decision, before any pane code existed
 
 ## Context
 
-`hv` is Overseer's terminal hypervisor: a multiplexer whose first-class citizen is a
+`hv` is a terminal hypervisor for coding agents: a multiplexer whose first-class citizen is a
 coding-agent pane, not a shell. The one question that decided whether this was a
 weekend project or an 18-month project was whether we must write a VT emulator.
 
@@ -30,8 +30,10 @@ decision gate was not a benchmark, it was correctness:
 > Run real Claude Code inside a spike pane. Its TUI must render correctly, and a
 > three-line paste must arrive as ONE three-line prompt, unsubmitted.
 
-`spike/pty-render` does this headlessly: `xpty` + `vt.NewSafeEmulator`, then
+A throwaway spike binary did this headlessly: `xpty` + `vt.NewSafeEmulator`, then
 `Render()` dumps the grid as text, so the gate is an assertion and not an opinion.
+(The spike is gone; the same check now lives on as the gate tests in
+`internal/hv/pane` and `internal/hv/e2e`.)
 
 ### Result — PASS on the pure-Go backend
 
@@ -48,7 +50,7 @@ toolchain buys nothing today.
 
 1. **`x/vt` is the default and only shipped backend.** Plain `go build`, trivial
    Windows cross-compile, no C.
-2. **A `PaneBackend` interface is defined in Phase 2a anyway**, narrow enough that
+2. **A `PaneBackend` interface is defined anyway** (`internal/hv/pane`), narrow enough that
    libghostty can drop in later: write bytes, resize, read a cell, dump damage,
    send keys/mouse/paste, snapshot/restore. The seam is cheap now and expensive
    to retrofit.
@@ -60,11 +62,11 @@ toolchain buys nothing today.
 
 - Detach/reattach repaint must be built on `x/vt`'s `Touched()`/`Damage` plus our
   own snapshot format, since we are not getting libghostty's `Snapshot` for free.
-  Phase 2a owns that format.
+  `internal/hv/pane` owns that format.
 - The paste gate becomes a permanent CI test, not a one-off spike result. Any
   backend swap must re-pass it.
 
-## Also settled in Phase 0
+## Also settled in the spike
 
 - **`tuios.dev/harness` (MIT) is importable and we will use it.** It is the
   detection core of tuios, published standalone "for any Go program that runs
@@ -75,7 +77,7 @@ toolchain buys nothing today.
   26 TOML manifests ship with it, Claude Code among them.
   This is strictly better state than `claude agents --json` (busy/idle only): it
   gives us *blocked* and *rate-limited*, which is most of the value of an Inbox.
-  It collapses most of Phase 3 and upgrades Phase 1.
+  It makes most of hand-written state detection unnecessary.
 - Dependencies only: `go-toml` + `charmbracelet/x/ansi`. No transitive weight.
 
 ## Licences

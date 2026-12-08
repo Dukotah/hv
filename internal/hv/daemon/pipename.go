@@ -26,8 +26,8 @@ const PipePrefix = `\\.\pipe\`
 const pipeNameMax = 256
 
 // wellKnownSystemSID is NT AUTHORITY\SYSTEM. It is in the DACL because a
-// service-hosted or scheduled-task-hosted Overseer (Phase 5's keep-awake
-// helper is the obvious future case) runs as SYSTEM and must be able to reach
+// service-hosted or scheduled-task-hosted hv (a keep-awake helper run as a
+// service is the obvious future case) runs as SYSTEM and must be able to reach
 // the daemon. It is not a weakening: SYSTEM can already open any object by
 // taking ownership.
 const wellKnownSystemSID = "SY"
@@ -39,8 +39,7 @@ const wellKnownSystemSID = "SY"
 // two people logged into one box (RDP, fast user switching, a build agent)
 // cannot collide and cannot be made to share a control channel. On Unix the
 // discriminator is the uid, in `<tmp>/hv-<uid>/hv.sock`; here it is the
-// account SID, in `\\.\pipe\hv-<sid>`, which is exactly what docs/ROADMAP.md
-// §2a specifies.
+// account SID, in `\\.\pipe\hv-<sid>`.
 //
 // The SID, not the username, because a username is mutable, localisable, and
 // may contain characters the pipe namespace forbids, while a SID is a stable

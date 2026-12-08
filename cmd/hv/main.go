@@ -1,6 +1,6 @@
-// Command hv is Overseer's terminal hypervisor: the console for a fleet of coding
-// agents. Phase 1 observes sessions other terminals own and answers one question —
-// which of them is waiting on you.
+// Command hv is a terminal hypervisor for coding agents: one console for every
+// agent on the machine, ranked by which of them is waiting on you, running in
+// daemon-owned panes that outlive the window.
 //
 //	hv                      the console (needs a terminal)
 //	hv -once                print the ranked Inbox once and exit
@@ -19,7 +19,7 @@
 //	hv agent-hook ...       invoked BY Claude Code; not for humans
 //
 // -once and -json are not conveniences. They are how hv is tested and scripted
-// without a TTY, and -json is the seam Phase 4 feeds into Overseer's mission queue.
+// without a TTY, and -json is the seam other tools (and other agents) read.
 package main
 
 import (

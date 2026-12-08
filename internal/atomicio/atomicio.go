@@ -1,9 +1,9 @@
 // Package atomicio provides crash-safe file writes: write to a sibling temp file, fsync, then
 // rename into place. A plain os.WriteFile truncates the target on open and only then refills
 // it, so a kill -9 / power loss / OOM in between leaves a truncated or empty file. For any
-// state Overseer must not lose (secret-bearing config, sidecar JSON), that's a data-loss event.
+// state hv must not lose (a user's agent settings file, the roster), that's a data-loss event.
 //
-// Ported from Odysseus core/atomic_io.py. os.Rename is atomic on POSIX within a filesystem,
+// Adapted from the Odysseus project's core/atomic_io.py. os.Rename is atomic on POSIX within a filesystem,
 // and on Windows Go's os.Rename replaces an existing target, so the swap is never half-applied.
 package atomicio
 
