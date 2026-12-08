@@ -32,20 +32,9 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/Dukotah/hv/internal/buildinfo"
-	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/roster"
 )
-
-// defaultAgentCommand is what a pane runs when the user names no command.
-//
-// hv's first-class citizen is a coding agent, so the default is the agent, not a
-// shell. `hv new` with no arguments has to be the whole happy path.
-//
-// The value itself lives in internal/config (DefaultCommand), where the
-// user's config file can override it; this name is kept so a grep for the
-// default finds the place that explains it.
-var defaultAgentCommand = config.DefaultCommand
 
 // daemonStartTimeout bounds how long `hv new` waits for a daemon it just
 // spawned. Generous: on Windows the first ConPTY touch and the AV scan of a

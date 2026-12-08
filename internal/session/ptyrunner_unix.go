@@ -36,6 +36,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -87,6 +88,19 @@ type ptyRunner struct {
 
 var _ Runner = (*ptyRunner)(nil)
 var _ handoffRunner = (*ptyRunner)(nil)
+
+// withoutHandoffEnv strips the handoff variables from an environment. It lives
+// here, with its only caller, because Windows has no handoff to strip.
+func withoutHandoffEnv(env []string) []string {
+	out := env[:0:0]
+	for _, kv := range env {
+		if strings.HasPrefix(kv, HandoffFDEnv+"=") || strings.HasPrefix(kv, HandoffPIDEnv+"=") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
 
 // startPTYRunner starts a program in a PTY this package owns. It is the Start
 // used by [NewDaemonManager]; [Options].Start still defaults to pane.Start, so

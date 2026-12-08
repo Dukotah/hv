@@ -179,7 +179,3 @@ func wordySession() fleet.Session {
 const wordyPromptScreen = "I cannot run that.\n\nWhat should I do instead?\n"
 
 func wordyPrompt() []string { return strings.Split(wordyPromptScreen, "\n") }
-
-func wordyIdle() []string {
-	return []string{"⏺ done", "", "──────────", ">", "──────────"}
-}

@@ -1076,6 +1076,3 @@ func (pv *paneView) renderHelp() string {
 	out = append(out, "", styDim.Render(truncate("any other key returns to the pane", pv.w)))
 	return lines(out, pv.h)
 }
-
-// paneCount is how many panes the view is showing, for the Inbox's footer.
-func (pv *paneView) paneCount() int { return len(pv.slots) }

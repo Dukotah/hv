@@ -56,11 +56,6 @@ linters:
         linters:
           - errcheck
           - ineffassign
-      # Dead code that is kept on purpose or is being touched by in-flight
-      # branches (the multi-CLI agent registry rewrites defaultAgentCommand; the
-      # ui helpers are debugging aids). Delete these lines together with the code.
-      - linters: [unused]
-        text: "(var defaultAgentCommand|func withoutHandoffEnv|func \\(\\*paneView\\)\\.paneCount|func \\(\\*screen\\)\\.(size|at)|func wordyIdle) is unused"
 
 formatters:
   enable:
