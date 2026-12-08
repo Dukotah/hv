@@ -152,6 +152,8 @@ touching the agents the real one is running), `HV_AWAKE_HELPER` (the Windows kee
 `~/.cache/hv/agents`), `XDG_RUNTIME_DIR` (where the daemon's control socket
 goes; default `$TMPDIR/hv-<uid>/hv.sock`, mode `0600` in a `0700` directory).
 
+Scripting and agent orchestration — `hv status`, `hv peek`, `hv send`, `hv wait` and the `hv mcp` server — are documented in [AGENT-API.md](AGENT-API.md).
+
 ## Reading the screen
 
 Sessions are grouped into four buckets, in significance order:

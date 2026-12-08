@@ -87,6 +87,16 @@ func main() {
 			os.Exit(runConfig(os.Args[2:]))
 		case "version", "--version", "-version", "-v":
 			os.Exit(runVersion(os.Args[2:]))
+		case "status":
+			os.Exit(runStatus(os.Args[2:]))
+		case "peek":
+			os.Exit(runPeek(os.Args[2:]))
+		case "send":
+			os.Exit(runSend(os.Args[2:]))
+		case "wait":
+			os.Exit(runWait(os.Args[2:]))
+		case "mcp":
+			os.Exit(runMCP(os.Args[2:]))
 		case "help", "-h", "--help", "-help":
 			usage(os.Stdout)
 			os.Exit(0)

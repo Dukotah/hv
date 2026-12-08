@@ -1,0 +1,307 @@
+# hv agent API — driving agents from a script or another agent
+
+`hv` runs coding agents in daemon-owned panes. This document is the contract
+for driving them **without a terminal**: from a shell script, a CI job, or an
+orchestrating AI agent that supervises a fleet of other agents.
+
+| Command | What it does |
+| --- | --- |
+| `hv status [-json] [name\|id...]` | state of every agent, or of the named ones |
+| `hv peek <name\|id> [-lines N] [-scrollback N] [-json] [-ansi]` | what is on an agent's screen right now |
+| `hv send <name\|id> [-no-submit] [-force] [-confirm D] [-json] [--] <text...>` | type into an agent and submit (`-` reads stdin) |
+| `hv wait [name\|id...] [-for C] [-timeout D] [-edge] [-settle D] [-interval D] [-json]` | sleep until an agent reaches a state |
+| `hv mcp` | all of the above as an MCP server on stdio |
+
+The same code (`internal/hv/agentapi`) answers the CLI and the MCP server, so
+they never disagree about an agent's state or about when typing is safe.
+
+## Agents, names and state
+
+An **agent** is a daemon-owned session — anything started with `hv new`,
+`hv open`, `n` in the Console, or `start_agent` — addressed by its **id** or its
+**name**, as `hv ls` shows them. A unique prefix of either also works. A name
+two sessions share (two agents started in the same directory get the same
+name) is refused as ambiguous: use the id. The agent is the session's *first*
+pane; splits added later are ignored.
+
+Sessions that `hv` does not own (a `claude` running in another terminal) are
+listed by `hv -json` but are not agents here: there is no screen to read and
+no input path to type into.
+
+**State** is read the way `hv -json` reads it: the pane's screen is classified
+by the [tuios.dev/harness](https://tuios.dev) manifest that identifies the
+pane's command (Claude Code, Codex, Gemini CLI and ~20 more are bundled), and a
+report from Claude Code's own hook (`hv hooks install`) wins when there is one.
+
+| `state` | `bucket` | Meaning |
+| --- | --- | --- |
+| `working` | `working` | busy; leave it alone |
+| `needs_input` | `waiting` | stopped on a question or permission prompt — waiting on you |
+| `limit_reached` | `waiting` | stopped on a usage limit |
+| `idle` | `finished` | finished its turn; at its prompt, ready for a task |
+| `done` | `finished` | finished (a manifest's own "done" reading) |
+| `exited` | `exited` | the pane's process ended; its last screen can still be peeked |
+| `gone` | `exited` | (`wait` only) the session was killed or closed while being watched |
+| `unknown` | `unknown` | no rule could read the screen (see `why`) |
+
+A command no bundled manifest identifies has state `unknown`. Put a manifest
+for it in a directory and point `$HV_HARNESS_DIR` (a path list) at it; the
+format is tuios.dev/harness's, and `internal/hv/agentapi/agentapitest` has a
+small complete example.
+
+## Exit codes
+
+Shared by `status`, `peek`, `send` and `wait`:
+
+| Code | Meaning |
+| --- | --- |
+| `0` | success; for `wait`, the condition held |
+| `1` | any other failure: the daemon unreachable for a reason other than "not running", a write that failed part-way |
+| `2` | usage: bad flags, missing arguments, empty or unsafe text, unknown condition |
+| `3` | no such agent, an ambiguous name, or no daemon running when an agent was named |
+| `4` | `send` refused: the agent is not in a state where typing is safe; **nothing was typed** |
+| `5` | `wait` timed out |
+
+Errors go to stderr as one `hv: ...` line. Nothing here ever starts a daemon:
+`hv status` with no daemon prints `no hv daemon running` (and
+`{"schema":1,"daemon":false,"agents":[]}` with `-json`) and exits 0.
+
+## JSON
+
+Every document has `"schema": 1`. The schema number changes only when a field is
+removed or changes meaning; new fields may appear at any time, so ignore fields
+you do not know.
+
+### Agent
+
+Embedded in every other document.
+
+```json
+{
+  "id": "s-3f9a1c",
+  "name": "api",
+  "paneId": "p-1",
+  "pid": 41822,
+  "cwd": "/home/me/src/api",
+  "command": ["claude"],
+  "harness": "claude-code",
+  "state": "needs_input",
+  "bucket": "waiting",
+  "why": "harness claude-code rule 0 reports needs_input (approval): ... — on screen: Do you want to proceed?",
+  "source": "screen",
+  "exited": false,
+  "attached": 0,
+  "createdAt": "2026-12-08T10:41:07Z"
+}
+```
+
+`harness` is `""` when no manifest identified the command. `source` is where the
+state came from: `screen`, `hook`, `exit` or `none`. `exitCode` appears only once
+`exited` is true (`-1` when unknown or signalled). `pid` is omitted when unknown.
+
+### `hv status -json`
+
+```json
+{ "schema": 1, "daemon": true, "agents": [ Agent, ... ] }
+```
+
+Always this shape, with or without names. Agents are ordered by name, then id.
+
+### `hv peek -json`
+
+```json
+{
+  "schema": 1,
+  "agent": Agent,
+  "cols": 120, "rows": 40,
+  "cursor": { "x": 2, "y": 31, "visible": true },
+  "altScreen": true,
+  "scrollback": ["older line", "..."],
+  "lines": ["visible row 0", "visible row 1", "..."],
+  "prompt": {
+    "kind": "approval",
+    "text": "Do you want to proceed?",
+    "options": [ { "number": 1, "label": "Yes", "selected": true }, { "number": 2, "label": "No" } ],
+    "reason": "harness claude-code screen rule 0 reports needs_input ..."
+  },
+  "ansi": ["\u001b[0;1mstyled\u001b[0m row", "..."]
+}
+```
+
+`lines` is the visible screen, top first, trailing blank rows removed.
+`scrollback` is present only with `-scrollback N`; `ansi` only with `-ansi`;
+`prompt` only when the agent is blocked and its manifest read the prompt.
+`-lines N` keeps the last N lines of scrollback-plus-screen. Text output prints
+`scrollback` then `lines`, one per line (or the `ansi` rows with `-ansi`).
+
+### `hv send -json`
+
+```json
+{
+  "schema": 1,
+  "agent": Agent,
+  "sent": true,
+  "submitted": true,
+  "bytes": 42,
+  "forced": false,
+  "rest": "harness claude-code screen rule 4 reports idle with an empty input box",
+  "stateAfter": "working",
+  "confirmed": true
+}
+```
+
+`agent` is the agent as read just **before** typing. `stateAfter`/`confirmed`
+report the `-confirm` window (below).
+
+### `hv wait -json`
+
+```json
+{
+  "schema": 1,
+  "condition": "stopped",
+  "matched": true,
+  "timedOut": false,
+  "agent": Agent,
+  "previous": "working",
+  "elapsedMs": 48210,
+  "agents": [ Agent, ... ]
+}
+```
+
+`agent` is the one that matched (first by name if several matched at once);
+`previous` is its state before it matched (`""` on the first look). `agents` is
+every watched agent as last seen. On a timeout the document is still printed,
+with `timedOut: true` and no `agent`, and the exit code is `5`.
+
+## `hv send` — safe typing
+
+`hv send api "fix the failing test in parser_test.go"` types the text into the
+agent's input box as **one paste**, then presses the agent's submit key once.
+
+- **It only types into an agent at rest**: idle at an *empty* prompt, by the
+  agent's own manifest. Typing into a working agent interrupts it; typing into
+  a permission prompt can approve something nobody read; typing into a
+  half-written draft mangles it. Anything else is refused with exit `4` and
+  nothing is typed. `-force` overrides this — use it only after `hv peek`, when
+  you know what the keystrokes will do (e.g. `hv send -force api 1` to pick
+  option 1 of a menu you just read).
+- **The paste gate always holds**, `-force` or not: multi-line text is sent as a
+  bracketed paste, and is refused if the program in the pane has not enabled
+  bracketed paste (each line would otherwise submit separately), or if the
+  agent's manifest forbids pasting.
+- **Text** may span lines. Other control characters (escape, etc.) are refused
+  with exit `2`; CRLF becomes LF and trailing whitespace is dropped. `-` reads
+  the text from stdin (up to 1 MiB); `--` ends flags so text may start with `-`.
+- **At most once.** `hv send` never retries. Exit `1` with "may have reached the
+  agent" means the write failed part-way: check with `hv peek` before resending.
+- **`-confirm D`** (default `3s`): after submitting, wait up to D to see the agent
+  start working, and report it in `stateAfter`. This is what makes a following
+  `hv wait -for idle` mean "the end of *this* task" rather than returning at
+  once because the agent had not started yet. `-confirm 0` skips it.
+- `-no-submit` pastes without pressing submit.
+
+## `hv wait` — sleep instead of polling
+
+`hv wait` blocks until one watched agent satisfies the condition, prints
+`NAME<TAB>STATE<TAB>WHY`, and exits `0`.
+
+| `-for` | Matches states |
+| --- | --- |
+| `stopped` (default) | `needs_input`, `limit_reached`, `idle`, `done`, `exited`, `gone` — no longer working |
+| `waiting` | `needs_input`, `limit_reached` |
+| `idle` | `idle`, `done` |
+| `done` | `exited`, `gone` |
+| `any-change` | any change of state from the first reading (`unknown` readings are ignored); an agent appearing counts |
+
+- With names, only those agents are watched; they are resolved to ids once, so a
+  new session reusing a name is not mistaken for the old one. With no names,
+  every agent is watched, including ones started while waiting.
+- Level-triggered: an agent already in the state matches at once. `-edge` waits
+  for the *next* time — the agent must first be seen outside the state.
+- `-settle D` requires the state to hold continuously for D before it counts.
+- `-timeout D` gives up with exit `5`; default is no limit (ctrl-c ends it).
+- Waiting `-for waiting` or `-for idle` on named agents that have all gone
+  fails at once with exit `3` instead of sleeping until the timeout.
+
+## `hv mcp` — the MCP server
+
+`hv mcp` speaks the Model Context Protocol (JSON-RPC 2.0, one message per line)
+on stdin/stdout, protocol revision `2025-06-18` (and `2025-03-26`, `2024-11-05`
+for older clients). Register it with Claude Code:
+
+```sh
+claude mcp add hv -- hv mcp
+```
+
+For a non-default daemon instance, give the server its environment:
+`claude mcp add hv -e HV_INSTANCE=dev -- hv mcp`.
+
+| Tool | Arguments | Acts on a live agent? |
+| --- | --- | --- |
+| `list_agents` | — | no (read-only) |
+| `agent_status` | `agent` | no (read-only) |
+| `peek_agent` | `agent`, `lines?`, `scrollback?` | no (read-only) |
+| `wait_for_agent` | `agents?[]`, `for?`, `timeout_seconds?` (default 120, max 3600), `edge?`, `settle_seconds?`, `interval_seconds?` | no (read-only) |
+| `send_to_agent` | `agent`, `text`, `submit?` (default true), `force?` | **yes** — `destructiveHint` |
+| `start_agent` | `dir`, `prompt?`, `name?` | starts one (and the daemon, if needed) |
+| `stop_agent` | `agent`, `force?` | **yes** — `destructiveHint` |
+
+Each result carries the same JSON documents as the CLI's `-json` (as
+`structuredContent`, and as text after a one-line summary for clients that only
+read text). Failures — no such agent, a refused send — are tool results with
+`isError: true` and a message the model can act on, not protocol errors. A
+`wait_for_agent` that times out is a normal result with `timedOut: true`: call
+it again to keep waiting. Long waits send `notifications/progress` when the
+client supplies a progress token, and honour `notifications/cancelled`.
+
+`start_agent` with a `prompt` starts the configured agent command (`hv config`)
+in `dir`, waits up to 90 s for it to be ready, then sends the prompt as
+`send_to_agent` would. If the agent stops on a question first — Claude Code's
+folder-trust dialog in a directory it has never seen — `promptSent` is false and
+`promptError` says why; `peek_agent` shows the question.
+
+Only `start_agent` ever starts a daemon. Every other tool answers "the hv daemon
+is not running" instead.
+
+## Worked example: an orchestrator with two workers
+
+An orchestrating agent (or this shell script) starts two workers, sleeps until
+either needs input, reads its screen, and answers.
+
+```sh
+# Two workers, each in its own project, each with a task.
+hv new -d -name api -dir ~/src/api
+hv new -d -name web -dir ~/src/web
+hv wait api -for idle -timeout 2m               # wait returns when ANY named agent
+hv wait web -for idle -timeout 2m               # matches, so wait for each in turn
+hv send api "Add pagination to GET /users; run the tests."
+hv send web "Make the users table use the new paginated endpoint."
+
+while :; do
+  # Sleep until either one stops working.
+  out=$(hv wait api web -for stopped -json) || break
+  name=$(jq -r .agent.name <<<"$out")
+  state=$(jq -r .agent.state <<<"$out")
+
+  case $state in
+    needs_input)
+      hv peek "$name" -lines 15          # read the question
+      # ...decide; here, approve option 1 of the menu that was just read:
+      hv send -force "$name" 1 ;;
+    idle)
+      hv peek "$name" -lines 30          # its report
+      hv send "$name" "Now write a changelog entry for that." ;;
+    exited)
+      echo "$name exited"; break ;;
+  esac
+done
+```
+
+The same loop as MCP tool calls, as an orchestrating model would make them:
+
+1. `start_agent {"dir": "/home/me/src/api", "prompt": "Add pagination to GET /users; run the tests."}`
+2. `start_agent {"dir": "/home/me/src/web", "prompt": "Make the users table use the paginated endpoint."}`
+3. `wait_for_agent {"agents": ["api", "web"], "for": "stopped", "timeout_seconds": 600}` → `{"matched": true, "agent": {"name": "api", "state": "needs_input", ...}}`
+4. `peek_agent {"agent": "api", "lines": 15}` → the screen, plus `prompt.options` `1. Yes` / `2. No`
+5. `send_to_agent {"agent": "api", "text": "1", "force": true}` — an answer to the menu it just read
+6. back to 3.
