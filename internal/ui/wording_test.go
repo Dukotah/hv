@@ -148,3 +148,16 @@ func TestTheDirectKeysInHelpAreReal(t *testing.T) {
 		}
 	}
 }
+
+// Symptom: ctrl+] ctrl+arrow is in the help as "resize", but nothing handles
+// it: the key reached nothing and said nothing.
+func TestTheResizeKeysSayTheyAreNotSupported(t *testing.T) {
+	mgr := newFakeManager(t, 2, 100, 25)
+	pv := openView(t, mgr, 100, 25)
+	pv.render()
+	pv.key(keyPress("ctrl+]"))
+	pv.key(keyPress("ctrl+left"))
+	if !strings.Contains(pv.status, "not supported yet") {
+		t.Fatalf("resize key status %q", pv.status)
+	}
+}

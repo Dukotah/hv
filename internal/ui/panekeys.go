@@ -357,6 +357,13 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 	case input.ActRestart:
 		return paneStay, pv.restartFocused(pv.drawSize(pv.w, pv.h))
 
+	case input.ActResizeLeft, input.ActResizeDown, input.ActResizeUp, input.ActResizeRight:
+		// session.Manager has no call that moves a divider, so these keys
+		// reached nothing and said nothing. Until it has one, say so.
+		pv.status = "resizing a split is not supported yet: " + pv.prefixHint("z") + " zooms this pane"
+		pv.scr.dirty = true
+		return paneStay, nil
+
 	case input.ActZoom:
 		if pv.grid {
 			// In the grid, zoom means "this agent, full screen".
