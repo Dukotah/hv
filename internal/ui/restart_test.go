@@ -87,7 +87,7 @@ func TestROnAnExitedAgentsRowRestartsItInPlace(t *testing.T) {
 	m.width, m.height = 100, 25
 
 	items := m.visible()
-	if len(items) != 1 || !strings.Contains(items[0].Why, "r restarts it") {
+	if len(items) != 1 || !strings.Contains(items[0].Why, "r restarts") {
 		t.Fatalf("the exited row does not say how to restart it: %+v", items)
 	}
 	m.focusID = items[0].Session.ID
@@ -123,6 +123,12 @@ func TestROnAnExitedAgentsRowRestartsItInPlace(t *testing.T) {
 	}
 	if !strings.Contains(m.panes.status, "restarted demo") {
 		t.Fatalf("status %q", m.panes.status)
+	}
+	// The resize that follows opening it must not wipe the confirmation
+	// (seen in the real ConPTY: the status line went blank).
+	m.Update(paneMsg{Verb: "resize"})
+	if !strings.Contains(m.panes.status, "restarted demo") {
+		t.Fatalf("a successful resize cleared the status: %q", m.panes.status)
 	}
 }
 

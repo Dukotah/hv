@@ -399,7 +399,8 @@ func ownedRow(in session.Info) fleet.Session {
 		s.CWD, s.PID = p.Dir, p.Pid
 		switch {
 		case p.Exited:
-			s.StateReason = "agent exited · " + exitReason(p) + " · r restarts it"
+			// Short enough to keep the key on an 80-column row.
+			s.StateReason = "exited: " + exitReason(p) + " · r restarts"
 		case len(p.Command) > 0:
 			// Both separators: a Windows path read by a Linux build is still a path.
 			cmd := p.Command[0]
@@ -555,7 +556,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.panes != nil {
 			if msg.Err != nil {
 				m.panes.status = msg.Verb + " failed: " + startFailure(msg.Err)
-			} else {
+			} else if msg.Verb != "resize" {
+				// A resize is hv's own bookkeeping, sent after most actions;
+				// its success must not wipe what that action just said.
 				m.panes.status = ""
 			}
 			if msg.Ended != "" {
