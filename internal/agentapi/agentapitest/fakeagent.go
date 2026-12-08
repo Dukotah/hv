@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -113,8 +114,10 @@ func fakeAgent(in io.Reader, out io.Writer) int {
 }
 
 // copyTestBinary puts a copy of the running test binary at dir/name (plus
-// .exe on Windows), hard-linking when it can because a test binary is tens of
-// megabytes.
+// .exe on Windows). Off Windows it hard-links when it can, because a test
+// binary is tens of megabytes. On Windows it always copies: a hard link to
+// the image of a process that is still running (this test binary) cannot be
+// deleted, so t.TempDir's cleanup would fail.
 func copyTestBinary(t testing.TB, dir, name string) string {
 	t.Helper()
 	if !mainInstalled.Load() {
@@ -125,8 +128,10 @@ func copyTestBinary(t testing.TB, dir, name string) string {
 		t.Fatalf("agentapitest: find the test binary: %v", err)
 	}
 	dst := filepath.Join(dir, name+exeSuffix)
-	if err := os.Link(self, dst); err == nil {
-		return dst
+	if runtime.GOOS != "windows" {
+		if err := os.Link(self, dst); err == nil {
+			return dst
+		}
 	}
 	src, err := os.Open(self)
 	if err != nil {
