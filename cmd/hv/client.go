@@ -31,6 +31,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/Dukotah/hv/internal/agentapi"
 	"github.com/Dukotah/hv/internal/buildinfo"
 	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/daemon"
@@ -378,15 +379,30 @@ func runLs(args []string) int {
 func printSessions(w *os.File, list []daemon.SessionInfo) {
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tID\tPANES\tATTACHED\tCWD")
+	fmt.Fprintln(tw, "NAME\tID\tPANES\tATTACHED\tSTATUS\tCWD")
 	for _, s := range list {
 		cwd := s.CWD
 		if cwd == "" && len(s.Panes) > 0 {
 			cwd = s.Panes[0].CWD
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\n", s.Name, s.ID, len(s.Panes), s.Attached, cwd)
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%s\n", s.Name, s.ID, len(s.Panes), s.Attached, sessionStatus(s), cwd)
 	}
 	_ = tw.Flush()
+}
+
+// sessionStatus is `hv ls`'s STATUS column: whether the session's agent (its
+// first pane) is running, and if it ended, how — "finished: exit 0",
+// "failed: exit 3", "failed: signal: killed".
+func sessionStatus(s daemon.SessionInfo) string {
+	if len(s.Panes) == 0 {
+		return "no pane"
+	}
+	p := s.Panes[0]
+	if !p.Exited {
+		return "running"
+	}
+	_, summary := agentapi.ExitOutcome(p.ExitCode, p.ExitErr)
+	return summary
 }
 
 // ---------------------------------------------------------------------------

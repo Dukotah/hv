@@ -219,6 +219,7 @@ type paneState struct {
 	exited     bool
 	exitErr    string
 	exitCode   int
+	exitedAt   time.Time
 	final      []byte // encoded snapshot captured at exit
 	gone       bool   // closed by ClosePane/Kill
 }
@@ -928,6 +929,7 @@ func (s *sess) paneInfoLocked(ps *paneState) PaneInfo {
 		Exited:   ps.exited,
 		ExitErr:  ps.exitErr,
 		ExitCode: ps.exitCodeOrUnknown(),
+		ExitedAt: ps.exitedAt,
 		Command:  append([]string(nil), ps.command...),
 		Dir:      ps.dir,
 	}
@@ -1085,6 +1087,7 @@ func (ps *paneState) finish() {
 	s := ps.sess
 	s.mu.Lock()
 	ps.exited = true
+	ps.exitedAt = time.Now()
 	ps.final = final
 	ps.exitCode = exitCode
 	if exitErr != nil {

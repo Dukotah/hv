@@ -165,6 +165,11 @@ func TestEndToEndDriveAFakeAgent(t *testing.T) {
 	if !r.Matched || r.Agent.State != agentapi.StateExited || r.Agent.ExitCode == nil || *r.Agent.ExitCode != 7 {
 		t.Fatalf("any-change after exit = %+v", r.Agent)
 	}
+	// The status said how it ended and when: a non-zero exit reads as a
+	// failure, dated by the daemon's own observation of the exit.
+	if ex, err := api.Status(ctx, "worker"); err != nil || !strings.HasPrefix(ex.Why, "failed: exit 7") || ex.LastChange.IsZero() || ex.SinceSeconds == nil {
+		t.Fatalf("status after exit = %+v, %v", ex, err)
+	}
 	if _, err := api.Send(ctx, "worker", "hello?", agentapi.SendOptions{Force: true}); !errors.Is(err, agentapi.ErrRefused) {
 		t.Fatalf("Send to an exited agent: %v, want ErrRefused", err)
 	}

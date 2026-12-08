@@ -270,6 +270,10 @@ type PaneInfo struct {
 	// because an exit reason crosses the wire as something a human reads, not
 	// as an errno a client switches on.
 	ExitErr string `json:"exitErr,omitempty"`
+	// ExitedAt is when the daemon saw the process end; zero while it runs.
+	// Additive: a daemon that predates it sends nothing, which reads as
+	// "not known", never as a time.
+	ExitedAt time.Time `json:"exitedAt,omitzero"`
 	// Command is what the pane runs, for a client that lists panes.
 	Command []string `json:"command,omitempty"`
 }

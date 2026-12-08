@@ -253,6 +253,10 @@ func printAgent(w io.Writer, a agentapi.Agent) {
 	}
 	if a.ExitCode != nil {
 		row("exit code", fmt.Sprint(*a.ExitCode))
+		row("exit reason", a.ExitReason)
+	}
+	if a.SinceSeconds != nil {
+		row("since", fmt.Sprintf("%s (%s ago)", a.LastChange.Local().Format(time.RFC3339), time.Duration(*a.SinceSeconds)*time.Second))
 	}
 	_ = tw.Flush()
 }
@@ -416,6 +420,8 @@ func runWait(args []string) int {
 		return exitFor(err)
 	}
 	if !*asJSON && res.Agent != nil {
+		// NAME STATE WHY, as documented; an exited agent's why leads with
+		// "finished: exit 0" or "failed: ...", so a script can cut field 3.
 		fmt.Printf("%s\t%s\t%s\n", res.Agent.Name, res.Agent.State, res.Agent.Why)
 	}
 	return exitOK

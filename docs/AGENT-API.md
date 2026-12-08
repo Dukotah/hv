@@ -103,7 +103,12 @@ Embedded in every other document.
 
 `harness` is `""` when no manifest identified the command. `source` is where the
 state came from: `screen`, `hook`, `exit` or `none`. `exitCode` appears only once
-`exited` is true (`-1` when unknown or signalled). `pid` is omitted when unknown.
+`exited` is true (`-1` when unknown or signalled): `0` means the agent
+**finished**, anything else that it **failed**, and `why` says which first —
+`finished: exit 0`, `failed: exit 3`, `failed: signal: killed`. `exitReason`
+carries the platform's own words when it ended badly (`signal: killed`; on
+Windows a crash status is spelled out, e.g.
+`exit status 0xC000013A (STATUS_CONTROL_C_EXIT: …)`). `pid` is omitted when unknown.
 `lastChange` (RFC 3339) and `sinceSeconds` say when the agent entered its
 current state and how long ago, when something knows: a hook's event time, the
 moment the process ended, or — in `hv wait` — the poll that saw the change.

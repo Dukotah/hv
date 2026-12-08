@@ -40,8 +40,6 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
 
 Known gaps, roughly in the order they hurt.
 
-- **Exit status of a dead pane.** The client is told the pane exited, not how;
-  a crash and a clean exit look the same.
 - **Real pane geometry in the Console.** `session.Mux` implements neither
   `ui.PaneGeometry` nor `ui.PaneLayout`, so the pane view draws real sessions
   with its provisional tiling. The tree already knows the rectangles

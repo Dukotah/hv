@@ -399,6 +399,10 @@ func ownedRow(in session.Info) fleet.Session {
 		s.CWD, s.PID = p.Dir, p.Pid
 		switch {
 		case p.Exited:
+			// Its process ended, which is a fact rather than an unread state:
+			// it is in "finished" (ready for you), and exitReason's words say
+			// whether it finished cleanly ("ok, exit 0") or failed.
+			s.State, s.LastChange = fleet.StateDone, p.ExitedAt
 			s.StateReason = "agent exited · " + exitReason(p)
 		case len(p.Command) > 0:
 			// Both separators: a Windows path read by a Linux build is still a path.

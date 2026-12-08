@@ -920,6 +920,7 @@ func paneInfoProto(sid session.ID, p session.PaneInfo) PaneInfo {
 		Exited:    p.Exited,
 		ExitErr:   p.ExitErr,
 		ExitCode:  p.ExitCode,
+		ExitedAt:  p.ExitedAt,
 	}
 }
 

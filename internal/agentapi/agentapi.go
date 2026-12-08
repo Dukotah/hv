@@ -112,10 +112,13 @@ type Agent struct {
 	Source string `json:"source"`
 	Exited bool   `json:"exited"`
 	// ExitCode is set once Exited: the process's status, -1 when unknown or
-	// signalled.
-	ExitCode  *int      `json:"exitCode,omitempty"`
-	Attached  int       `json:"attached"`
-	CreatedAt time.Time `json:"createdAt,omitzero"`
+	// signalled. 0 is a clean finish; see [ExitOutcome].
+	ExitCode *int `json:"exitCode,omitempty"`
+	// ExitReason is why the process ended when it ended badly, in the
+	// platform's words ("signal: killed", "exit status 3"); absent otherwise.
+	ExitReason string    `json:"exitReason,omitempty"`
+	Attached   int       `json:"attached"`
+	CreatedAt  time.Time `json:"createdAt,omitzero"`
 	// LastChange is when the agent entered its current state, when anything
 	// knows: the hook's event time when a hook decided the state, the moment
 	// the process ended for an exited agent, the poll that saw the change in
@@ -435,12 +438,13 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 
 	if p.Exited {
 		code := p.ExitCode
-		ag.Exited, ag.ExitCode = true, &code
+		ag.Exited, ag.ExitCode, ag.ExitReason = true, &code, p.ExitErr
 		ag.State, ag.Source = StateExited, SourceExit
-		ag.Why = fmt.Sprintf("the agent's process exited (code %d)", code)
-		if p.ExitErr != "" {
-			ag.Why += ": " + p.ExitErr
-		}
+		// The outcome word leads, so "finished" and "failed" read apart at a
+		// glance in a status line and in an MCP summary alike.
+		_, summary := ExitOutcome(code, p.ExitErr)
+		ag.Why = summary + " (the agent's process ended)"
+		ag.setSince(p.ExitedAt, a.now())
 	}
 	if ag.Why == "" {
 		ag.Why = "no source could read this agent's state"

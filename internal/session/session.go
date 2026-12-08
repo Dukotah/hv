@@ -70,6 +70,9 @@ type PaneInfo struct {
 	// "did my agent finish or crash?" must not have to parse a human sentence,
 	// and 0 is reserved for a real, observed success.
 	ExitCode int
+	// ExitedAt is when the process was seen to end; zero while it runs, and
+	// for a pane inherited dead across `hv upgrade`.
+	ExitedAt time.Time
 	Command  []string
 	// Dir is the directory the pane's command was started in.
 	Dir string

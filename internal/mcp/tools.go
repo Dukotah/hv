@@ -84,7 +84,8 @@ func init() {
 			Title: "List agents",
 			Description: "List every coding agent hv is running, with its state. state is one of: working (busy, leave it alone), " +
 				"needs_input or limit_reached (blocked: waiting on you), idle or done (finished its turn, ready for a new task), " +
-				"exited (its process ended), unknown (no rule could read its screen). bucket groups these as waiting, finished, " +
+				"exited (its process ended: exitCode 0 means it finished cleanly, any other code or an exitReason such as " +
+				"\"signal: killed\" means it failed), unknown (no rule could read its screen). bucket groups these as waiting, finished, " +
 				"working, exited, unknown; why explains the reading. Read-only.",
 			InputSchema: obj(map[string]any{}),
 			Annotations: annotations("List agents", true, false, true),
