@@ -25,7 +25,8 @@ type setting struct {
 var settings = []setting{
 	{
 		name: "Skip permission prompts",
-		help: "New Claude agents start with --dangerously-skip-permissions, so they run without stopping to ask. " +
+		help: "New agents start with their own no-prompts flag (Claude Code --dangerously-skip-permissions, Codex --dangerously-bypass-approvals-and-sandbox, " +
+			"Gemini --approval-mode=yolo, ...), so they run without stopping to ask. An agent with no such flag starts unchanged. " +
 			"They can then edit files and run commands unasked: use it in folders you trust. Applies to agents started from now on.",
 		get:  func(c config.Config) bool { return c.SkipPermissions },
 		flip: func(c *config.Config) { c.SkipPermissions = !c.SkipPermissions },
@@ -70,13 +71,7 @@ func (m *model) toggleSetting(i int) {
 
 // applyConfig makes the running Console match the config.
 func (m *model) applyConfig() {
-	base := m.baseCommand
-	if len(base) == 0 {
-		base = m.cfg.Command
-	}
-	c := m.cfg
-	c.Command = base
-	defaultPaneCommand = c.PaneCommand()
+	defaultPaneCommand = m.effectiveConfig().PaneCommand()
 }
 
 func (m *model) handleSettingsKey(key string) (tea.Model, tea.Cmd) {

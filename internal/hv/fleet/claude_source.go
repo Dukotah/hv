@@ -48,6 +48,13 @@ func (s *ClaudeSource) Name() string { return "claude-agents" }
 // Scan lists the sessions the Claude Code daemon knows about.
 func (s *ClaudeSource) Scan(ctx context.Context) ([]Session, error) {
 	out, err := s.run(ctx)
+	if len(out) == 0 && errors.Is(err, exec.ErrNotFound) && s.Bin == "" {
+		// No Claude Code on this machine is not a failure: somebody running
+		// only Codex or Gemini under hv would otherwise carry a permanent
+		// "claude: executable file not found" in the status bar. The process
+		// scan still finds every agent; this listing just has none to add.
+		return nil, nil
+	}
 	if len(out) == 0 {
 		if err == nil {
 			err = errors.New("claude agents --json --all produced no output")

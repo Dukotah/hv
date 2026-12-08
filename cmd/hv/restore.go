@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Dukotah/hv/internal/hv/daemon"
 	"github.com/Dukotah/hv/internal/hv/roster"
 )
 
@@ -62,10 +61,8 @@ func runRestore(args []string) int {
 			fmt.Printf("  %-20s skipped: %s is gone\n", e.Name, e.Dir)
 			continue
 		}
-		cmd := roster.ResumeCommand(e)
-		if _, err := c.CreateSession(ctx, daemon.SessionCreateRequest{
-			Name: e.Name, CWD: e.Dir, Command: cmd, Cols: w, Rows: h,
-		}); err != nil {
+		cmd, err := roster.Bring(ctx, e, &clientStarter{c: c, e: e, cols: w, rows: h})
+		if err != nil {
 			failed++
 			fmt.Printf("  %-20s FAILED: %v\n", e.Name, err)
 			continue

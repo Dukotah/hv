@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/Dukotah/hv/internal/hv/agents"
 	"github.com/Dukotah/hv/internal/hv/session"
 )
 
@@ -68,7 +69,7 @@ func TestResumeOnlyContinuesAConversationThatExists(t *testing.T) {
 	if got := ResumeCommand(Entry{Dir: dir, Command: []string{"claude"}}); !reflect.DeepEqual(got, []string{"claude"}) {
 		t.Fatalf("with no conversation: %v", got)
 	}
-	enc := notAlnum.ReplaceAllString(dir, "-")
+	enc := agents.ClaudeProjectKey(dir)
 	if err := os.MkdirAll(filepath.Join(cfg, "projects", enc), 0o700); err != nil {
 		t.Fatal(err)
 	}

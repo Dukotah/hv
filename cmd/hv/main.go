@@ -200,6 +200,7 @@ func sources(screens session.Manager) ([]fleet.Source, []error) {
 		warn = append(warn, fmt.Errorf("process/harness discovery unavailable, state will be coarse: %w", err))
 	} else {
 		hs.Screen = paneScreen(screens)
+		hs.Roots = paneRoots(screens)
 		srcs = append(srcs, hs)
 	}
 	// The hook source goes LAST so hook-reported state, which comes from a real
@@ -390,6 +391,7 @@ type jsonItem struct {
 	Why        string `json:"why"`
 	CWD        string `json:"cwd"`
 	Kind       string `json:"kind"`
+	Harness    string `json:"harness,omitempty"`
 	PID        int    `json:"pid,omitempty"`
 	Attachable bool   `json:"attachable"`
 	TmuxTarget string `json:"tmuxTarget,omitempty"`
@@ -402,7 +404,7 @@ func emitJSON(items []rank.Item) error {
 		s := it.Session
 		out = append(out, jsonItem{
 			ID: s.ID, Name: s.Name, Bucket: string(it.Bucket), State: string(s.State),
-			Why: it.Why, CWD: s.CWD, Kind: string(s.Kind), PID: s.PID,
+			Why: it.Why, CWD: s.CWD, Kind: string(s.Kind), Harness: s.Harness, PID: s.PID,
 			Attachable: s.Attachable, TmuxTarget: s.TmuxTarget, InInbox: s.InInbox(),
 		})
 	}

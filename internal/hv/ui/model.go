@@ -123,6 +123,8 @@ type model struct {
 	cfg         config.Config
 	baseCommand []string
 	setIdx      int
+	// pick is the new-agent box's choice of agent (agentpick.go).
+	pick agentPick
 
 	// sessions is the daemon's session list in tab order (tabs.go).
 	sessions []session.Info
@@ -687,6 +689,9 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeSettings {
 		return m.handleSettingsKey(key.String())
 	}
+	if m.mode == modePrompt && m.handleAgentPickKey(key.String()) {
+		return m, nil
+	}
 	if m.mode == modeList && len(m.lostShown()) > 0 {
 		switch key.String() {
 		case "R", "shift+r":
@@ -737,6 +742,7 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case actNew:
 		m.mode, m.prompt = modePrompt, ""
+		m.resetAgentPick()
 		return m, nil
 
 	case actProjects:
@@ -836,8 +842,10 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// the only thing it has.
 		if m.ownsPanes() {
 			dir := m.newSessionDir()
-			m.status = "starting " + strings.Join(defaultPaneCommand, " ") + " in " + dir + "..."
-			return m, m.newHVSessionCmd(strings.TrimSpace(prompt), dir)
+			cmd := m.pickedCommand()
+			m.pick = agentPick{}
+			m.status = "starting " + strings.Join(cmd, " ") + " in " + dir + "..."
+			return m, m.newHVSessionCmdWith(strings.TrimSpace(prompt), dir, cmd)
 		}
 		if !m.haveRunner() {
 			return m, nil

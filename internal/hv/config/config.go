@@ -8,8 +8,11 @@
 //
 //	{
 //	  "project_roots": ["C:\\Users\\me\\projects", "D:\\work"],
-//	  "command": ["claude"]
+//	  "agent": "codex",
+//	  "agents": {"opus": {"command": ["claude", "--model", "opus"]}}
 //	}
+//
+// The older "command" key still works and means the default agent's command.
 //
 // It lives at <user config dir>/hv/config.json — %AppData%\hv\config.json on
 // Windows, ~/.config/hv/config.json on Linux — or wherever $HV_CONFIG points.
@@ -37,6 +40,8 @@ const (
 	ProjectsEnv = "HV_PROJECTS"
 	// CommandEnv is the command a new pane runs, split on spaces.
 	CommandEnv = "HV_COMMAND"
+	// AgentEnv names the default agent, like the file's "agent".
+	AgentEnv = "HV_AGENT"
 )
 
 // Config is the file's contents.
@@ -45,10 +50,18 @@ type Config struct {
 	// offers. A root that is itself a repository is offered too.
 	ProjectRoots []string `json:"project_roots,omitempty"`
 	// Command is what a new pane runs; empty means the built-in default.
+	// Agent, when set, wins over it (see agents.go in this package).
 	Command []string `json:"command,omitempty"`
-	// SkipPermissions starts Claude agents with --dangerously-skip-permissions,
-	// so they do not stop to ask before editing files or running commands.
-	// Off unless the user turns it on: it is exactly as dangerous as its name.
+	// Agent names the agent a new pane runs: a built-in ("claude", "codex",
+	// "gemini", ...; `hv config` lists them) or a key of Agents.
+	Agent string `json:"agent,omitempty"`
+	// Agents defines or overrides agents by name. See AgentConfig.
+	Agents map[string]AgentConfig `json:"agents,omitempty"`
+	// SkipPermissions starts agents without their permission prompts, each
+	// with its own flag (Claude Code --dangerously-skip-permissions, Codex
+	// --dangerously-bypass-approvals-and-sandbox, ...). An agent hv knows no
+	// such flag for is started unchanged. Off unless the user turns it on: it
+	// is exactly as dangerous as its name.
 	SkipPermissions bool `json:"skip_permissions,omitempty"`
 	// NoMouse and NoBanner turn off things that are on by default.
 	NoMouse  bool `json:"no_mouse,omitempty"`
@@ -128,37 +141,28 @@ func Load() (Config, error) {
 	if v := os.Getenv(ProjectsEnv); strings.TrimSpace(v) != "" {
 		c.ProjectRoots = append(c.ProjectRoots, filepath.SplitList(v)...)
 	}
+	if v := strings.TrimSpace(os.Getenv(AgentEnv)); v != "" {
+		c.Agent = v
+	}
 	if v := strings.Fields(os.Getenv(CommandEnv)); len(v) > 0 {
-		c.Command = v
+		// The most specific thing the user said wins: a whole command for
+		// this shell beats the file's choice of agent.
+		c.Command, c.Agent = v, ""
 	}
 	return c, err
 }
 
-// PaneCommand is the command a new pane should run.
+// PaneCommand is the command a new pane should run: the default agent's, with
+// skip_permissions applied. A default agent that names nothing hv knows falls
+// back to the command (or the built-in default) rather than to no agent at
+// all; AgentCommand("") reports the problem.
 func (c Config) PaneCommand() []string {
-	cmd := append([]string(nil), DefaultCommand...)
-	if len(c.Command) > 0 {
-		cmd = append([]string(nil), c.Command...)
+	if cmd, err := c.AgentCommand(""); err == nil {
+		return cmd
 	}
-	if c.SkipPermissions && isClaude(cmd[0]) {
-		for _, a := range cmd {
-			if a == SkipPermissionsFlag {
-				return cmd
-			}
-		}
-		cmd = append(cmd, SkipPermissionsFlag)
-	}
+	c.Agent = ""
+	cmd, _ := c.AgentCommand("")
 	return cmd
-}
-
-// isClaude reports whether a command is Claude Code. The flag is Claude's own;
-// handing it to some other agent would be an error at best.
-func isClaude(arg0 string) bool {
-	base := strings.ToLower(filepath.Base(strings.ReplaceAll(arg0, `\`, "/")))
-	for _, ext := range []string{".exe", ".cmd", ".bat"} {
-		base = strings.TrimSuffix(base, ext)
-	}
-	return base == "claude"
 }
 
 // Roots is where to look for projects: the configured roots, or — when none

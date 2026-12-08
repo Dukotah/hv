@@ -52,6 +52,13 @@ type HarnessSource struct {
 	Procs func(ctx context.Context) ([]Proc, error)
 	// Screen reads a session's terminal tail; nil in Phase 1. See ScreenFunc.
 	Screen ScreenFunc
+	// Roots returns the pids of the processes hv's own panes started, or nil.
+	// An agent found below one of them is reported under that pid, which is
+	// the pid the pane knows. See anchor.go.
+	Roots func(ctx context.Context) map[int]bool
+	// Parents maps a pid to its parent for the whole machine; nil reads the
+	// process tree when Roots needs a process the Procs list left out.
+	Parents func(ctx context.Context) (map[int]int, error)
 }
 
 // NewHarnessSource loads the bundled manifests plus any in dirs. A manifest that
@@ -84,10 +91,10 @@ func (s *HarnessSource) Scan(ctx context.Context) ([]Session, error) {
 	}
 	procs, err := list(ctx)
 
-	sessions := make([]Session, 0, 8)
+	found := make([]identified, 0, 8)
 	for _, p := range procs {
 		if ctx.Err() != nil {
-			return sessions, errors.Join(err, ctx.Err())
+			return nil, errors.Join(err, ctx.Err())
 		}
 		// IdentifyDetail rather than Identify: it also returns the manifest
 		// predicate that fired ("comm=claude", "exe_glob=**/claude"), and a
@@ -98,7 +105,19 @@ func (s *HarnessSource) Scan(ctx context.Context) ([]Session, error) {
 		if !ok {
 			continue
 		}
-		sessions = append(sessions, s.sessionFor(ctx, id, rule, p))
+		found = append(found, identified{proc: p, id: id, rule: rule})
+	}
+	// One agent is often several processes (a node launcher and the native
+	// binary it starts), and the one hv's pane started may not be the one the
+	// manifest recognises. See anchor.go.
+	found = s.anchor(ctx, found, procs)
+
+	sessions := make([]Session, 0, len(found))
+	for _, f := range found {
+		if ctx.Err() != nil {
+			return sessions, errors.Join(err, ctx.Err())
+		}
+		sessions = append(sessions, s.sessionFor(ctx, f.id, f.rule, f.proc))
 	}
 	return sessions, err
 }

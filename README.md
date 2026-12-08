@@ -110,6 +110,8 @@ Agent-authored pull requests are welcome. Point your agent at
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) ·
   [SECURITY.md](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
+Not only Claude Code: Codex, Gemini CLI, OpenCode, Aider, Cursor, Copilot, Amp, goose and Qwen Code are supported — see [`docs/AGENTS-SUPPORTED.md`](docs/AGENTS-SUPPORTED.md).
+
 ## Status
 
 Pre-1.0 and used daily on Windows and under WSL. Known gaps are listed in

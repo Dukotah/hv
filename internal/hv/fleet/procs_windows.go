@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Dukotah/hv/internal/hv/agents"
 	"github.com/Dukotah/hv/internal/hv/winproc"
 )
 
@@ -49,6 +50,16 @@ func platformProcs(ctx context.Context) ([]Proc, error) {
 			p.Exe = d.Image
 			if d.Image != "" {
 				p.Argv = []string{d.Image}
+			}
+		}
+		// An interpreter's image says nothing about which agent it runs:
+		// Gemini CLI, Qwen Code, Copilot and Amp are all node.exe. Their
+		// manifests identify them by the script on the command line, so for
+		// these few images, and only these, the kernel is asked for it (the
+		// same query isClaudeService makes; no memory of the process is read).
+		if interpreterImages[e.Name] {
+			if args, ok := winproc.Args(e.PID); ok && len(args) > 0 {
+				p.Argv = args
 			}
 		}
 		out = append(out, p)
@@ -115,11 +126,22 @@ func isClaudeService(args []string) bool {
 // agentImageNames are the image names worth opening a handle for. It is a
 // pre-filter, not the identification: the harness registry still decides, from
 // the name and the resolved path, whether a candidate is an agent and which.
-var agentImageNames = map[string]bool{
-	"claude": true, "codex": true, "node": true, "bun": true, "deno": true,
-	"gemini": true, "aider": true, "opencode": true, "goose": true, "amp": true,
-	"cursor-agent": true, "python": true, "python3": true,
-}
+var agentImageNames = func() map[string]bool {
+	m := map[string]bool{
+		"claude": true, "codex": true, "node": true, "bun": true, "deno": true,
+		"gemini": true, "aider": true, "opencode": true, "goose": true, "amp": true,
+		"cursor-agent": true, "python": true, "python3": true,
+	}
+	// Every agent hv can start must also be one it can see.
+	for _, exe := range agents.Executables() {
+		m[exe] = true
+	}
+	return m
+}()
+
+// interpreterImages run an agent's script rather than being one, so their
+// command line is what identifies the agent.
+var interpreterImages = map[string]bool{"node": true, "bun": true, "deno": true, "python": true, "python3": true}
 
 // isDesktopApp reports whether an image is a desktop chat application rather
 // than a terminal agent.
