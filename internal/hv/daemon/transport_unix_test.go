@@ -185,6 +185,7 @@ func TestEmptyEndpointIsRejected(t *testing.T) {
 func TestDefaultEndpointUsesXDGRuntimeDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv(InstanceEnv, "") // the default instance, whatever the caller's shell says
 	ep, err := DefaultEndpoint()
 	if err != nil {
 		t.Fatal(err)
@@ -218,6 +219,7 @@ func TestDefaultEndpointUsesXDGRuntimeDir(t *testing.T) {
 
 func TestDefaultEndpointFallsBackToTemp(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", "")
+	t.Setenv(InstanceEnv, "")
 	t.Setenv("TMPDIR", t.TempDir())
 	ep, err := DefaultEndpoint()
 	if err != nil {
