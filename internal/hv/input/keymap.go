@@ -237,7 +237,7 @@ func DefaultBindings() []Binding {
 		{Keys: []string{"g"}, Modes: InCommand, Act: ActGrid, Desc: "grid: every agent on one screen, on/off"},
 		{Keys: []string{"d"}, Modes: InCommand, Act: ActDetach, Desc: "detach, leaving everything running"},
 		{Keys: []string{"["}, Modes: InCommand, Act: ActEnterCopy, After: AfterCopy, Desc: "scrollback / copy mode"},
-		{Keys: []string{"]"}, Modes: InCommand, Act: ActPasteClipboard, Desc: "paste the clipboard (bracketed)"},
+		{Keys: []string{"]"}, Modes: InCommand, Act: ActPasteClipboard, Desc: "how to paste (use your terminal's own paste key)"},
 		{Keys: []string{"esc", "q"}, Modes: InCommand, Act: ActCancel, After: AfterExit, Desc: "back to the pane"},
 
 		// Copy mode: repetitive by nature, so bindings stay put by default.

@@ -78,7 +78,7 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 		Cursor:       Cursor{X: 5, Y: 3, Style: CursorBar, Blinking: true, Pen: Style{Attrs: AttrBold, Fg: RGB(1, 2, 3)}},
 		Modes:        Modes{CursorVisible: true, BracketedPaste: true, Extra: map[string]bool{"future-mode": true}},
 		ScrollRegion: Region{Y: 2, Width: 80, Height: 20},
-		Title:        "claude — overseer-hv",
+		Title:        "claude — hv-demo",
 		Bounds:       ScrollbackBounds{Total: 5000, Offset: 12, Lines: 2},
 	}
 	for y := 0; y < s.Rows; y++ {

@@ -82,7 +82,7 @@ func TestFilterItems(t *testing.T) {
 	items := []rank.Item{
 		item("a", "crm", "/home/u/copperbay-crm", rank.BucketBlocked),
 		item("b", "marina", "/home/u/marina-booking", rank.BucketWorking),
-		item("c", "", "/home/u/overseer", rank.BucketDone),
+		item("c", "", "/home/u/webapp", rank.BucketDone),
 	}
 	tests := []struct {
 		name, query string
@@ -629,7 +629,7 @@ func TestRenderIsSafeInEveryMode(t *testing.T) {
 	m := newModel(Options{})
 	m.items = []rank.Item{
 		item("a", "needs-you", "/home/u/crm", rank.BucketBlocked),
-		item("b", "quiet", "/home/u/overseer", rank.BucketWorking),
+		item("b", "quiet", "/home/u/webapp", rank.BucketWorking),
 	}
 	m.items[1].Session.Kind = fleet.KindInteractive
 	m.counts = map[rank.Bucket]int{rank.BucketBlocked: 1, rank.BucketWorking: 1}
@@ -943,7 +943,7 @@ func TestSectionHeaderCountsTheRowsItLabels(t *testing.T) {
 	m.items = []rank.Item{
 		item("a", "crm", "/home/u/crm", rank.BucketBlocked),
 		item("b", "marina", "/home/u/marina", rank.BucketBlocked),
-		item("c", "overseer", "/home/u/overseer", rank.BucketBlocked),
+		item("c", "webapp", "/home/u/webapp", rank.BucketBlocked),
 	}
 	m.counts = map[rank.Bucket]int{rank.BucketBlocked: 3}
 	m.focusID = "a"

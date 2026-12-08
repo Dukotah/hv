@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/Dukotah/hv/internal/hv/agentapi"
+	"github.com/Dukotah/hv/internal/hv/buildinfo"
 	"github.com/Dukotah/hv/internal/hv/daemon"
 	"github.com/Dukotah/hv/internal/hv/mcp"
 )
@@ -56,6 +57,6 @@ func mcpOpener(ctx context.Context, start bool) (*agentapi.API, func(), error) {
 	return newAPI(c), func() { _ = c.Close() }, nil
 }
 
-// daemonClientVersion is what serverInfo.version reports. hv has no version
-// string of its own yet, so it reports the wire protocol it speaks.
-func daemonClientVersion() string { return fmt.Sprintf("proto%d", daemon.ProtoVersion) }
+// daemonClientVersion is what serverInfo.version reports: the same build
+// identity `hv version` prints.
+func daemonClientVersion() string { return buildinfo.String() }

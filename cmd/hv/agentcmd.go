@@ -216,11 +216,11 @@ func runStatus(args []string) int {
 		fmt.Println("no agents")
 		return exitOK
 	}
-	printAgents(os.Stdout, doc.Agents)
+	printAgentStatus(os.Stdout, doc.Agents)
 	return exitOK
 }
 
-func printAgents(w io.Writer, list []agentapi.Agent) {
+func printAgentStatus(w io.Writer, list []agentapi.Agent) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tID\tSTATE\tHARNESS\tWHY")
 	for _, a := range list {

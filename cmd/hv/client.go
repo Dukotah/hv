@@ -587,7 +587,7 @@ func runRestart(args []string) int {
 	default:
 		list, _ := c.ListSessions(ctx)
 		if n := len(roster.FromDaemon(list)); n > 0 && !*yes {
-			fmt.Printf("This stops %d agent(s) and starts them again. Each conversation continues,\n", n)
+			fmt.Printf("This stops %d agent(s) and starts them again. Each conversation continues where its agent supports that,\n", n)
 			fmt.Print("but anything an agent is doing right now is interrupted. Go ahead? [y/N] ")
 			var answer string
 			_, _ = fmt.Scanln(&answer)

@@ -7,12 +7,12 @@
 ```
 
 [![CI](https://github.com/Dukotah/hv/actions/workflows/ci.yml/badge.svg)](https://github.com/Dukotah/hv/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/Dukotah/hv.svg)](https://pkg.go.dev/github.com/Dukotah/hv)
 [![Release](https://img.shields.io/github/v/release/Dukotah/hv)](https://github.com/Dukotah/hv/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **hv is a terminal hypervisor built for coding agents** — Claude Code, Codex,
-Gemini CLI, OpenCode, Aider, or any other agent CLI. It gives you an inbox of
+Gemini CLI, OpenCode, Aider, Cursor, Copilot, Amp, goose, Qwen Code, or any
+other agent CLI. It gives you an inbox of
 every agent on your machine, **ranked by who is waiting on you**, and runs them
 in panes owned by a background daemon, so closing the window — or the laptop
 lid — never stops one. It is easier than juggling terminal tabs.
@@ -49,15 +49,17 @@ You also need an agent CLI on your `PATH` (`claude` by default; see
 ```sh
 hv                  # the Console: every agent, and which are waiting on you
 hv open myproject   # the agent in that repo — started if it is not running
-hv new -- codex     # start any agent CLI in a daemon-owned pane
+hv new -agent codex # start any supported agent CLI in a daemon-owned pane
 hv ls               # what hv is running
 hv hooks install    # optional: Claude Code reports its exact state
 ```
 
 In the Console: `↑` `↓` and `enter` to open an agent, `o` to pick a project,
-`n` for a new agent, `/` to filter, `a` for the grid, `,` for settings, `?` for
-every key. Inside an agent every key goes to the agent except `ctrl+]`, hv's
-prefix; `alt+1`…`alt+9` jump between agents and `alt+0` goes back to the list.
+`n` for a new agent (`tab` picks which CLI), `w` for the next agent waiting on
+you, `/` to filter, `a` for the grid, `,` for settings, `?` for every key.
+Inside an agent every key goes to the agent except `ctrl+]`, hv's prefix;
+`alt+w` jumps to whichever agent is waiting on you, `alt+1`…`alt+9` jump
+between agents, `alt+g` shows the grid and `alt+0` goes back to the list.
 
 ## What it does
 
@@ -66,8 +68,8 @@ prefix; `alt+1`…`alt+9` jump between agents and `alt+0` goes back to the list.
 - **Agents outlive the window.** A daemon owns the terminals. Detach, close the
   window, lose the SSH connection; reattach later and the agent never noticed.
 - **Comes back after a reboot.** `hv restore` (or `R` in the Console) restarts
-  the agents that were running, in the same folders, continuing each Claude
-  conversation. `hv restart` does the same for a deliberate daemon restart.
+  the agents that were running, in the same folders, continuing each
+  conversation where the agent CLI supports it. `hv restart` does the same for a deliberate daemon restart.
 - **Projects, not paths.** `hv open api` finds the repo, and either takes you to
   the agent already there or starts one.
 - **Safe pastes.** A multi-line paste arrives as one paste, never as a series of
@@ -110,13 +112,12 @@ Agent-authored pull requests are welcome. Point your agent at
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) ·
   [SECURITY.md](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
-Not only Claude Code: Codex, Gemini CLI, OpenCode, Aider, Cursor, Copilot, Amp, goose and Qwen Code are supported — see [`docs/AGENTS-SUPPORTED.md`](docs/AGENTS-SUPPORTED.md).
-
 ## Status
 
 Pre-1.0 and used daily on Windows and under WSL. Known gaps are listed in
 [docs/ROADMAP.md](docs/ROADMAP.md); the main ones today: Claude Code has the
-deepest integration (hooks, restore), `hv upgrade` (reload the daemon without
+deepest integration (hooks, and it is the only agent tested against the real
+CLI so far), `hv upgrade` (reload the daemon without
 restarting agents) is Unix-only, and a killed daemon still kills its agents —
 `hv restore` brings them back, but not their in-flight work or scrollback.
 

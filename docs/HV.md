@@ -291,7 +291,7 @@ key, except where a row says it repeats.
 | `g` | grid: every agent on one screen, on/off |
 | `d` | detach, leaving everything running |
 | `[` | scrollback / copy mode |
-| `]` | paste the clipboard (bracketed) — today only a hint to use your terminal's own paste key |
+| `]` | shows how to paste: use your terminal's own paste key (it arrives as one bracketed paste) |
 | `esc` / `q` | back to the pane |
 
 Copy mode stays put between keys, because scrolling is repetitive:

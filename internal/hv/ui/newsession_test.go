@@ -286,11 +286,11 @@ func (d *deadlineManager) Create(ctx context.Context, spec session.CreateSpec) (
 func TestANewSessionStartsInTheFocusedRowsDirectory(t *testing.T) {
 	mgr := newCreatingManager(t)
 	m := newModel(Options{Manager: mgr, Client: "test"})
-	m.items = []rank.Item{item("a", "a", "/srv/repos/overseer", rank.BucketBlocked)}
+	m.items = []rank.Item{item("a", "a", "/srv/repos/webapp", rank.BucketBlocked)}
 	m.focusID = "a"
 
 	typeNewSession(t, m, "")()
-	if got := mgr.spec(t).First.Dir; got != "/srv/repos/overseer" {
+	if got := mgr.spec(t).First.Dir; got != "/srv/repos/webapp" {
 		t.Fatalf("the new pane starts in %q, want the focused row's cwd", got)
 	}
 }

@@ -83,7 +83,7 @@ func TestPadRightMeasuresCells(t *testing.T) {
 func renderModel(width, height int) *model {
 	m := newModel(Options{})
 	m.items = []rank.Item{
-		item("2d3a7dbf", promptName, "/home/u/overseer-hv", rank.BucketBlocked),
+		item("2d3a7dbf", promptName, "/home/u/hv-demo", rank.BucketBlocked),
 		item("b", "quiet-worker", "/home/u/crm", rank.BucketWorking),
 	}
 	m.items[0].Why = "blocked on a question"

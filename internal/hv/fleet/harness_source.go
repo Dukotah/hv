@@ -142,8 +142,8 @@ func (s *HarnessSource) sessionFor(ctx context.Context, id, detectRule string, p
 	return sess
 }
 
-// noScreenReason is why a Phase 1 harness scan has no opinion on state.
-const noScreenReason = "harness identified the agent from the process table but hv owns no pane for it, so there is no screen to classify (Phase 1 observes only; a pane-owning Phase 2 source supplies the screen)"
+// noScreenReason is why a process-table harness scan has no opinion on state.
+const noScreenReason = "harness identified the agent from the process table but hv owns no pane for it, so there is no screen to classify (hv only observes agents other terminals own; start it with hv to get its state)"
 
 func (s *HarnessSource) classify(ctx context.Context, id string, sess Session) (State, string) {
 	if s.Screen == nil {

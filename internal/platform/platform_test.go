@@ -16,7 +16,7 @@ func TestTranslatePathWSL(t *testing.T) {
 		t.Skip("translation only applies under WSL")
 	}
 	cases := map[string]string{
-		`C:\Users\me\overseer`: "/mnt/c/Users/me/overseer",
+		`C:\Users\me\webapp`: "/mnt/c/Users/me/webapp",
 		"D:/data":              "/mnt/d/data",
 	}
 	for in, want := range cases {

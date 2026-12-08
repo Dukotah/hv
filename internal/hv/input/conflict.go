@@ -31,7 +31,7 @@ type ReservedKey struct {
 // everything that runs in a pane, agent or shell.
 func ClaudeCodeReserved() []ReservedKey {
 	return []ReservedKey{
-		{MustParseChord("ctrl+g"), "Claude Code: edit the prompt in your editor (the Phase 0 spike watched this hint appear)"},
+		{MustParseChord("ctrl+g"), "Claude Code: edit the prompt in your editor"},
 		{MustParseChord("ctrl+c"), "Claude Code: interrupt / clear the prompt; SIGINT for anything else in a pane"},
 		{MustParseChord("ctrl+d"), "Claude Code: exit; EOF for anything else in a pane"},
 		{MustParseChord("shift+tab"), "Claude Code: cycle permission mode (auto-accept / plan)"},

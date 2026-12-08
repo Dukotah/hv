@@ -177,7 +177,7 @@ func (p *Peeker) screen(ctx context.Context, sess fleet.Session) ([]string, bool
 // noScreenReason is the honest statement of an impossibility, not a hedge: with
 // no pane there is no screen, and every option and every answer in this package
 // is read off a screen.
-const noScreenReason = "hv owns no pane for this session, so there is no screen to read: blocked, reason unknown (Phase 1 observes sessions other terminals own; a pane hv owns answers this)"
+const noScreenReason = "hv owns no pane for this session, so there is no screen to read: blocked, reason unknown (hv only observes sessions other terminals own; a pane hv owns answers this)"
 
 func (p *Peeker) fillNoScreen(out *Peek, sess fleet.Session) {
 	out.Source = SourceNone

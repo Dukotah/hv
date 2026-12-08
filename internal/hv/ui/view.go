@@ -278,9 +278,9 @@ func (m *model) emptyReason() (string, []string) {
 		// be a lie.
 		return "discovery failed, so hv cannot tell you anything.", []string{
 			m.scanErr.Error(),
-			"hv asks Claude Code who is running.",
-			"check that `claude` is on your PATH,",
-			"and that `claude agents --json --all` prints something.",
+			"hv asks Claude Code and the process table who is running.",
+			"check that your agent CLI (for example `claude`) is on your PATH,",
+			"and, for Claude Code, that `claude agents --json --all` prints something.",
 			"ctrl+r retries. q quits.",
 		}
 
