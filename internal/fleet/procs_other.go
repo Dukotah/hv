@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package fleet
 
@@ -9,7 +9,8 @@ import (
 )
 
 // platformProcs and platformChildMap are the non-/proc process readers. Linux
-// never reaches them; Windows has real ones (procs_windows.go); anything else
+// never reaches them; Windows and macOS have real ones (procs_windows.go,
+// procs_darwin.go); anything else
 // says plainly that it has none, and the fleet degrades to the sources that do
 // work rather than blanking.
 func platformProcs(context.Context) ([]Proc, error) {
