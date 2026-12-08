@@ -35,8 +35,8 @@ func TestQueueDirDACLIsUserAndSystemOnly(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			sddl := assertOnlyUserAndSystem(t, dir)
-			if !strings.HasPrefix(sddl, "D:P") {
+			sddl, control := assertOnlyUserAndSystem(t, dir)
+			if control&windows.SE_DACL_PROTECTED == 0 {
 				t.Errorf("queue dir DACL is not protected (inherits from its parent): %s", sddl)
 			}
 			assertOnlyUserAndSystem(t, filepath.Join(dir, sessA+".json"))
@@ -47,14 +47,24 @@ func TestQueueDirDACLIsUserAndSystemOnly(t *testing.T) {
 var aceRe = regexp.MustCompile(`\(([^)]*)\)`)
 
 // assertOnlyUserAndSystem reads path's DACL and fails unless every ACE allows
-// the current account or SYSTEM, and both are present. It returns the SDDL.
-func assertOnlyUserAndSystem(t *testing.T, path string) string {
+// the current account or SYSTEM, and both are present. It returns the SDDL
+// and the descriptor's control flags.
+func assertOnlyUserAndSystem(t *testing.T, path string) (string, windows.SECURITY_DESCRIPTOR_CONTROL) {
 	t.Helper()
 	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
 		t.Fatalf("read DACL of %s: %v", path, err)
 	}
+	control, _, err := sd.Control()
+	if err != nil {
+		t.Fatalf("read control flags of %s: %v", path, err)
+	}
 	sddl := sd.String()
+	// Only the DACL part: the owner and group may print too, and an owner of
+	// BA is not a grant.
+	if i := strings.Index(sddl, "D:"); i >= 0 {
+		sddl = sddl[i:]
+	}
 	u, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
@@ -94,5 +104,5 @@ func assertOnlyUserAndSystem(t *testing.T, path string) string {
 	if !sawUser || !sawSystem {
 		t.Errorf("%s DACL lacks the account (%v) or SYSTEM (%v): %s", path, sawUser, sawSystem, sddl)
 	}
-	return sddl
+	return sddl, control
 }
