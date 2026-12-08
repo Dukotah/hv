@@ -2,6 +2,8 @@ package session
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -96,11 +98,25 @@ func TestRealPaneGeometryResizesThePTY(t *testing.T) {
 	t.Cleanup(func() { _ = m.Close() })
 	ctx := context.Background()
 
+	// The shell says when its trap is installed, and the split waits for that.
+	// Without the wait the resize raced the shell's startup: a SIGWINCH that
+	// lands before `trap` runs is simply lost, the child never prints, and the
+	// test fails with no output at all. A fast Linux box always won the race;
+	// a macOS CI runner did not.
+	ready := filepath.Join(t.TempDir(), "trapped")
 	s, err := m.Create(ctx, CreateSpec{Cols: 100, Rows: 40, First: &PaneSpec{
-		Command: []string{"/bin/sh", "-c", `trap 'stty size' WINCH; while :; do sleep 0.05; done`},
+		Command: []string{"/bin/sh", "-c", `trap 'stty size' WINCH; : > "$1"; while :; do sleep 0.05; done`, "sh", ready},
 	}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the shell never installed its WINCH trap")
+		}
 	}
 	p := s.Panes[0].ID
 	ch, cancel, err := m.Subscribe(ctx, s.ID)
