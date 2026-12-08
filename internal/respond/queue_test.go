@@ -353,13 +353,12 @@ func TestQueueKeepsAHostileSessionIDInsideItsDirectory(t *testing.T) {
 func TestQueueFilesAreNotWorldReadable(t *testing.T) {
 	// Unix modes are emulated on Windows and say nothing true: NTFS carries an
 	// ACL, and os.Stat reports a mode synthesised from the read-only attribute.
-	// Asserting 0600 there would be asserting a fiction. What actually protects
-	// the queue on Windows is where it lives — under the user's own
-	// %LOCALAPPDATA%, which inherits a user-only ACL — and that is worth a real
-	// test against the ACL rather than a mode check pretending to be one. It is
-	// not written yet and is recorded in docs/ROADMAP.md.
+	// Asserting 0600 there would be asserting a fiction. What protects the
+	// queue on Windows is the protected DACL secureQueueDir stamps on its
+	// directory, and TestQueueDirDACLIsUserAndSystemOnly (queue_windows_test.go)
+	// checks that against the real ACL.
 	if runtime.GOOS == "windows" {
-		t.Skip("file modes are emulated on Windows; the real guarantee there is the ACL on %LOCALAPPDATA% and needs its own test")
+		t.Skip("file modes are emulated on Windows; TestQueueDirDACLIsUserAndSystemOnly checks the DACL instead")
 	}
 	dir := t.TempDir()
 	q := &Queue{Dir: dir}
