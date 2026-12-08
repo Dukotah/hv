@@ -133,6 +133,7 @@ func (s *HarnessSource) sessionFor(ctx context.Context, id, detectRule string, p
 		CWD:       p.CWD,
 		Harness:   id,
 		StartedAt: p.Started,
+		ProcStart: p.Started,
 		State:     StateUnknown,
 	}
 	sess.State, sess.StateReason = s.classify(ctx, id, sess)

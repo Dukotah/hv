@@ -1,5 +1,7 @@
 package fleet
 
+import "time"
+
 // EnrichMerger folds sources into one fleet by Session.ID, with later sources
 // enriching earlier ones field by field rather than replacing them whole.
 //
@@ -144,7 +146,15 @@ func enrich(base, add Session) Session {
 	base.Attachable = base.Attachable || add.Attachable
 
 	if add.PID > 0 {
+		if add.PID != base.PID {
+			// A start time describes one process; a different pid makes the
+			// old one meaningless.
+			base.ProcStart = time.Time{}
+		}
 		base.PID = add.PID
+	}
+	if !add.ProcStart.IsZero() {
+		base.ProcStart = add.ProcStart
 	}
 	if base.StartedAt.IsZero() {
 		base.StartedAt = add.StartedAt

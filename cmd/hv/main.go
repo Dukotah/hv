@@ -385,7 +385,7 @@ func scan(ctx context.Context, srcs []fleet.Source) ([]rank.Item, error) {
 			results = append(results, got)
 		}
 	}
-	merged := fleet.MergeAll(results...)
+	merged := fleet.QualifyPIDs(fleet.MergeAll(results...))
 
 	// tmux is optional: no server is not an error, it just means no session is jumpable.
 	tm := &fleet.Tmux{}

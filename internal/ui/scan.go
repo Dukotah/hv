@@ -73,6 +73,8 @@ func scanOnce(ctx context.Context, sources []fleet.Source, now time.Time, ann an
 		}
 		merged = fleet.Merge(merged, sessions)
 	}
+	// After the merge, never inside it: see fleet.QualifyPIDs.
+	merged = fleet.QualifyPIDs(merged)
 
 	// tmux targets are what make `enter` on an interactive session do anything,
 	// and nothing else in the chain can supply them: a Source reports the session

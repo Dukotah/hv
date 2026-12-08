@@ -45,6 +45,40 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+// TestResolveProcessIDs: the ids `hv -json` prints for an hv-owned agent are
+// process-keyed, and must work as a reference to the session running it.
+func TestResolveProcessIDs(t *testing.T) {
+	list := []daemon.SessionInfo{
+		{ID: "s1", Name: "api", Panes: []daemon.PaneInfo{{ID: "p1", PID: 4242}}},
+		{ID: "s2", Name: "dead", Panes: []daemon.PaneInfo{{ID: "p2", PID: 5151, Exited: true}}},
+		{ID: "s3", Name: "pid:7", Panes: []daemon.PaneInfo{{ID: "p3", PID: 8}}},
+		{ID: "s4", Name: "shell", Panes: []daemon.PaneInfo{{ID: "p4", PID: 7}}},
+	}
+	cases := []struct {
+		ref    string
+		wantID string
+		err    error
+	}{
+		{"pid:4242", "s1", nil},
+		{"pid:4242@lq2x9k0", "s1", nil}, // the qualified form names the same live process
+		{"pid:5151", "", ErrNotFound},   // a dead pane's pid may belong to anybody now
+		{"pid:999", "", ErrNotFound},
+		{"pid:7", "s3", nil}, // a session literally named so wins over the pid reading
+	}
+	for _, c := range cases {
+		got, err := Resolve(list, c.ref)
+		if c.err != nil {
+			if !errors.Is(err, c.err) {
+				t.Errorf("Resolve(%q) = %q, %v; want %v", c.ref, got.ID, err, c.err)
+			}
+			continue
+		}
+		if err != nil || got.ID != c.wantID {
+			t.Errorf("Resolve(%q) = %q, %v; want %q", c.ref, got.ID, err, c.wantID)
+		}
+	}
+}
+
 func TestConditions(t *testing.T) {
 	cases := map[Condition]map[string]bool{
 		ForWaiting: {StateNeedsInput: true, StateLimitReached: true, StateIdle: false, StateWorking: false, StateExited: false},

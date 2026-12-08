@@ -216,6 +216,19 @@ func Resolve(list []daemon.SessionInfo, ref string) (daemon.SessionInfo, error) 
 			return s, nil
 		}
 	}
+	// A process-keyed id from `hv -json` ("pid:1234", or "pid:1234@<start>")
+	// names the session whose agent pane runs that process. Only a LIVE pane
+	// matches: a dead pane's pid may already belong to somebody else, which is
+	// the reuse the qualifier exists to rule out, and while the pane lives its
+	// process holds the number so no other process can.
+	if pid, _, ok := fleet.ParsePIDID(ref); ok && !namedExactly(list, ref) {
+		for _, s := range list {
+			if len(s.Panes) > 0 && s.Panes[0].PID == pid && !s.Panes[0].Exited {
+				return s, nil
+			}
+		}
+		return daemon.SessionInfo{}, fmt.Errorf("%w: no running agent has process %d (%q)", ErrNotFound, pid, ref)
+	}
 	match := func(hit func(daemon.SessionInfo) bool) []daemon.SessionInfo {
 		var out []daemon.SessionInfo
 		for _, s := range list {
@@ -245,6 +258,17 @@ func Resolve(list []daemon.SessionInfo, ref string) (daemon.SessionInfo, error) 
 		}
 	}
 	return daemon.SessionInfo{}, fmt.Errorf("%w: no session matches %q", ErrNotFound, ref)
+}
+
+// namedExactly reports whether a session is literally named ref, which beats
+// reading ref as a process id.
+func namedExactly(list []daemon.SessionInfo, ref string) bool {
+	for _, s := range list {
+		if s.Name == ref {
+			return true
+		}
+	}
+	return false
 }
 
 // reading is one agent as observed at one moment, with the screen it was read

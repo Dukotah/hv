@@ -24,6 +24,12 @@ two sessions share (two agents started in the same directory get the same
 name) is refused as ambiguous: use the id. The agent is the session's *first*
 pane; splits added later are ignored.
 
+The process-keyed ids `hv -json` prints for an agent (`pid:41822`, or
+`pid:41822@lq2x9k0` once its start time is known — the qualifier keeps a reused
+pid from inheriting an identity) work as references too: they name the session
+whose agent pane is that **running** process. A pane that has exited is never
+matched by pid, since its number may already belong to another process.
+
 Sessions that `hv` does not own (a `claude` running in another terminal) are
 listed by `hv -json` but are not agents here: there is no screen to read and
 no input path to type into.

@@ -18,10 +18,13 @@ package fleet
 //     recognise X" rather than silence.
 //   - Process discovery exists for Linux (/proc, procfs.go) and Windows
 //     (procs_windows.go). Other platforms degrade to the sources that work.
-//   - Session.LastChange is never stamped by a source; Merge only moves it
-//     forward. The scan loop should stamp it on a state transition.
-//   - "pid:<n>" is stable only for the life of a process. Before ack/snooze is
-//     keyed on Session.ID, the key wants a start-time qualifier or SessionID.
+//   - Session.LastChange is set by the hook source (the event's own time) and
+//     otherwise stamped by the scan loop on a state transition (rank.Tracker);
+//     Merge only moves it forward. A one-shot scan (`hv -json`) has no prior
+//     scan to compare with, so there it is the hook's time or nothing.
+//   - "pid:<n>" is qualified with the process start time after the merge
+//     (QualifyPIDs), so a reused pid cannot inherit an identity. Where no
+//     source can read a start time (macOS) the bare form remains.
 //
 // Standing invariants — do not regress these:
 //
