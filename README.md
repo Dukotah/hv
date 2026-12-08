@@ -6,83 +6,126 @@
 /_/ /_/|___/     one terminal for all your coding agents
 ```
 
-`hv` is a terminal multiplexer built for coding agents. It shows every Claude Code
-session on your machine with the ones **waiting on you** at the top, and it runs
-agents in panes owned by a background daemon — so closing the window, or the
-laptop lid, never stops one.
+[![CI](https://github.com/Dukotah/hv/actions/workflows/ci.yml/badge.svg)](https://github.com/Dukotah/hv/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/Dukotah/hv.svg)](https://pkg.go.dev/github.com/Dukotah/hv)
+[![Release](https://img.shields.io/github/v/release/Dukotah/hv)](https://github.com/Dukotah/hv/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-It works in native Windows (PowerShell, Windows Terminal), Linux and WSL. macOS
+**hv is a terminal hypervisor built for coding agents** — Claude Code, Codex,
+Gemini CLI, OpenCode, Aider, or any other agent CLI. It gives you an inbox of
+every agent on your machine, **ranked by who is waiting on you**, and runs them
+in panes owned by a background daemon, so closing the window — or the laptop
+lid — never stops one. It is easier than juggling terminal tabs.
+
+![hv console](docs/img/console.svg)
+
+Runs natively on Windows (PowerShell, Windows Terminal), Linux and WSL. macOS
 builds but has not been run yet.
 
 ## Install
 
-Needs Go 1.26+ and the `claude` CLI on your `PATH`.
+Prebuilt binaries are on the [Releases](https://github.com/Dukotah/hv/releases)
+page. Or use the installer:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.sh | sh   # Linux, macOS, WSL
+```
+
+```powershell
+irm https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.ps1 | iex       # Windows
+```
+
+With Go 1.26+:
 
 ```sh
 go install github.com/Dukotah/hv/cmd/hv@latest
 ```
 
-From a checkout, on Windows: `pwsh scripts\install-hv.ps1` (builds, installs, adds
-it to your PATH).
+You also need an agent CLI on your `PATH` (`claude` by default; see
+[Supported agents](docs/AGENTS-SUPPORTED.md)).
 
 ## Use
 
 ```sh
 hv                  # the Console: every agent, and which are waiting on you
-hv open             # list your projects
 hv open myproject   # the agent in that repo — started if it is not running
+hv new -- codex     # start any agent CLI in a daemon-owned pane
 hv ls               # what hv is running
+hv hooks install    # optional: Claude Code reports its exact state
 ```
 
-In the Console:
-
-| Key | |
-| --- | --- |
-| `↑` `↓`, `enter` | move, open an agent |
-| `o` | pick a project and get an agent in it |
-| `n` | new agent here |
-| `/` | filter |
-| `a` | all your agents on one screen (the grid) |
-| `,` | settings (skip permission prompts, mouse, banner) |
-| `?` | every key |
-
-Inside an agent, every ordinary key goes to the agent. To get around:
-
-| Do this | To |
-| --- | --- |
-| click a tab on the bottom row | switch agent |
-| `alt+1` … `alt+9`, `alt+0` | jump to an agent, or back to the list |
-| `ctrl+pgdown` / `ctrl+pgup` | next / previous agent |
-| `alt+g`, or click `▦ grid` | every agent tiled on one screen; click a tile to type in it |
-| mouse wheel | scroll the agent's history; `space` selects, `y` copies |
-| `ctrl+]` then `\|` or `-` | split: a second agent beside or below |
-| `ctrl+]` then `?` | everything else |
+In the Console: `↑` `↓` and `enter` to open an agent, `o` to pick a project,
+`n` for a new agent, `/` to filter, `a` for the grid, `,` for settings, `?` for
+every key. Inside an agent every key goes to the agent except `ctrl+]`, hv's
+prefix; `alt+1`…`alt+9` jump between agents and `alt+0` goes back to the list.
 
 ## What it does
 
 - **An inbox, not a tab bar.** Agents are ranked by whether they need you:
-  waiting on you, finished, working. `hv hooks install` lets Claude Code report
-  its exact state.
+  waiting on you, finished, working. Every state says why it was decided.
 - **Agents outlive the window.** A daemon owns the terminals. Detach, close the
-  window, reattach later; the agent never noticed.
+  window, lose the SSH connection; reattach later and the agent never noticed.
+- **Comes back after a reboot.** `hv restore` (or `R` in the Console) restarts
+  the agents that were running, in the same folders, continuing each Claude
+  conversation. `hv restart` does the same for a deliberate daemon restart.
 - **Projects, not paths.** `hv open api` finds the repo, and either takes you to
   the agent already there or starts one.
 - **Safe pastes.** A multi-line paste arrives as one paste, never as a series of
-  submitted lines.
-- **Scrollback and copy** that keep working while the agent keeps printing.
+  submitted lines — a permanent, tested gate.
+- **Every agent at once.** The grid tiles every agent live on one screen; click
+  a tile to type in it. Scrollback and copy keep working while agents print.
 
-The full guide — every command, key, the daemon, hooks, keep-awake and
-troubleshooting — is in [`docs/HV.md`](docs/HV.md).
+## Why not just tabs, or tmux?
+
+| | terminal tabs | tmux / zellij | hv |
+| --- | --- | --- | --- |
+| Which agent needs me right now? | click through every tab | read every pane | ranked inbox, waiting-on-you first |
+| Agent survives closing the window | no | yes | yes |
+| Native Windows, no WSL required | yes | no / partial | yes (ConPTY) |
+| Multi-line paste into an agent | depends | zellij on Windows submits per line | one paste, tested on every build |
+| Keys the agent needs (`ctrl+c`, `esc`, …) | yes | prefix-heavy | one prefix key, everything else passes through |
+| Scriptable state for other tools | no | pane text only | `-json`, per-agent state and reason |
+
+hv works alongside tmux: interactive agents running in tmux panes are listed
+and `enter` jumps to them.
+
+## For agents
+
+hv is meant to be driven by agents as much as by people. `hv -json` prints the
+ranked inbox; `hv status`, `hv peek`, `hv send` and `hv wait` (all with
+`-json`) let a script or an orchestrating agent see what other agents are doing
+and talk to them, and `hv mcp` exposes the same as an MCP server. See
+[docs/AGENT-API.md](docs/AGENT-API.md).
+
+Agent-authored pull requests are welcome. Point your agent at
+[AGENTS.md](AGENTS.md) and an issue labelled `agent-friendly`.
+
+## Documentation
+
+- [docs/HV.md](docs/HV.md) — the full guide: every command, key, the daemon,
+  hooks, keep-awake, troubleshooting
+- [docs/AGENT-API.md](docs/AGENT-API.md) — scripting hv and driving it from agents
+- [docs/AGENTS-SUPPORTED.md](docs/AGENTS-SUPPORTED.md) — which agent CLIs work, and how well
+- [docs/ROADMAP.md](docs/ROADMAP.md) — done, next, ideas, non-goals
+- [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) ·
+  [SECURITY.md](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## Status
 
-Early. It is used daily by its author on Windows and under WSL. Known gaps: an
-agent does not survive the daemon being killed or the machine rebooting, and
-`hv upgrade` (reload the daemon without restarting agents) is Unix only.
+Pre-1.0 and used daily on Windows and under WSL. Known gaps are listed in
+[docs/ROADMAP.md](docs/ROADMAP.md); the main ones today: Claude Code has the
+deepest integration (hooks, restore), `hv upgrade` (reload the daemon without
+restarting agents) is Unix-only, and a killed daemon still kills its agents —
+`hv restore` brings them back, but not their in-flight work or scrollback.
 
 ## Credits
 
 The wordmarks are stock FIGlet fonts — "Slant" by Glenn Chappell and "ANSI
 Shadow". The terminal emulation is [charmbracelet/x/vt](https://github.com/charmbracelet/x),
-the UI is [Bubble Tea](https://github.com/charmbracelet/bubbletea), and agent
-identification comes from [tuios](https://tuios.dev).
+the UI is [Bubble Tea](https://github.com/charmbracelet/bubbletea) and
+[Lip Gloss](https://github.com/charmbracelet/lipgloss), and agent identification
+comes from [tuios.dev/harness](https://tuios.dev) — all MIT licensed.
+
+## License
+
+[MIT](LICENSE)

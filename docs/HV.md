@@ -265,7 +265,7 @@ key, except where a row says it repeats.
 | `g` | grid: every agent on one screen, on/off |
 | `d` | detach, leaving everything running |
 | `[` | scrollback / copy mode |
-| `]` | paste the clipboard (bracketed) |
+| `]` | paste the clipboard (bracketed) — today only a hint to use your terminal's own paste key |
 | `esc` / `q` | back to the pane |
 
 Copy mode stays put between keys, because scrolling is repetitive:
@@ -360,7 +360,7 @@ somebody's agent.
 Install is idempotent and uninstall is exact. Every entry `hv` writes carries a
 version marker in its argv, and `uninstall` removes entries carrying that marker
 and nothing else, so a third-party hook on the same event survives. The first
-rewrite of a settings file leaves a `.bak` beside it, and later ones never
+rewrite of a settings file leaves a `.hv.bak` beside it, and later ones never
 overwrite that backup. `hv hooks diff` shows you the file it would write first.
 Restart a Claude Code session for new hooks to take effect.
 
@@ -458,8 +458,10 @@ Does not, yet:
 - **No notifications**, no ack/snooze.
 - **A daemon that is KILLED still takes its panes with it.** `hv upgrade` carries
   them across a deliberate, graceful code reload; a crash, a `kill -9` or a reboot
-  does not. Nothing is written to disk, because nothing on disk can bring a dead
-  child process back.
+  does not keep the processes alive. What survives is the roster: `hv restore`
+  (or `R` in the Console) starts each agent again in its folder and continues its
+  Claude conversation, but whatever it was doing at that moment is lost, and its
+  scrollback is not restored.
 - **`hv upgrade` is Unix only.** ConPTY has no exec equivalent, so on Windows the
   verb refuses with that reason rather than appearing to work.
 - **A client's preferences do not all cross the wire.** Layout constraints and a
@@ -529,5 +531,3 @@ to be widened. `hv -once` works at any size.
 
 **The screen says `stale 12s`** — polls are failing or slow. `ctrl+r` forces one;
 the status bar carries the reason.
-
-**`internal/missionctl` test failure** — unrelated to `hv`, pre-existing.
