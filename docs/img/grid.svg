@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="876" height="592" viewBox="0 0 876 592" role="img" aria-label="hv">
+<rect x="0.5" y="0.5" width="875" height="591" rx="10" fill="#0d1117" stroke="#30363d"/>
+<path d="M10.5 0.5h855a10 10 0 0 1 10 10v20h-875v-20a10 10 0 0 1 10-10z" fill="#161b22"/>
+<line x1="0.5" y1="30.5" x2="876" y2="30.5" stroke="#30363d"/>
+<circle cx="20" cy="15.5" r="6" fill="#ff5f57"/>
+<circle cx="40" cy="15.5" r="6" fill="#febc2e"/>
+<circle cx="60" cy="15.5" r="6" fill="#28c840"/>
+<text x="438.0" y="20" fill="#8b949e" font-family="ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace" font-size="13" text-anchor="middle">hv</text>
+<g font-family="ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="43.2" y="58.2" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#6e7681">1 api ● working</text>
+<text x="463.2" y="58.2" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#6e7681">2 web ● working</text>
+<text x="60.0" y="77.2" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#747b82">ok</text>
+<text x="102.0" y="77.2" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#747b82">./internal/handlers</text>
+<text x="286.8" y="77.2" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#747b82">0.214s</text>
+<text x="446.4" y="77.2" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#d29922">✻ Thinking…</text>
+<text x="547.2" y="77.2" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#747b82">(58s · ↑ 3.1k tokens)</text>
+<text x="26.4" y="115.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">•</text>
+<text x="43.2" y="115.2" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9" font-weight="700">Working</text>
+<text x="110.4" y="115.2" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#747b82">(30s • esc to interrupt)</text>
+<text x="446.4" y="134.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">❯</text>
+<text x="26.4" y="153.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9" font-weight="700">›</text>
+<text x="43.2" y="153.2" textLength="344.4" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">Add rate limiting to the public endpoints</text>
+<text x="463.2" y="172.2" textLength="378.0" lengthAdjust="spacingAndGlyphs" fill="#747b82">⏵⏵ auto mode on (shift+tab to cycle) · esc to</text>
+<text x="43.2" y="191.2" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#747b82">? for shortcuts</text>
+<text x="278.4" y="191.2" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#747b82">96% context left</text>
+<text x="446.4" y="191.2" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#747b82">interrupt</text>
+<text x="43.2" y="229.2" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#6e7681">3 docs ● working</text>
+<text x="463.2" y="229.2" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#6e7681">4 infra ✓ ready</text>
+<text x="26.4" y="248.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#bc8cff">⠦</text>
+<text x="43.2" y="248.2" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">Rewriting the quickstart guide</text>
+<text x="303.6" y="248.2" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#747b82">(esc to cancel,</text>
+<text x="34.8" y="267.2" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#747b82">20s)</text>
+<text x="446.4" y="267.2" textLength="403.2" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">• The plan is ready: 3 to add, 1 to change, 0 to</text>
+<text x="454.8" y="286.2" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">destroy.</text>
+<path d="M30.6 310.0Q30.6 300.5 34.8 300.5" fill="none" stroke="#6e7681" stroke-width="1.2"/>
+<path d="M425.4 310.0Q425.4 300.5 421.2 300.5" fill="none" stroke="#6e7681" stroke-width="1.2"/>
+<text x="43.2" y="324.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#bc8cff">&gt;</text>
+<text x="76.8" y="324.2" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#747b82">Type your message or @path/to/file</text>
+<text x="446.4" y="324.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9" font-weight="700">›</text>
+<text x="463.2" y="324.2" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#747b82">Ask Codex to do anything</text>
+<path d="M30.6 329.0Q30.6 338.5 34.8 338.5" fill="none" stroke="#6e7681" stroke-width="1.2"/>
+<path d="M425.4 329.0Q425.4 338.5 421.2 338.5" fill="none" stroke="#6e7681" stroke-width="1.2"/>
+<text x="26.4" y="362.2" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#39c5cf">~/projects/docs (main*)</text>
+<text x="244.8" y="362.2" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#747b82">gemini-2.5-pro (97%)</text>
+<text x="463.2" y="362.2" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#747b82">? for shortcuts</text>
+<text x="690.0" y="362.2" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#747b82">100% context left</text>
+<rect x="34.8" y="386.0" width="4.4" height="19.2" fill="#79c0ff"/>
+<text x="51.6" y="400.2" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#79c0ff" font-weight="700">5 billing ! needs you</text>
+<text x="51.6" y="419.2" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#747b82">Apply pending database migrations</text>
+<text x="34.8" y="457.2" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">Do you want to proceed?</text>
+<text x="34.8" y="476.2" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#58a6ff">❯ 1. Yes</text>
+<text x="51.6" y="495.2" textLength="445.2" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">2. Yes, and don't ask again for: npm run db:migrate:*</text>
+<text x="51.6" y="514.2" textLength="428.4" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">3. No, and tell Claude what to do differently (esc)</text>
+<rect x="102.0" y="557.0" width="67.5" height="19.3" fill="#89b4fa"/>
+<rect x="496.8" y="557.0" width="109.5" height="19.3" fill="#89b4fa"/>
+<text x="26.4" y="571.2" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#89b4fa" font-weight="700">≡ agents</text>
+<text x="110.4" y="571.2" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#11111b" font-weight="700">▦ grid</text>
+<text x="177.6" y="571.2" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#cdd6f4">1 api ●</text>
+<text x="253.2" y="571.2" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#cdd6f4">2 web ●</text>
+<text x="328.8" y="571.2" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#cdd6f4">3 docs ●</text>
+<text x="412.8" y="571.2" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#cdd6f4">4 infra ✓</text>
+<text x="505.2" y="571.2" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#11111b" font-weight="700">5 billing !</text>
+<text x="614.4" y="571.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#89b4fa" font-weight="700">+</text>
+<text x="748.8" y="571.2" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#585b70">ctrl+] ? keys</text>
+</g>
+<g stroke-linecap="square">
+<line x1="22.2" y1="53.5" x2="34.8" y2="53.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="177.6" y1="53.5" x2="433.8" y2="53.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="442.2" y1="53.5" x2="454.8" y2="53.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="597.6" y1="53.5" x2="853.8" y2="53.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="446.4" y1="110.5" x2="849.6" y2="110.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="446.4" y1="148.5" x2="849.6" y2="148.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="22.2" y1="205.5" x2="433.8" y2="205.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="442.2" y1="205.5" x2="853.8" y2="205.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="22.2" y1="224.5" x2="34.8" y2="224.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="186.0" y1="224.5" x2="433.8" y2="224.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="442.2" y1="224.5" x2="454.8" y2="224.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="597.6" y1="224.5" x2="853.8" y2="224.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="34.8" y1="300.5" x2="421.2" y2="300.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="34.8" y1="338.5" x2="421.2" y2="338.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="22.2" y1="376.5" x2="433.8" y2="376.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="442.2" y1="376.5" x2="853.8" y2="376.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="26.4" y1="528.5" x2="849.6" y2="528.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="47.4" y1="72.5" x2="51.6" y2="72.5" stroke="#747b82" stroke-width="1.2"/>
+<line x1="22.2" y1="395.5" x2="34.8" y2="395.5" stroke="#79c0ff" stroke-width="2.4"/>
+<line x1="236.4" y1="395.5" x2="853.8" y2="395.5" stroke="#79c0ff" stroke-width="2.4"/>
+<line x1="22.2" y1="547.5" x2="853.8" y2="547.5" stroke="#79c0ff" stroke-width="2.4"/>
+<line x1="22.2" y1="53.5" x2="22.2" y2="205.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="22.2" y1="224.5" x2="22.2" y2="376.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="30.6" y1="310.0" x2="30.6" y2="329.0" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="425.4" y1="310.0" x2="425.4" y2="329.0" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="433.8" y1="53.5" x2="433.8" y2="205.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="433.8" y1="224.5" x2="433.8" y2="376.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="442.2" y1="53.5" x2="442.2" y2="205.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="442.2" y1="224.5" x2="442.2" y2="376.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="853.8" y1="53.5" x2="853.8" y2="205.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="853.8" y1="224.5" x2="853.8" y2="376.5" stroke="#6e7681" stroke-width="1.2"/>
+<line x1="47.4" y1="63.0" x2="47.4" y2="72.5" stroke="#747b82" stroke-width="1.2"/>
+<line x1="22.2" y1="395.5" x2="22.2" y2="547.5" stroke="#79c0ff" stroke-width="2.4"/>
+<line x1="853.8" y1="395.5" x2="853.8" y2="547.5" stroke="#79c0ff" stroke-width="2.4"/>
+</g>
+</svg>
