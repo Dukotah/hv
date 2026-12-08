@@ -29,6 +29,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Dukotah/hv/internal/testsock"
 )
 
 var streamLine = regexp.MustCompile(`L(\d+)`)
@@ -59,7 +61,7 @@ func TestAPanePrintingThroughoutAnUpgradeKeepsEveryLineExactlyOnce(t *testing.T)
 	if testing.Short() {
 		t.Skip("spawns processes and execs them")
 	}
-	dir := t.TempDir()
+	dir := testsock.Dir(t)
 	ep := Endpoint{Addr: filepath.Join(dir, "d.sock")}
 	logPath := filepath.Join(dir, "daemon.log")
 

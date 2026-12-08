@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Dukotah/hv/internal/testsock"
 )
 
 // testEndpoint returns a private control endpoint for one test.
@@ -19,7 +21,7 @@ import (
 // way.
 func testEndpoint(t *testing.T) Endpoint {
 	t.Helper()
-	return Endpoint{Addr: filepath.Join(t.TempDir(), "hv.sock")}
+	return Endpoint{Addr: testsock.Path(t, "hv.sock")}
 }
 
 // assertEndpointIsPrivate fails unless nobody but this user can reach the
@@ -45,7 +47,7 @@ func assertEndpointIsPrivate(t *testing.T, ep Endpoint) {
 	// The directory must not be group- or world-WRITABLE, because a writable
 	// directory lets somebody else replace the socket even when its own bits
 	// are tight. Readability of the directory is not asserted here: this is a
-	// t.TempDir() under $TMPDIR, whose mode belongs to the test harness and
+	// test's temp directory (testsock.Dir), whose mode belongs to the test harness and
 	// the filesystem (on a WSL /mnt/c DrvFs mount it is 0755 no matter what
 	// Go asks for). hv's own promise about the directory it creates is pinned
 	// separately, against defaultEndpoint, in

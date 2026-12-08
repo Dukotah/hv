@@ -28,7 +28,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -36,6 +35,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/session"
+	"github.com/Dukotah/hv/internal/testsock"
 )
 
 const (
@@ -98,7 +98,7 @@ func TestAConsoleAttachedAcrossADaemonUpgradeCanReattachToTheSameWork(t *testing
 	if _, err := os.Stat("/bin/sh"); err != nil {
 		t.Skipf("no /bin/sh: %v", err)
 	}
-	ep := daemon.Endpoint{Addr: filepath.Join(t.TempDir(), "d.sock")}
+	ep := daemon.Endpoint{Addr: testsock.Path(t, "d.sock")}
 
 	helper := exec.Command(os.Args[0], "-test.run=^TestRemoteUpgradeDaemonHelper$")
 	helper.Env = append(os.Environ(), upgradeHelperEnv+"=1", upgradeEndpointEnv+"="+ep.Addr)

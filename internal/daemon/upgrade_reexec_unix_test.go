@@ -38,6 +38,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/pane"
 	"github.com/Dukotah/hv/internal/session"
+	"github.com/Dukotah/hv/internal/testsock"
 )
 
 const (
@@ -176,7 +177,7 @@ func TestADaemonReexecsItselfWithoutRestartingItsAgents(t *testing.T) {
 	if testing.Short() {
 		t.Skip("spawns processes and execs them")
 	}
-	dir := t.TempDir()
+	dir := testsock.Dir(t)
 	ep := Endpoint{Addr: filepath.Join(dir, "d.sock")}
 	logPath := filepath.Join(dir, "daemon.log")
 
