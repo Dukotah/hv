@@ -1,0 +1,48 @@
+name: Challenge (agent-friendly task)
+description: A well-scoped task with acceptance criteria that a person or a coding agent can pick up.
+labels: [agent-friendly]
+body:
+  - type: markdown
+    attributes:
+      value: A challenge must be completable from this issue plus AGENTS.md. If you pick one up, comment that you are taking it.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences. What should be true when this is done, and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Concrete, checkable statements. Prefer "a test named X asserts Y".
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: start
+    attributes:
+      label: Where to start
+      description: Files, functions and package notes (roadmap.go) to read first.
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: How to verify
+      description: The exact commands that prove it works.
+      placeholder: |
+        go test ./internal/hv/... -run TestX
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options:
+        - small (an hour or two)
+        - medium (a day)
+        - large (several days)

@@ -1,8 +1,12 @@
 package daemon
 
-// Package-local debt notes for Phase 2a.
+// Package-local notes for the daemon (built as "Phase 2a"; the phase names are
+// explained in docs/ROADMAP.md). Items 1, 2 and 4 are history: the Windows pipe
+// now runs in CI on windows-latest and in daily use, session and pane verbs are
+// handled (handlers.go), and attachments stamp a per-pane Seq (nextSeq). They
+// are kept for the reasoning they record.
 //
-//  1. WINDOWS IS IMPLEMENTED, AND UNEXERCISED. transport_windows.go is a real
+//  1. WINDOWS WAS IMPLEMENTED BEFORE IT WAS EXERCISED. transport_windows.go is a real
 //     named-pipe transport over github.com/Microsoft/go-winio, with the DACL
 //     that makes it the security equal of the Unix side's 0600 socket. What it
 //     has NOT had is a single Win32 call executed: it was written and reviewed

@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in hv does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. hv new -d -- claude
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: hv version or commit
+      placeholder: "`hv version` output, or a commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows (native)
+        - WSL
+        - Linux
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and agent
+      placeholder: "Windows Terminal 1.22, Claude Code 2.x"
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output
+      description: "`hv -json`, the error text, or the tail of the daemon log (`<cache>/hv/daemon.log`). Remove anything private."
+      render: text

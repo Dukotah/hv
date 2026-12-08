@@ -1,4 +1,4 @@
-// Package ui is hv's Bubble Tea console: the Phase 1 deliverable.
+// Package ui is hv's Bubble Tea console: the Inbox and the pane view.
 //
 // Design brief, in priority order:
 //
@@ -11,8 +11,8 @@
 //  3. Borrow tuxmux's entry ergonomics: fuzzy filter on name+cwd, and numeric jump
 //     marks (1-9) that bind to the current top rows, so the common case is two
 //     keystrokes.
-//  4. No modal vim layer in Phase 1. That is Phase 2c's job, once panes exist and
-//     there is something to be modal about.
+//  4. No modal vim layer. Panes get exactly one prefix key (ctrl+], owned by
+//     internal/hv/input) with a visible mode indicator, and nothing more.
 //
 // Keys live in ONE declarative table, keys.go's `bindings`, which both the key
 // handler (mapKey) and the `?` help view (helpRows) read. Do not describe a

@@ -1,13 +1,11 @@
 package pane
 
-// Package-local debt notes for Phase 2a (the seam lane). Kept in code, next to
-// the thing they describe, as internal/hv/fleet and internal/hv/ui do.
+// Package-local notes for the pane seam ("Phase 2a/2b"; the phase names are
+// explained in docs/ROADMAP.md). Kept in code, next to the thing they describe.
 //
-//  1. NO BACKEND SHIPS HERE. [PaneBackend] has exactly one real implementation
-//     planned — Phase 2b's adapter over charmbracelet/x/vt — and it belongs in
-//     2b's own file, not this package. [Fake] is a test double and the compiler
-//     is the only thing that should ever construct it in production code paths
-//     (it cannot: nothing in hv does).
+//  1. ONE REAL BACKEND. [PaneBackend] has exactly one real implementation, the
+//     adapter over charmbracelet/x/vt in vt.go ([NewVT]). [Fake] is a test
+//     double; nothing in hv constructs it in a production code path.
 //
 //  2. Deliberately unspecified, for a later lane to decide:
 //     - [KeyEvent].Code's name set. 2d owns key naming because 2d owns the
