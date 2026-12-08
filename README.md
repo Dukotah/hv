@@ -73,6 +73,7 @@ Inside an agent, every ordinary key goes to the agent. To get around:
 
 The full guide — every command, key, the daemon, hooks, keep-awake and
 troubleshooting — is in [`docs/HV.md`](docs/HV.md).
+Driving agents from a script or another agent (`hv status|peek|send|wait`, `hv mcp`): [`docs/AGENT-API.md`](docs/AGENT-API.md).
 
 ## Status
 
