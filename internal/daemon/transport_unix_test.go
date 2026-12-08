@@ -8,15 +8,17 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Dukotah/hv/internal/testsock"
 )
 
 func TestStaleSocketIsTakenOver(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	ep := Endpoint{Addr: filepath.Join(dir, "hv.sock")}
+	ep := Endpoint{Addr: testsock.Path(t, "hv.sock")}
 	tr := DefaultTransport()
 
 	// Simulate a SIGKILLed daemon: a socket file with nobody behind it.
@@ -48,7 +50,7 @@ func TestStaleSocketIsTakenOver(t *testing.T) {
 
 func TestLiveSocketIsNotStolen(t *testing.T) {
 	t.Parallel()
-	ep := Endpoint{Addr: filepath.Join(t.TempDir(), "hv.sock")}
+	ep := Endpoint{Addr: testsock.Path(t, "hv.sock")}
 	tr := DefaultTransport()
 	ln, err := tr.Listen(context.Background(), ep)
 	if err != nil {
@@ -86,7 +88,7 @@ func TestLiveSocketIsNotStolen(t *testing.T) {
 // which is both a flaky failure and — worse — a flaky PASS for whichever test
 // was supposed to be checking permissions.
 func TestListenSetsRestrictiveSocketPermissions(t *testing.T) {
-	dir := t.TempDir()
+	dir := testsock.Dir(t)
 	ep := Endpoint{Addr: filepath.Join(dir, "hv.sock")}
 	ln, err := DefaultTransport().Listen(context.Background(), ep)
 	if err != nil {
@@ -148,7 +150,7 @@ func TestDefaultEndpointDirIsNotWorldAccessible(t *testing.T) {
 
 func TestListenRefusesANonSocketPath(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "hv.sock")
+	path := testsock.Path(t, "hv.sock")
 	if err := os.WriteFile(path, []byte("precious user data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -162,10 +164,45 @@ func TestListenRefusesANonSocketPath(t *testing.T) {
 
 func TestDialNothingIsErrNotRunning(t *testing.T) {
 	t.Parallel()
-	ep := Endpoint{Addr: filepath.Join(t.TempDir(), "absent.sock")}
+	ep := Endpoint{Addr: testsock.Path(t, "absent.sock")}
 	if _, err := DefaultTransport().Dial(context.Background(), ep); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("err = %v, want ErrNotRunning", err)
 	}
+}
+
+// TestASocketPathTooLongForSunPathIsRefusedByName: the kernel's answer to a
+// path that does not fit sockaddr_un is EINVAL, which reached the user as
+// "bind: invalid argument" with nothing to say that the cure is a shorter
+// TMPDIR or HV_INSTANCE. On macOS, where $TMPDIR alone is ~50 bytes and the
+// limit is 104, that is a real path, not a contrived one.
+func TestASocketPathTooLongForSunPathIsRefusedByName(t *testing.T) {
+	t.Parallel()
+	dir := testsock.Dir(t)
+	// One byte over: a path of exactly maxSocketPath bytes still binds.
+	long := filepath.Join(dir, strings.Repeat("x", maxSocketPath-len(dir)-1-len(".sock")+1)+".sock")
+	if len(long) != maxSocketPath+1 {
+		t.Fatalf("test setup: path is %d bytes, want %d", len(long), maxSocketPath+1)
+	}
+	tr := DefaultTransport()
+	for name, call := range map[string]func() error{
+		"listen": func() error { _, err := tr.Listen(context.Background(), Endpoint{Addr: long}); return err },
+		"dial":   func() error { _, err := tr.Dial(context.Background(), Endpoint{Addr: long}); return err },
+	} {
+		err := call()
+		if err == nil || !strings.Contains(err.Error(), "too long") || !strings.Contains(err.Error(), "TMPDIR") {
+			t.Errorf("%s: err = %v, want a too-long refusal that names the fix", name, err)
+		}
+		if errors.Is(err, ErrNotRunning) {
+			t.Errorf("%s: a path that can never work must not read as \"no daemon\", or autostart loops on it", name)
+		}
+	}
+
+	fits := filepath.Join(dir, strings.Repeat("y", maxSocketPath-len(dir)-1-len(".sock"))+".sock")
+	ln, err := tr.Listen(context.Background(), Endpoint{Addr: fits})
+	if err != nil {
+		t.Fatalf("a %d-byte path is inside the limit and must bind: %v", len(fits), err)
+	}
+	_ = ln.Close()
 }
 
 func TestEmptyEndpointIsRejected(t *testing.T) {
