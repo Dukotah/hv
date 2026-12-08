@@ -70,18 +70,11 @@ func runIfFakeAgent() (int, bool) {
 // LF there leaves the next line starting mid-row.
 func fakeAgent(in io.Reader, out io.Writer) int {
 	enableVirtualTerminal()
-	w := bufio.NewWriter(out)
 	say := func(lines ...string) {
-		// Clear and home, then the state's text, flushed as one write so the
-		// screen never shows half of a state.
-		w.WriteString("\x1b[2J\x1b[H")
-		for i, l := range lines {
-			w.WriteString(l)
-			if i < len(lines)-1 {
-				w.WriteString("\r\n")
-			}
-		}
-		w.Flush()
+		// Clear and home, then the state's text, in one write so the screen
+		// never shows half of a state. A failed write is not worth handling: the
+		// test reading the screen reports what it did not see.
+		_, _ = io.WriteString(out, "\x1b[2J\x1b[H"+strings.Join(lines, "\r\n"))
 	}
 	say("fake agent", "READY> ")
 
