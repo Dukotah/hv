@@ -12,6 +12,10 @@ import (
 	"github.com/Dukotah/hv/internal/respond"
 )
 
+// TestMain lets the test binary double as the fake agent the end-to-end tests
+// drive (see agentapitest.FakeAgent).
+func TestMain(m *testing.M) { agentapitest.Main(m) }
+
 // TestEndToEndDriveAFakeAgent is the agent API's whole claim, against the
 // shipping daemon over a real socket and a real PTY: start an agent, wait for
 // it to be ready, read its screen, give it a task, wait for the end of that
@@ -212,7 +216,7 @@ func TestEndToEndStartWithPrompt(t *testing.T) {
 	// An unidentified command never reads as ready: the prompt is not sent,
 	// and Start says why at once rather than after the whole ready timeout.
 	began := time.Now()
-	st2, err := api.Start(ctx, agentapi.StartOptions{Dir: dir, Name: "plain", Command: []string{"/bin/sh"}, Prompt: "echo hi", ReadyTimeout: 30 * time.Second})
+	st2, err := api.Start(ctx, agentapi.StartOptions{Dir: dir, Name: "plain", Command: agentapitest.UnidentifiedAgent(t), Prompt: "echo hi", ReadyTimeout: 30 * time.Second})
 	if err != nil || st2.PromptSent || st2.PromptError == "" {
 		t.Fatalf("Start of an unidentified agent with a prompt = %+v, %v", st2, err)
 	}
