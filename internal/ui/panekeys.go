@@ -311,7 +311,7 @@ func (pv *paneView) closeCmd(sid session.ID, id session.PaneID) tea.Cmd {
 		return nil
 	}
 	if pv.mgr == nil {
-		pv.status = "no session manager: the pane view is read-only"
+		pv.status = "this view is read-only: hv is not connected to the agents"
 		return nil
 	}
 	last := pv.panesIn(sid) <= 1
@@ -636,7 +636,7 @@ type paneSessionMsg struct {
 // reports back so the status bar can say what happened.
 func (pv *paneView) mgrCmd(verb string, fn func(context.Context) error) tea.Cmd {
 	if pv.mgr == nil {
-		pv.status = "no session manager: the pane view is read-only"
+		pv.status = "this view is read-only: hv is not connected to the agents"
 		return nil
 	}
 	return func() (msg tea.Msg) {

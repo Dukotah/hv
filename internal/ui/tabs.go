@@ -139,9 +139,9 @@ func (pv *paneView) renderTabs() string {
 	rightStyle := styDim
 	switch pv.mode() {
 	case input.ModeCommand:
-		right, rightStyle = "COMMAND · press a key, ? lists them", styBand
+		right, rightStyle = pv.modeWords(), styBand
 	case input.ModeCopy:
-		right, rightStyle = "SCROLLBACK", styBlocked
+		right, rightStyle = pv.modeWords(), styBlocked
 	}
 	// Another agent waiting on you is the one thing worth saying from inside
 	// this one, with the key that goes there. It outranks the help hint when
@@ -268,7 +268,7 @@ func (pv *paneView) renderTabs() string {
 		}
 	}
 	if pv.err != nil {
-		bits = append(bits, "manager: "+pv.err.Error())
+		bits = append(bits, "hv: "+pv.err.Error())
 	}
 	if fill := budget - x; fill > 0 {
 		mid := ""

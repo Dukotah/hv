@@ -41,16 +41,16 @@ func TestNewSessionBoxPicksAnInstalledAgent(t *testing.T) {
 	m := newModel(Options{Manager: mgr, Client: "test", PaneCommand: cfg.PaneCommand()})
 
 	m.Update(keyPress("n"))
-	if got := m.promptLabel(); !strings.Contains(got, "new claude session") || !strings.Contains(got, "tab: 1/3") {
+	if got := m.promptLabel(); !strings.Contains(got, "new claude agent") || !strings.Contains(got, "tab: 1/3") {
 		t.Fatalf("the box should name the default and offer the others: %q", got)
 	}
 	m.Update(keyPress("tab"))
-	if got := m.promptLabel(); !strings.Contains(got, "new codex session") {
+	if got := m.promptLabel(); !strings.Contains(got, "new codex agent") {
 		t.Fatalf("after tab: %q", got)
 	}
 	m.Update(keyPress("shift+tab"))
 	m.Update(keyPress("shift+tab"))
-	if got := m.promptLabel(); !strings.Contains(got, "new gemini session") {
+	if got := m.promptLabel(); !strings.Contains(got, "new gemini agent") {
 		t.Fatalf("shift+tab from the first wraps to the last: %q", got)
 	}
 	m.Update(keyPress("tab"))

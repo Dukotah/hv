@@ -182,11 +182,11 @@ func (m *model) ownsPanes() bool { return m.panes != nil && m.panes.mgr != nil }
 func (m *model) promptLabel() string {
 	if m.ownsPanes() {
 		if len(m.pick.choices) > 1 {
-			return "new " + m.pickedLabel() + " session" + m.pickHint() + ", name: "
+			return "new " + m.pickedLabel() + " agent" + m.pickHint() + ", name (optional): "
 		}
-		return "new " + strings.Join(defaultPaneCommand, " ") + " session, name: "
+		return "new " + strings.Join(defaultPaneCommand, " ") + " agent, name (optional): "
 	}
-	return "new session prompt: "
+	return "new background agent, its first prompt: "
 }
 
 // newSessionLabel names a just-created session for the status bar: what the user

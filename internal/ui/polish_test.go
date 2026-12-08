@@ -223,7 +223,7 @@ func TestEmptyStateExplainsWhichEmptyItIs(t *testing.T) {
 		{
 			name:  "never scanned yet",
 			setup: func(m *model) {},
-			want:  []string{"scanning for agent sessions"},
+			want:  []string{"looking for agents"},
 		},
 		{
 			name: "fleet really is empty",
@@ -247,7 +247,7 @@ func TestEmptyStateExplainsWhichEmptyItIs(t *testing.T) {
 				m.counts = map[rank.Bucket]int{rank.BucketWorking: 1}
 				m.filter = "zzz"
 			},
-			want: []string{"nothing matches /zzz", "1 session(s) are hidden", "esc"},
+			want: []string{"nothing matches /zzz", "1 agent(s) are hidden", "esc"},
 		},
 	}
 	for _, tc := range tests {

@@ -1011,7 +1011,7 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if err != nil {
 			cwd = "."
 		}
-		m.status = "starting session in " + cwd + "..."
+		m.status = "starting an agent in " + cwd + "..."
 		return m, m.runnerCmd("new", "", func(ctx context.Context) (string, error) {
 			return m.runner.New(ctx, cwd, prompt)
 		})
