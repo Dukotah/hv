@@ -77,6 +77,8 @@ between agents, `alt+g` shows the grid and `alt+0` goes back to the list.
 - **Every agent at once.** The grid tiles every agent live on one screen; click
   a tile to type in it. Scrollback and copy keep working while agents print.
 
+![hv grid: every agent tiled on one screen](docs/img/grid.svg)
+
 ## Why not just tabs, or tmux?
 
 | | terminal tabs | tmux / zellij | hv |

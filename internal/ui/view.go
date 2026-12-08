@@ -527,7 +527,12 @@ func (m *model) renderPreview(width, height int) string {
 	for _, l := range wrapLimit(s.CWD, width, 2) {
 		head = append(head, styDim.Render(l))
 	}
-	head = append(head, styDim.Render(truncate(fmt.Sprintf("%s · %s · %s", s.ID, s.Kind, s.State), width)))
+	idLine := fmt.Sprintf("%s · %s", s.ID, s.State)
+	if s.Kind != "" {
+		// A pane hv owns has no kind; an empty field between two dots reads as a bug.
+		idLine = fmt.Sprintf("%s · %s · %s", s.ID, s.Kind, s.State)
+	}
+	head = append(head, styDim.Render(truncate(idLine, width)))
 	if it.Why != "" {
 		for _, l := range wrapLimit(it.Why, width, 2) {
 			head = append(head, bucketStyle(it.Bucket).Render(l))

@@ -22,8 +22,7 @@
 <text x="337.2" y="96.2" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#ffb000" font-weight="700">waiting 7s for inp…</text>
 <text x="522.0" y="96.2" textLength="218.4" lengthAdjust="spacingAndGlyphs" fill="#585b70">/home/dev/projects/billing</text>
 <text x="34.8" y="115.2" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#585b70">READY FOR YOU (2)</text>
-<text x="522.0" y="115.2" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#585b70">pid:116 ·</text>
-<text x="614.4" y="115.2" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#585b70">· needs_input</text>
+<text x="522.0" y="115.2" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#585b70">pid:120 · needs_input</text>
 <text x="43.2" y="134.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7bd88f">✓</text>
 <text x="60.0" y="134.2" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#585b70">2</text>
 <text x="76.8" y="134.2" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#7bd88f">infra · codex</text>
