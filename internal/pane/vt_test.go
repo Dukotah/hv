@@ -428,6 +428,26 @@ func TestVTSnapshotWideCellPlaceholdersSurvive(t *testing.T) {
 	}
 }
 
+// TestVTWideCharAtTheLastColumnWraps pins a fix that came with the move to
+// charm.land/cvt: a wide character with one column left on the line wraps
+// whole to the next line, as xterm does, instead of being written half off
+// the grid. An agent's CJK or emoji output at the right edge depends on it.
+func TestVTWideCharAtTheLastColumnWraps(t *testing.T) {
+	t.Parallel()
+	v := NewVT(5, 3, 0)
+	defer v.Close()
+	mustWrite(t, v, "abcd世")
+
+	if c, _ := v.Cell(4, 0); c.Content == "世" {
+		t.Fatalf("cell(4,0) = %+v: the wide char was split across the edge", c)
+	}
+	first, _ := v.Cell(0, 1)
+	cont, _ := v.Cell(1, 1)
+	if first.Content != "世" || first.Width != 2 || cont.Width != 0 {
+		t.Fatalf("row 1 starts %+v, %+v; want the wide char and its continuation", first, cont)
+	}
+}
+
 // TestVTSnapshotCarriesModes checks that the mode flags a detach/reattach needs
 // actually survive, because getting them wrong is invisible until the user
 // pastes into a reattached pane and it submits line by line.

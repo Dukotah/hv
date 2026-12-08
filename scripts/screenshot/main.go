@@ -26,9 +26,9 @@ import (
 	"syscall"
 	"time"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 	"github.com/charmbracelet/x/xpty"
 )
 
@@ -49,7 +49,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	em := vt.NewSafeEmulator(*cols, *rows)
+	em := cvt.NewSafeEmulator(*cols, *rows)
 	pty, err := xpty.NewPty(*cols, *rows)
 	if err != nil {
 		fatal(err)
@@ -114,7 +114,7 @@ func fatal(err error) {
 	os.Exit(1)
 }
 
-func screenText(em *vt.SafeEmulator) string {
+func screenText(em *cvt.SafeEmulator) string {
 	var b strings.Builder
 	for y := 0; y < em.Height(); y++ {
 		var line strings.Builder
@@ -231,7 +231,7 @@ var blocks = map[string][4]float64{
 	"▌": {0, 0, .5, 1}, "▐": {.5, 0, 1, 1},
 }
 
-func render(em *vt.SafeEmulator, cols, rows int, title string) []byte {
+func render(em *cvt.SafeEmulator, cols, rows int, title string) []byte {
 	w := padX*2 + float64(cols)*cellW
 	h := padTop + float64(rows)*cellH + padBot
 	var b bytes.Buffer

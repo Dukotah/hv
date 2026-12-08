@@ -84,3 +84,13 @@ toolchain buys nothing today.
 
 `x/vt`, `xpty`, libghostty, tuios and `tuios.dev/harness` are all MIT; tuxmux is
 Apache-2.0. Ideas and code may be borrowed with attribution retained.
+
+## Update: x/vt became charm.land/cvt (v0.1.x sweep)
+
+`github.com/charmbracelet/x/vt` v0.1.2 is a deprecation stub pointing at
+`charm.land/cvt`. cvt v1.0.0 is x/vt v0.1.1's code under a new module path with
+an identical exported API, plus three emulation fixes (SGR 21 double
+underline, ED 2 filling with the current background, wide characters wrapping
+at the right edge). hv moved to it with no adapter changes. Its licence is
+**Apache-2.0** (with a NOTICE file), not MIT: compatible with hv's MIT licence,
+but binary distributions should carry its NOTICE.
