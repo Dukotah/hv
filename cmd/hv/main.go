@@ -41,6 +41,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/hv/actions"
 	"github.com/Dukotah/hv/internal/hv/awake"
+	"github.com/Dukotah/hv/internal/hv/buildinfo"
 	"github.com/Dukotah/hv/internal/hv/daemon"
 	"github.com/Dukotah/hv/internal/hv/fleet"
 	"github.com/Dukotah/hv/internal/hv/hook"
@@ -84,6 +85,8 @@ func main() {
 			os.Exit(runOpen(os.Args[2:]))
 		case "config":
 			os.Exit(runConfig(os.Args[2:]))
+		case "version", "--version", "-version", "-v":
+			os.Exit(runVersion(os.Args[2:]))
 		case "help", "-h", "--help", "-help":
 			usage(os.Stdout)
 			os.Exit(0)
@@ -581,6 +584,7 @@ func runDaemon(args []string) int {
 		Transport: daemon.DefaultTransport(),
 		Endpoint:  endpoint,
 		Logger:    log,
+		Version:   buildinfo.String(),
 		Manager:   mgr,
 		Upgrader:  daemon.NewUpgrader(daemon.UpgradeConfig{Source: mgr}),
 	})

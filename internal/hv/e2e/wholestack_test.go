@@ -94,7 +94,7 @@ func TestWholeStackRealAgentPasteAndSurvivesAClientDroppingDead(t *testing.T) {
 			t.Errorf("pane.write accepted %d of %d bytes; a short write is an error, not a partial success", n, len(payload))
 		}
 
-		rows, _ = waitForGrid(t, first, sid, pid, agentTimeout, "the pasted text to appear",
+		waitForGrid(t, first, sid, pid, agentTimeout, "the pasted text to appear",
 			func(rows []string, _ *pane.Snapshot) bool { return anyRowContains(rows, l3) })
 		// Settle: a submission takes a moment to appear, so asserting the instant
 		// the third line lands would pass even if the first had been sent.

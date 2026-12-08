@@ -42,7 +42,9 @@ func runHelperWith(ctx context.Context, inh Inhibitor, reason string, stdin io.R
 	if err := inh.Acquire(reason); err != nil {
 		return err
 	}
-	defer inh.Release()
+	// A failed release has nowhere useful to go: the helper is exiting, and the
+	// OS drops a process's execution request when it exits anyway.
+	defer func() { _ = inh.Release() }()
 
 	if out != nil {
 		fmt.Fprintf(out, "hv-awake: holding via %s (%s)\n", inh.Name(), reason)

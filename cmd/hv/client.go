@@ -31,6 +31,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/Dukotah/hv/internal/hv/buildinfo"
 	"github.com/Dukotah/hv/internal/hv/config"
 	"github.com/Dukotah/hv/internal/hv/daemon"
 	"github.com/Dukotah/hv/internal/hv/roster"
@@ -55,7 +56,7 @@ const daemonStartTimeout = 10 * time.Second
 // dialDaemon connects to an already-running daemon. It never starts one, so a
 // caller that must not spawn (ls, kill) can say so.
 func dialDaemon(ctx context.Context) (*daemon.Client, error) {
-	c, err := daemon.Dial(ctx, daemon.ClientOptions{Name: clientName()})
+	c, err := daemon.Dial(ctx, daemon.ClientOptions{Name: clientName(), Version: buildinfo.String()})
 	if err == nil && !c.Hello().Has(daemon.FeaturePaneInput) {
 		staleDaemonOnce.Do(func() {
 			staleDaemonNotice = "the hv daemon is from an older build: typing into agents will not work until you run `hv restart` (it restarts your agents and continues their conversations)"

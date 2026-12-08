@@ -14,6 +14,24 @@ Requirements: Go 1.26+, and the `claude` CLI on your `PATH` (that is how session
 are discovered and started). Linux, WSL and native Windows (PowerShell,
 Windows Terminal) are supported; macOS builds but has not been run.
 
+Prebuilt (no Go needed; the download is checked against the release's
+`checksums.txt` before it is installed):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.sh | sh   # Linux, macOS, WSL
+```
+
+```powershell
+irm https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.ps1 | iex       # Windows
+```
+
+`install.sh` puts `hv` in `$HV_INSTALL_DIR` (default `~/.local/bin`);
+`install.ps1` puts `hv.exe` and `hv-awake.exe` in `$HOME\bin` and adds it to your
+PATH. Set `HV_VERSION=v0.1.0` for a specific release. Neither restarts a running
+daemon; `hv version` says whether it is on the build you just installed.
+
+With Go:
+
 ```sh
 go install github.com/Dukotah/hv/cmd/hv@latest     # anywhere Go is installed
 ```
@@ -79,6 +97,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv open` | list the projects `hv` can see. |
 | `hv open <name>` | attach to the agent in that project, starting one if there is none. An ambiguous name lists the candidates and opens nothing. |
 | `hv config` | print the config file's path and the settings in effect. |
+| `hv version [-json]` | this build's version, commit, date, Go version and platform, and whether a running daemon is the same build (never starts one). Also `hv --version`, `hv -v`. |
 | `hv help` | the short version of this table. |
 | `hv new [-- cmd ...]` | start a daemon-owned session and attach to it. No command means the agent (`claude`). |
 | `hv new -name <n>` | name it, so `hv attach <n>` works. Default: the directory's base name. |

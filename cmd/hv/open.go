@@ -207,5 +207,6 @@ Setup and scripting:
   hv config             show the config file and what is in effect
   hv keep-awake [mode]  stop the machine sleeping while agents work
   hv -once | -json      print the agent list once and exit
+  hv version [-json]    this build, and the running daemon's
 `)
 }

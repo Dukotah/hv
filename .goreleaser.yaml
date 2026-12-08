@@ -1,0 +1,125 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+#
+# Release pipeline for hv. Run by .github/workflows/release.yml on a v* tag.
+# Try it locally without publishing anything:
+#
+#   goreleaser check
+#   goreleaser release --snapshot --clean     # artifacts land in dist/
+version: 2
+
+project_name: hv
+
+before:
+  hooks:
+    - go mod tidy -diff
+    - go mod verify
+
+builds:
+  - id: hv
+    main: ./cmd/hv
+    binary: hv
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    # The same identity `hv version` and the daemon handshake report; see
+    # internal/hv/buildinfo.
+    ldflags:
+      - -s -w
+      - -X github.com/Dukotah/hv/internal/hv/buildinfo.version={{ .Version }}
+      - -X github.com/Dukotah/hv/internal/hv/buildinfo.commit={{ .FullCommit }}
+      - -X github.com/Dukotah/hv/internal/hv/buildinfo.date={{ .CommitDate }}
+    # Commit date, not wall-clock time, so the same tag always builds the same
+    # bytes.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+  # hv-awake is the Windows-side keep-awake helper. It only does something hv
+  # cannot do for itself when hv runs under WSL, where a Linux process cannot
+  # reach Windows power management (docs/HV.md, "Keep-awake"). On native
+  # Linux, macOS and Windows, `hv keep-awake` takes the hold in-process, so the
+  # helper is shipped for Windows only.
+  - id: hv-awake
+    main: ./cmd/hv-awake
+    binary: hv-awake
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: default
+    ids: [hv, hv-awake]
+    # Windows archives carry hv-awake.exe as well; the others only hv. That is
+    # intended (see the hv-awake build above), not a mistake to guard against.
+    allow_different_binary_count: true
+    # hv_0.1.0_linux_amd64.tar.gz — scripts/install.sh and install.ps1 build
+    # this exact name; change them together.
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE*
+      - README.md
+      - CHANGELOG.md
+      - docs/HV.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  use: git
+  filters:
+    exclude:
+      - "^Merge "
+      - "^chore\\(release\\)"
+  groups:
+    - title: Features
+      regexp: '^feat(\([\w./-]+\))??!?:'
+      order: 0
+    - title: Bug fixes
+      regexp: '^fix(\([\w./-]+\))??!?:'
+      order: 1
+    - title: Performance
+      regexp: '^perf(\([\w./-]+\))??!?:'
+      order: 2
+    - title: Documentation
+      regexp: '^docs(\([\w./-]+\))??!?:'
+      order: 3
+    - title: Build, CI and tests
+      regexp: '^(build|ci|test)(\([\w./-]+\))??!?:'
+      order: 4
+    - title: Other changes
+      order: 999
+
+release:
+  github:
+    owner: Dukotah
+    name: hv
+  # A tag like v0.2.0-rc.1 is published as a pre-release.
+  prerelease: auto
+  footer: |
+    **Install**
+
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.sh | sh
+    ```
+
+    ```powershell
+    irm https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.ps1 | iex
+    ```
+
+    Verify a download by hand against `checksums.txt` (`sha256sum -c checksums.txt --ignore-missing`).
