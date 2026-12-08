@@ -107,7 +107,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv new -d` | create the session and do **not** attach. Prints `<id>\t<name>`. |
 | `hv new -cols/-rows <n>` | initial grid. Default: the size of the terminal you are in. |
 | `hv ls` | list daemon-owned sessions. Never starts a daemon: asking what runs must not change what runs. |
-| `hv attach [name\|id]` | attach the console to one. No argument attaches the only session, or refuses and lists them. |
+| `hv attach [name\|id]` | attach the console to one. No argument attaches the only session; with several it opens the Console to pick from (in a script it lists them and exits `1`). |
 | `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |

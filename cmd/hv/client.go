@@ -261,9 +261,10 @@ func runNew(args []string) int {
 
 // runAttach implements `hv attach [name-or-id]`.
 //
-// With no argument it attaches to the only session, or refuses and lists them if
-// there is more than one — guessing which of several live agents the user meant
-// is worse than asking.
+// With no argument it attaches to the only session. With several it opens the
+// Console, which is the picker, when there is a terminal to draw it on; a
+// script gets the list and exit 1 instead, because guessing which of several
+// live agents it meant is worse than asking (attach.go, attachTarget).
 func runAttach(args []string) int {
 	fs := newFlagSet("attach")
 	if code, done := parseFlags(fs, args); done {
@@ -287,7 +288,7 @@ func runAttach(args []string) int {
 	if fs.NArg() > 0 {
 		want = fs.Arg(0)
 	}
-	id, err := pickSession(list, want)
+	id, err := attachTarget(list, want, interactive())
 	if err != nil {
 		_ = c.Close()
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
