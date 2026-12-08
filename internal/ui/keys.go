@@ -172,7 +172,7 @@ var bindings = []binding{
 	{keys: []string{","}, modes: inList, act: actSettings,
 		desc: "settings: skip permission prompts, mouse, banner"},
 	{keys: []string{"s"}, modes: inList, act: actStop, desc: "stop the focused session"},
-	{keys: []string{"r"}, modes: inList, act: actRespawn, desc: "respawn the focused session"},
+	{keys: []string{"r"}, modes: inList, act: actRespawn, desc: "restart the agent: an exited one starts again in its folder"},
 	{keys: []string{"/"}, modes: inList, act: actFilter, desc: "fuzzy filter on name + cwd"},
 	{keys: []string{"esc"}, modes: inList, act: actClear, desc: "clear the filter"},
 	{keys: []string{"g"}, modes: inList, act: actGroup, desc: "group by bucket on/off"},

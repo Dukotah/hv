@@ -178,7 +178,11 @@ func (pv *paneView) key(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 	if pv.disp.Mode() == input.ModePassthrough && pv.focusedExited() && !pv.isPrefix(k) {
 		// The agent is gone, so there is nothing for this key to reach. Sending
 		// it anyway failed in the backend for every keystroke and logged a
-		// warning per key. The status row already says what to do (exitBit).
+		// warning per key. The status row already says what to do (exitBit),
+		// and the one thing worth doing here is the restart it names.
+		if isRestartKey(k.String()) {
+			return paneStay, pv.restartFocused(pv.drawSize(pv.w, pv.h))
+		}
 		return paneStay, nil
 	}
 	ev := paneKeyEvent(k)
@@ -269,7 +273,7 @@ func (pv *paneView) split(a input.Action) (paneAction, tea.Cmd) {
 // happened, and the key that clears it away. Without the key it was a fact with
 // no way forward, and typing into the dead pane did nothing visible.
 func (pv *paneView) exitBit(pi session.PaneInfo) string {
-	return exitSummary(pi) + " · " + pv.prefixHint("x") + " closes it"
+	return exitSummary(pi) + " · r restarts it · " + pv.prefixHint("x") + " closes it"
 }
 
 // focusedExited reports whether the pane the keyboard points at has exited.
@@ -349,6 +353,9 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 	case input.ActClosePane:
 		sid, id := pv.target()
 		return paneStay, pv.closeCmd(sid, id)
+
+	case input.ActRestart:
+		return paneStay, pv.restartFocused(pv.drawSize(pv.w, pv.h))
 
 	case input.ActZoom:
 		if pv.grid {

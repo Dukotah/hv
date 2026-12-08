@@ -186,7 +186,7 @@ under your hand never moves what `enter` is pointing at.
 | `a` / `alt+g` | all agents on one screen (the grid) |
 | `,` | settings: skip permission prompts, mouse, banner |
 | `s` | stop the focused session |
-| `r` | respawn the focused session |
+| `r` | restart the agent: an exited one starts again in its folder |
 | `/` | fuzzy filter on name + cwd |
 | `esc` | clear the filter |
 | `g` | group by bucket on/off |
@@ -274,6 +274,7 @@ key, except where a row says it repeats.
 | `\|` / `%` | split right |
 | `-` / `"` | split down |
 | `x` | close the focused pane |
+| `r` | restart the agent after it has exited (plain r works too) |
 | `z` | zoom the focused pane on/off |
 | `h` / `←` | focus left |
 | `j` / `↓` | focus down |

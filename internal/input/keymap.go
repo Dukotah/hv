@@ -106,6 +106,7 @@ const (
 	ActSplitRight Action = "pane.split.right"
 	ActSplitDown  Action = "pane.split.down"
 	ActClosePane  Action = "pane.close"
+	ActRestart    Action = "pane.restart"
 	ActZoom       Action = "pane.zoom"
 	ActFocusLeft  Action = "focus.left"
 	ActFocusDown  Action = "focus.down"
@@ -216,6 +217,7 @@ func DefaultBindings() []Binding {
 		{Keys: []string{"|", "%"}, Modes: InCommand, Act: ActSplitRight, Desc: "split right"},
 		{Keys: []string{"-", `"`}, Modes: InCommand, Act: ActSplitDown, Desc: "split down"},
 		{Keys: []string{"x"}, Modes: InCommand, Act: ActClosePane, Desc: "close the focused pane"},
+		{Keys: []string{"r"}, Modes: InCommand, Act: ActRestart, Desc: "restart the agent after it has exited (plain r works too)"},
 		{Keys: []string{"z"}, Modes: InCommand, Act: ActZoom, Desc: "zoom the focused pane on/off"},
 		{Keys: []string{"h", "left"}, Modes: InCommand, Act: ActFocusLeft, Desc: "focus left"},
 		{Keys: []string{"j", "down"}, Modes: InCommand, Act: ActFocusDown, Desc: "focus down"},

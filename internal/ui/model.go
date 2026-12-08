@@ -395,7 +395,7 @@ func ownedRow(in session.Info) fleet.Session {
 		s.CWD, s.PID = p.Dir, p.Pid
 		switch {
 		case p.Exited:
-			s.StateReason = "agent exited · " + exitReason(p)
+			s.StateReason = "agent exited · " + exitReason(p) + " · r restarts it"
 		case len(p.Command) > 0:
 			// Both separators: a Windows path read by a Linux build is still a path.
 			cmd := p.Command[0]
@@ -574,6 +574,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.panes.sync(context.Background())
 		}
 		return m, nil
+
+	case restartMsg:
+		return m, m.applyRestart(msg)
 
 	case restoredMsg:
 		m.restoring = false
@@ -909,7 +912,17 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case actRespawn:
 		it, ok := focusedItem(items, m.focusID)
-		if !ok || !m.haveRunner() {
+		if !ok {
+			return m, nil
+		}
+		// An agent hv runs is restarted in its own pane (restart.go); only a
+		// background agent goes through the Runner's respawn.
+		if sid, mine := m.ownedSession(it.Session); mine && m.ownsPanes() {
+			if cmd, done := m.restartFromList(sid); done {
+				return m, cmd
+			}
+		}
+		if !m.haveRunner() {
 			return m, nil
 		}
 		s := it.Session
