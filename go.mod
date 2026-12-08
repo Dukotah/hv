@@ -11,7 +11,7 @@ require (
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/charmbracelet/x/vt v0.1.1
 	github.com/charmbracelet/x/xpty v0.1.4
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.50.0
 	tuios.dev/harness v0.0.0-20261130181318-d56eb58af51b
 )
 
