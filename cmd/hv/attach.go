@@ -23,19 +23,23 @@ import (
 	"github.com/Dukotah/hv/internal/hv/ui"
 )
 
-func attachTo(c *daemon.Client, id string) int {
-	// The daemon's own log file, not stderr: stderr is the alt screen the
-	// Console is drawing on, and a stray log line there corrupts the frame.
+// consoleLogger is where a Console's remote manager logs: the daemon's log file,
+// never stderr. Stderr is the alt screen the Console is drawing on, and a stray
+// log line there corrupts the frame. logPath is "" when there is no file and
+// the log is discarded; done closes the file.
+func consoleLogger() (logger *slog.Logger, logPath string, done func()) {
 	logPath, logFile, err := daemonLog()
 	if err != nil {
-		logFile = nil
+		return slog.New(slog.DiscardHandler), "", func() {}
 	}
-	logger := slog.New(slog.DiscardHandler)
-	if logFile != nil {
-		defer logFile.Close()
-		logger = slog.New(slog.NewTextHandler(logFile, &slog.HandlerOptions{Level: slog.LevelInfo})).
-			With("client", clientName())
-	}
+	logger = slog.New(slog.NewTextHandler(logFile, &slog.HandlerOptions{Level: slog.LevelInfo})).
+		With("client", clientName())
+	return logger, logPath, func() { _ = logFile.Close() }
+}
+
+func attachTo(c *daemon.Client, id string) int {
+	logger, logPath, closeLog := consoleLogger()
+	defer closeLog()
 
 	mgr := remote.New(c, remote.Options{Name: clientName(), Logger: logger})
 	// Close detaches and gives this client's viewport back. It kills NOTHING:
@@ -62,7 +66,7 @@ func attachTo(c *daemon.Client, id string) int {
 
 	if runErr != nil {
 		fmt.Fprintf(os.Stderr, "hv: %v\n", runErr)
-		if logFile != nil {
+		if logPath != "" {
 			fmt.Fprintf(os.Stderr, "hv: daemon-side detail may be in %s\n", logPath)
 		}
 		return 1
