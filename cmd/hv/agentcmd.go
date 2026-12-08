@@ -1,0 +1,422 @@
+package main
+
+// This file is hv's agent API on the command line: `hv status`, `hv peek`,
+// `hv send` and `hv wait` — what a script or an orchestrating agent needs to
+// drive a fleet of agents without a terminal. The logic lives in
+// internal/hv/agentapi, shared with `hv mcp`; this file is flags, output and
+// exit codes. docs/AGENT-API.md is the contract.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"text/tabwriter"
+	"time"
+
+	"github.com/Dukotah/hv/internal/hv/agentapi"
+	"github.com/Dukotah/hv/internal/hv/daemon"
+	"github.com/Dukotah/hv/internal/hv/fleet"
+	"github.com/Dukotah/hv/internal/hv/hook"
+	"github.com/Dukotah/hv/internal/hv/ui"
+	"tuios.dev/harness"
+)
+
+// Exit codes shared by status, peek, send and wait. Documented in
+// docs/AGENT-API.md; changing one is a breaking change for every script.
+const (
+	exitOK       = 0
+	exitError    = 1 // anything else: the daemon unreachable, a failed write
+	exitUsage    = 2
+	exitNotFound = 3 // no such agent, an ambiguous name, or no daemon running
+	exitRefused  = 4 // send: the agent is not in a state where typing is safe
+	exitTimeout  = 5 // wait: the condition did not hold in time
+)
+
+// openAPI connects to the RUNNING daemon. It never starts one: every command
+// in this file only reads, or types into an agent that must already exist.
+func openAPI(ctx context.Context) (*agentapi.API, func(), error) {
+	c, err := dialDaemon(ctx)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	return newAPI(c), func() { _ = c.Close() }, nil
+}
+
+// loadRegistry loads the harness manifests once per process; `hv mcp` opens an
+// API per tool call and must not re-read (and re-report) them every time.
+var loadRegistry = sync.OnceValue(func() *harness.Registry {
+	reg, err := agentapi.LoadRegistry()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+	}
+	return reg
+})
+
+func newAPI(c *daemon.Client) *agentapi.API {
+	return &agentapi.API{
+		Conn:           c,
+		Registry:       loadRegistry(),
+		Hooks:          hookReports,
+		DefaultCommand: loadConfig().PaneCommand(),
+	}
+}
+
+// hookReports is what `hv hooks install` makes Claude Code report, read the way
+// `hv -json` reads it.
+func hookReports(ctx context.Context) []fleet.Session {
+	got, _ := (&hook.Source{Dir: hook.DefaultDir()}).Scan(ctx)
+	return got
+}
+
+// exitFor maps an error onto the documented exit codes and prints it.
+func exitFor(err error) int {
+	if err == nil {
+		return exitOK
+	}
+	fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+	switch {
+	case errors.Is(err, daemon.ErrNotRunning), errors.Is(err, agentapi.ErrNotFound), errors.Is(err, agentapi.ErrAmbiguous):
+		return exitNotFound
+	case errors.Is(err, agentapi.ErrRefused):
+		return exitRefused
+	case errors.Is(err, agentapi.ErrTimeout):
+		return exitTimeout
+	case errors.Is(err, agentapi.ErrBadInput):
+		return exitUsage
+	}
+	return exitError
+}
+
+// noDaemon wraps ErrNotRunning with what it means for the command at hand.
+func noDaemon(err error, what string) error {
+	if errors.Is(err, daemon.ErrNotRunning) {
+		return fmt.Errorf("no hv daemon is running, so there is %s: %w", what, err)
+	}
+	return fmt.Errorf("cannot reach the daemon: %w", err)
+}
+
+// parseInterleaved parses flags that may come before, between or after the
+// positional arguments (`hv peek api -lines 5`), which Go's flag package does
+// not do on its own: it stops at the first non-flag. Everything after a bare
+// "--" is positional, flag-looking or not.
+func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
+	var tail []string
+	for i, a := range args {
+		if a == "--" {
+			args, tail = args[:i], args[i+1:]
+			break
+		}
+	}
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			break
+		}
+		pos = append(pos, rest[0])
+		args = rest[1:]
+	}
+	return append(pos, tail...), nil
+}
+
+// parseOrExit is parseInterleaved with parseFlags' exit convention.
+func parseOrExit(fs *flag.FlagSet, args []string) ([]string, int, bool) {
+	pos, err := parseInterleaved(fs, args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil, exitOK, true
+		}
+		return nil, exitUsage, true
+	}
+	return pos, 0, false
+}
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+// signalContext is ctx cancelled by ctrl-c, so a long wait ends cleanly.
+func signalContext() (context.Context, func()) {
+	return signal.NotifyContext(context.Background(), os.Interrupt)
+}
+
+// ---------------------------------------------------------------------------
+// hv status
+// ---------------------------------------------------------------------------
+
+// statusDoc is `hv status -json`.
+type statusDoc struct {
+	Schema int              `json:"schema"`
+	Daemon bool             `json:"daemon"`
+	Agents []agentapi.Agent `json:"agents"`
+}
+
+// runStatus implements `hv status [-json] [name|id...]`.
+func runStatus(args []string) int {
+	fs := newFlagSet("status")
+	asJSON := fs.Bool("json", false, "print JSON (schema in docs/AGENT-API.md)")
+	refs, code, done := parseOrExit(fs, args)
+	if done {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	doc := statusDoc{Schema: agentapi.Schema, Agents: []agentapi.Agent{}}
+	api, release, err := openAPI(ctx)
+	defer release()
+	if err != nil {
+		if errors.Is(err, daemon.ErrNotRunning) && len(refs) == 0 {
+			if *asJSON {
+				_ = writeJSON(os.Stdout, doc)
+			} else {
+				fmt.Println("no hv daemon running")
+			}
+			return exitOK
+		}
+		return exitFor(noDaemon(err, "no such agent"))
+	}
+	doc.Daemon = true
+	if len(refs) == 0 {
+		if doc.Agents, err = api.List(ctx); err != nil {
+			return exitFor(err)
+		}
+	} else {
+		for _, ref := range refs {
+			ag, err := api.Status(ctx, ref)
+			if err != nil {
+				return exitFor(err)
+			}
+			doc.Agents = append(doc.Agents, ag)
+		}
+	}
+	if *asJSON {
+		if err := writeJSON(os.Stdout, doc); err != nil {
+			return exitFor(err)
+		}
+		return exitOK
+	}
+	if len(refs) == 1 {
+		printAgent(os.Stdout, doc.Agents[0])
+		return exitOK
+	}
+	if len(doc.Agents) == 0 {
+		fmt.Println("no agents")
+		return exitOK
+	}
+	printAgents(os.Stdout, doc.Agents)
+	return exitOK
+}
+
+func printAgents(w io.Writer, list []agentapi.Agent) {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NAME\tID\tSTATE\tHARNESS\tWHY")
+	for _, a := range list {
+		h := a.Harness
+		if h == "" {
+			h = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Name, a.ID, a.State, h, ui.Truncate(a.Why, 70))
+	}
+	_ = tw.Flush()
+}
+
+func printAgent(w io.Writer, a agentapi.Agent) {
+	tw := tabwriter.NewWriter(w, 0, 0, 1, ' ', 0)
+	row := func(k, v string) {
+		if v != "" {
+			fmt.Fprintf(tw, "%s:\t%s\n", k, v)
+		}
+	}
+	row("name", a.Name)
+	row("id", a.ID)
+	row("state", a.State)
+	row("bucket", a.Bucket)
+	row("why", a.Why)
+	row("harness", a.Harness)
+	row("cwd", a.CWD)
+	row("command", strings.Join(a.Command, " "))
+	if a.PID > 0 {
+		row("pid", fmt.Sprint(a.PID))
+	}
+	if a.ExitCode != nil {
+		row("exit code", fmt.Sprint(*a.ExitCode))
+	}
+	_ = tw.Flush()
+}
+
+// ---------------------------------------------------------------------------
+// hv peek
+// ---------------------------------------------------------------------------
+
+// runPeek implements `hv peek <name|id> [-lines N] [-scrollback N] [-json] [-ansi]`.
+func runPeek(args []string) int {
+	fs := newFlagSet("peek")
+	lines := fs.Int("lines", 0, "print only the last N lines (0 = all)")
+	scroll := fs.Int("scrollback", 0, "also include up to N lines of history above the screen")
+	asJSON := fs.Bool("json", false, "print JSON (schema in docs/AGENT-API.md)")
+	ansi := fs.Bool("ansi", false, "keep colours and attributes as ANSI escape sequences")
+	refs, code, done := parseOrExit(fs, args)
+	if done {
+		return code
+	}
+	if len(refs) != 1 {
+		fmt.Fprintln(os.Stderr, "hv: peek needs exactly one agent name or id")
+		return exitUsage
+	}
+	if *lines < 0 || *scroll < 0 {
+		fmt.Fprintln(os.Stderr, "hv: -lines and -scrollback cannot be negative")
+		return exitUsage
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	api, release, err := openAPI(ctx)
+	defer release()
+	if err != nil {
+		return exitFor(noDaemon(err, "no agent "+refs[0]))
+	}
+	scr, err := api.Peek(ctx, refs[0], agentapi.PeekOptions{Scrollback: *scroll, Lines: *lines, ANSI: *ansi})
+	if err != nil {
+		return exitFor(err)
+	}
+	if *asJSON {
+		if err := writeJSON(os.Stdout, scr); err != nil {
+			return exitFor(err)
+		}
+		return exitOK
+	}
+	out := append(append([]string{}, scr.Scrollback...), scr.Lines...)
+	if *ansi {
+		out = scr.ANSI
+	}
+	for _, l := range out {
+		fmt.Println(l)
+	}
+	return exitOK
+}
+
+// ---------------------------------------------------------------------------
+// hv send
+// ---------------------------------------------------------------------------
+
+// runSend implements `hv send <name|id> [-no-submit] [-force] [--] <text...>`,
+// and `hv send <name|id> -` to read the text from stdin.
+func runSend(args []string) int {
+	fs := newFlagSet("send")
+	noSubmit := fs.Bool("no-submit", false, "paste the text but do not press the submit key")
+	force := fs.Bool("force", false, "type even if the agent is not at rest (working, on a prompt, unidentified)")
+	confirm := fs.Duration("confirm", 3*time.Second, "after submitting, wait up to this long to see the agent start working (0 = do not wait)")
+	asJSON := fs.Bool("json", false, "print JSON (schema in docs/AGENT-API.md)")
+	pos, code, done := parseOrExit(fs, args)
+	if done {
+		return code
+	}
+	if len(pos) < 2 {
+		fmt.Fprintln(os.Stderr, "hv: send needs an agent and the text: hv send <name|id> [--] <text...>   (or - to read stdin)")
+		return exitUsage
+	}
+	ref := pos[0]
+	text := strings.Join(pos[1:], " ")
+	if len(pos) == 2 && pos[1] == "-" {
+		b, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20+1))
+		if err != nil {
+			return exitFor(fmt.Errorf("reading stdin: %w", err))
+		}
+		if len(b) > 1<<20 {
+			fmt.Fprintln(os.Stderr, "hv: refusing more than 1 MiB of text")
+			return exitUsage
+		}
+		text = string(b)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second+*confirm)
+	defer cancel()
+	api, release, err := openAPI(ctx)
+	defer release()
+	if err != nil {
+		return exitFor(noDaemon(err, "no agent "+ref))
+	}
+	res, err := api.Send(ctx, ref, text, agentapi.SendOptions{NoSubmit: *noSubmit, Force: *force, Confirm: *confirm})
+	if *asJSON && (err == nil || res.Agent.ID != "") {
+		_ = writeJSON(os.Stdout, res)
+	}
+	if err != nil {
+		return exitFor(err)
+	}
+	if !*asJSON {
+		what := "sent"
+		if !res.Submitted {
+			what = "pasted (not submitted)"
+		}
+		line := fmt.Sprintf("%s %d bytes to %s (was %s", what, res.Bytes, res.Agent.Name, res.Agent.State)
+		if res.StateAfter != "" {
+			line += ", now " + res.StateAfter
+		}
+		fmt.Println(line + ")")
+	}
+	return exitOK
+}
+
+// ---------------------------------------------------------------------------
+// hv wait
+// ---------------------------------------------------------------------------
+
+// runWait implements `hv wait [name|id...] [-for C] [-timeout D] [-json]`.
+func runWait(args []string) int {
+	fs := newFlagSet("wait")
+	names := make([]string, 0, 5)
+	for _, c := range agentapi.Conditions() {
+		names = append(names, string(c))
+	}
+	forFlag := fs.String("for", string(agentapi.ForStopped), "condition: "+strings.Join(names, ", "))
+	timeout := fs.Duration("timeout", 0, "give up after this long, exiting 5 (0 = wait for ever)")
+	interval := fs.Duration("interval", 500*time.Millisecond, "how often to look")
+	edge := fs.Bool("edge", false, "ignore agents already in the state when the wait starts; wait for the next time")
+	settle := fs.Duration("settle", 0, "the state must hold this long before it counts")
+	asJSON := fs.Bool("json", false, "print JSON (schema in docs/AGENT-API.md)")
+	refs, code, done := parseOrExit(fs, args)
+	if done {
+		return code
+	}
+	cond, err := agentapi.ParseCondition(*forFlag)
+	if err != nil {
+		return exitFor(err)
+	}
+	if *interval < 50*time.Millisecond {
+		*interval = 50 * time.Millisecond
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	dctx, dcancel := context.WithTimeout(ctx, 20*time.Second)
+	api, release, err := openAPI(dctx)
+	dcancel()
+	defer release()
+	if err != nil {
+		return exitFor(noDaemon(err, "nothing to wait for"))
+	}
+	res, err := api.Wait(ctx, agentapi.WaitOptions{
+		Refs: refs, For: cond, Timeout: *timeout, Interval: *interval, Edge: *edge, Settle: *settle,
+	})
+	if *asJSON && (err == nil || res.TimedOut) {
+		_ = writeJSON(os.Stdout, res)
+	}
+	if err != nil {
+		return exitFor(err)
+	}
+	if !*asJSON && res.Agent != nil {
+		fmt.Printf("%s\t%s\t%s\n", res.Agent.Name, res.Agent.State, res.Agent.Why)
+	}
+	return exitOK
+}

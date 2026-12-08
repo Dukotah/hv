@@ -207,5 +207,13 @@ Setup and scripting:
   hv config             show the config file and what is in effect
   hv keep-awake [mode]  stop the machine sleeping while agents work
   hv -once | -json      print the agent list once and exit
+
+Driving agents from a script or another agent (docs/AGENT-API.md):
+
+  hv status [name]      an agent's state (-json for machines)
+  hv peek <name>        print what is on an agent's screen
+  hv send <name> <text> type into an agent that is idle, and submit
+  hv wait [name...]     sleep until an agent needs you or finishes (-for, -timeout)
+  hv mcp                the same as an MCP server: claude mcp add hv -- hv mcp
 `)
 }
