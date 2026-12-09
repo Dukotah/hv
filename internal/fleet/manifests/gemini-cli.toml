@@ -1,0 +1,42 @@
+# Supplement to the bundled gemini-cli manifest. See README.md.
+schema_version = 1
+id             = "gemini-cli"
+display_name   = "Gemini CLI"
+priority       = 50
+
+[detect]
+comm      = ["gemini"]
+argv_path = ["@google/gemini-cli"]
+
+[screen]
+enabled   = true
+fold_case = true
+lines     = 24
+
+# The folder-trust dialog Gemini CLI 0.72.1 shows when it starts in a folder it
+# has not seen (testdata/screens/gemini-cli-0.72.1-trust-folder.txt):
+#
+#   │ Do you trust the files in this folder?                         │
+#   │ ● 1. Trust folder (api)                                        │
+#   │   2. Trust parent folder (src)                                 │
+#   │   3. Don't trust                                               │
+[[screen.rule]]
+state    = "needs_input"
+priority = 30
+kind     = "approval"
+message  = "Asks you to trust the folder."
+all      = ["do you trust the files in this folder?", "trust folder", "don't trust"]
+
+# The sign-in chooser Gemini CLI 0.72.1 shows with no account configured
+# (testdata/screens/gemini-cli-0.72.1-auth.txt):
+#
+#   │ ? Get started                                                  │
+#   │   How would you like to authenticate for this project?         │
+#   │   ● 1. Sign in with Google                                     │
+#   │   (Use Enter to select)                                        │
+[[screen.rule]]
+state    = "needs_input"
+priority = 30
+kind     = "auth"
+message  = "Waits for you to choose how to sign in."
+all      = ["how would you like to authenticate", "(use enter to select)"]

@@ -257,7 +257,10 @@ func TestResumeFor(t *testing.T) {
 		{"aider with nothing to continue", []string{"aider"}, fresh, []string{"aider"}, false, false},
 		{"goose session", []string{"goose", "session"}, fresh, []string{"goose", "session", "--resume"}, true, false},
 		{"goose without its subcommand", []string{"goose"}, fresh, []string{"goose"}, false, false},
-		{"amp has no continue form", []string{"amp"}, withHistory, []string{"amp"}, false, false},
+		{"amp continues its last thread, keeping its skip flag", []string{"amp", "--dangerously-allow-all", "-m", "high"}, fresh,
+			[]string{"amp", "threads", "continue", "--last", "--dangerously-allow-all"}, true, false},
+		{"amp already continuing", []string{"amp", "threads", "continue", "T-1"}, fresh, []string{"amp", "threads", "continue", "T-1"}, false, false},
+		{"amp last", []string{"amp", "last"}, fresh, []string{"amp", "last"}, false, false},
 		{"a shell", []string{"bash", "-l"}, withHistory, []string{"bash", "-l"}, false, false},
 		{"a wrapper is not edited", []string{"npx", "@openai/codex"}, withHistory, []string{"npx", "@openai/codex"}, false, false},
 	} {

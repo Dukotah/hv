@@ -1,0 +1,28 @@
+# harness: qwen
+# want: needs_input
+# how: measured: qwen 0.29.7 (npm @qwen-code/qwen-code) started by hv new -agent qwen; first screen, no provider configured
+---
+  [0;38;2;68;68;75m│[0m [0;1mConnect a Provider[0m                                                       [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m                                                                          [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m [0;38;2;166;227;161m›[0m [0;38;2;166;227;161mQwen Account with Subscription [0;38;2;203;166;247mNew[0m                                     [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   [0;38;2;146;146;155mUnlock Qwen Code + Agent with Plus/Pro Plan at chat.qwen.ai[0m            [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m                                                                          [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   QwenCloud                                                              [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   [0;38;2;146;146;155mOfficial recommended setup: Token Plan or Standard API Key[0m             [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m                                                                          [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   Alibaba ModelStudio                                                    [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   [0;38;2;146;146;155mOfficial recommended setup: Coding Plan, Token Plan, or Standard API [0m  [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   [0;38;2;146;146;155mKey[0m                                                                    [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m                                                                          [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   Third-party Providers                                                  [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   [0;38;2;146;146;155mChoose a built-in provider and connect with an API key[0m                 [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m                                                                          [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   Custom Provider                                                        [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m   [0;38;2;146;146;155mManually connect a local server, proxy, or unsupported provider[0m        [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m                                                                          [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m [0;38;2;68;68;75m────────────────────────────────────────────────────────────────────────[0m [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m                                                                          [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m Terms of Services and Privacy Notice:                                    [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m [0;4;38;2;146;146;155mhttps://qwenlm.github.io/qwen-code-docs/en/users/support/tos-privacy/[0m    [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m│[0m                                                                          [0;38;2;68;68;75m│[0m
+  [0;38;2;68;68;75m└──────────────────────────────────────────────────────────────────────────┘[0m

@@ -42,6 +42,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Dukotah/hv/internal/agents"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/pane"
@@ -357,7 +358,17 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 			lines := r.lines
 			hs.Screen = func(context.Context, fleet.Session) ([]string, bool) { return lines, len(lines) > 0 }
 		}
-		if got, _ := hs.Scan(ctx); len(got) == 1 {
+		got, _ := hs.Scan(ctx)
+		if len(got) == 0 {
+			// The command alone did not satisfy the manifest (amp, goose and
+			// qwen want an install path or a JS runtime as well), but a
+			// command whose program is in hv's agent table is that agent.
+			if a, ok := agents.ForCommand(p.Command); ok && reg.Lookup(a.Harness) != nil {
+				proc := fleet.Proc{PID: p.PID, Comm: commOf(p.Command[0]), Argv: p.Command, CWD: ag.CWD}
+				got = []fleet.Session{hs.SessionAs(ctx, a.Harness, "hv agent table: "+a.Name, proc)}
+			}
+		}
+		if len(got) == 1 {
 			ag.Harness = got[0].Harness
 			if !p.Exited && (r.snap != nil || ag.Why == "") {
 				ag.State, ag.Why = string(got[0].State), got[0].StateReason

@@ -120,7 +120,7 @@ var builtins = []Agent{
 		SkipEquivalents: []string{"--yolo", "-y"},
 		Continue:        []string{"--resume", "latest"},
 		Resumes:         []string{"--resume", "-r", "--resume="},
-		Source:          "geminicli.com CLI reference and session-management docs (--approval-mode=yolo replaces the deprecated --yolo; --resume latest). Not measured here.",
+		Source:          "verified against gemini 0.72.1 --help (--approval-mode yolo, -y/--yolo, -r/--resume latest); started and restored under hv with both. Behaviour past sign-in not exercised.",
 	},
 	{
 		Name: "opencode", Display: "OpenCode", Harness: "opencode",
@@ -136,7 +136,7 @@ var builtins = []Agent{
 		Continue:        []string{"--restore-chat-history"},
 		Resumes:         []string{"--restore-chat-history"},
 		History:         aiderHistory,
-		Source:          "aider --help (--yes-always, --restore-chat-history; history in .aider.chat.history.md). Not measured here.",
+		Source:          "verified against aider 0.86.2 --help (--yes-always, --restore-chat-history); started and restored under hv. Aider writes .aider.chat.history.md as soon as it starts. Behaviour past an LLM key not exercised.",
 	},
 	{
 		Name: "cursor", Display: "Cursor CLI", Harness: "cursor-agent",
@@ -161,7 +161,10 @@ var builtins = []Agent{
 		Name: "amp", Display: "Amp", Harness: "amp",
 		Exe:             []string{"amp"},
 		SkipPermissions: []string{"--dangerously-allow-all"},
-		Source:          "Amp docs (--dangerously-allow-all). No continue-latest form is documented (threads continue takes a thread id), so restore starts it fresh. Not measured here.",
+		Continue:        []string{"threads", "continue", "--last"},
+		ContinueSub:     true,
+		Resumes:         []string{"threads", "thread", "t", "last", "l"},
+		Source:          "verified against amp 0.0.1796760038 --help: `threads continue --last` continues the last thread in this checkout (`amp last` is the same); --dangerously-allow-all is hidden from --help but accepted (unknown options are refused). Signed out, the continue exits 1 and hv falls back to a fresh start.",
 	},
 	{
 		Name: "goose", Display: "goose", Harness: "goose",
@@ -179,7 +182,7 @@ var builtins = []Agent{
 		SkipEquivalents: []string{"-y", "--approval-mode=yolo"},
 		Continue:        []string{"--continue"},
 		Resumes:         []string{"--continue", "-c", "--resume", "-r", "--resume="},
-		Source:          "Qwen Code CLI reference (-y/--yolo, -c/--continue). Not measured here.",
+		Source:          "verified against qwen 0.29.7 --help (-y/--yolo, --approval-mode yolo, -c/--continue, -r/--resume); started and restored under hv. Behaviour past provider setup not exercised.",
 	},
 }
 
