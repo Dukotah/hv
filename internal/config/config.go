@@ -66,6 +66,56 @@ type Config struct {
 	// NoMouse and NoBanner turn off things that are on by default.
 	NoMouse  bool `json:"no_mouse,omitempty"`
 	NoBanner bool `json:"no_banner,omitempty"`
+	// Notify is how hv tells you an agent started waiting on you: "off",
+	// "bell", "desktop" or "both". Empty means [DefaultNotify]. See
+	// [Config.NotifyMode], which also reads $HV_NOTIFY.
+	Notify string `json:"notify,omitempty"`
+	// NotifyFinished also notifies when a working agent finishes its turn.
+	// Absent means on: see [Config.NotifiesFinished].
+	NotifyFinished *bool `json:"notify_finished,omitempty"`
+}
+
+// NotifyEnv overrides the file's "notify" for one shell.
+const NotifyEnv = "HV_NOTIFY"
+
+// Notification modes.
+const (
+	NotifyOff     = "off"
+	NotifyBell    = "bell"
+	NotifyDesktop = "desktop"
+	NotifyBoth    = "both"
+	// DefaultNotify is a desktop notification and no bell. The point of
+	// notifying is to reach someone who is NOT looking at hv, which only a
+	// desktop notification can do: a bell rings in a terminal that may be
+	// minimised, and the daemon — which notifies when no Console is open —
+	// has no terminal to ring at all. docs/HV.md has the whole argument.
+	DefaultNotify = NotifyDesktop
+)
+
+// NotifyMode is the effective notification mode: $HV_NOTIFY, else the file's
+// "notify", else [DefaultNotify]. A value that is none of the four is
+// reported (ok false) and reads as the default, so a typo neither silences
+// hv nor makes it louder than it was.
+func (c Config) NotifyMode() (mode string, ok bool) {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(NotifyEnv)))
+	if v == "" {
+		v = strings.ToLower(strings.TrimSpace(c.Notify))
+	}
+	switch v {
+	case "":
+		return DefaultNotify, true
+	case NotifyOff, NotifyBell, NotifyDesktop, NotifyBoth:
+		return v, true
+	}
+	return DefaultNotify, false
+}
+
+// NotifiesFinished reports whether finishing a turn notifies too. On unless
+// the file says "notify_finished": false: an agent that finished is ready for
+// its next task, which for an agent run without permission prompts is the only
+// time it ever waits on you.
+func (c Config) NotifiesFinished() bool {
+	return c.NotifyFinished == nil || *c.NotifyFinished
 }
 
 // SkipPermissionsFlag is the Claude Code flag SkipPermissions adds.

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -21,6 +22,52 @@ type oldPaneInfo struct {
 	ExitCode int      `json:"exitCode"`
 	ExitErr  string   `json:"exitErr,omitempty"`
 	Command  []string `json:"command,omitempty"`
+}
+
+// TestNotifyingClient: the Console's hello says it notifies; the daemon sees
+// that while it is connected, and stops seeing it when it leaves. A client
+// that does not say so (every older hv) leaves the daemon to notify.
+func TestNotifyingClient(t *testing.T) {
+	srv, ep := newTestServer(t, nil)
+	ctx := context.Background()
+
+	plain, err := Dial(ctx, ClientOptions{Endpoint: ep, Name: "old-console"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plain.Close()
+	waitFor(t, "the first client", func() bool { return len(srv.Conns()) == 1 })
+	if srv.NotifyingClient() {
+		t.Fatal("a client that never said it notifies counted as one")
+	}
+
+	console, err := Dial(ctx, ClientOptions{Endpoint: ep, Name: "console", Notifies: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the notifying client", srv.NotifyingClient)
+	_ = console.Close()
+	waitFor(t, "the notifying client to leave", func() bool { return !srv.NotifyingClient() })
+}
+
+// TestHelloNotifiesIsAdditive: an old daemon decoding a new hello, and a new
+// daemon decoding an old one.
+func TestHelloNotifiesIsAdditive(t *testing.T) {
+	type oldHello struct {
+		Proto         int    `json:"proto"`
+		ClientName    string `json:"clientName,omitempty"`
+		ClientVersion string `json:"clientVersion,omitempty"`
+	}
+	b, _ := json.Marshal(HelloRequest{Proto: ProtoVersion, ClientName: "c", Notifies: true})
+	var old oldHello
+	if err := json.Unmarshal(b, &old); err != nil || old.Proto != ProtoVersion {
+		t.Fatalf("an old daemon cannot read a new hello: %v", err)
+	}
+	b, _ = json.Marshal(oldHello{Proto: ProtoVersion})
+	var neu HelloRequest
+	if err := json.Unmarshal(b, &neu); err != nil || neu.Notifies {
+		t.Fatalf("an old hello reads as notifying: %+v, %v", neu, err)
+	}
 }
 
 func TestExitedAtIsAdditive(t *testing.T) {

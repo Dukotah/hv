@@ -137,6 +137,7 @@ func main() {
 		defer release()
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		consoleNotifies = true
 		c, err := ensureDaemon(ctx)
 		cancel()
 		if err == nil {
@@ -651,8 +652,19 @@ func runDaemon(args []string) int {
 		})
 	}()
 
+	// Tell the user when an agent starts waiting, while no Console is open to
+	// do it (see notifier.go).
+	notifyCtx, stopNotify := context.WithCancel(context.Background())
+	notifyDone := make(chan struct{})
+	go func() {
+		defer close(notifyDone)
+		runDaemonNotifier(notifyCtx, srv, endpoint, log)
+	}()
+
 	fmt.Printf("hv daemon listening on %s\n", endpoint)
 	serveErr := srv.Serve(ctx)
+	stopNotify()
+	<-notifyDone
 	// Before anything is shut down: a roster emptied by our own shutdown would
 	// say nothing was running.
 	stopRoster()

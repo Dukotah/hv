@@ -46,11 +46,9 @@ Known gaps, roughly in the order they hurt.
   (`Mux.Rects`).
 - **Repaint on a wakeup, not a tick.** The pane view polls `Damage` every 33ms.
   Subscribe, coalesce to "something changed", keep the tick as a floor.
-- **Notifications** when an agent starts waiting on you, rate-limited per
-  session.
 - **Answering from the Inbox** using the respond library, without attaching.
-- **Ack and snooze**, keyed on `Session.ID`. Before that ships, `pid:<n>` needs
-  a start-time qualifier so a reused pid cannot inherit an old ack.
+- **Ack and snooze**, keyed on `Session.ID` (process ids already carry their
+  start time, so a reused pid cannot inherit an old ack).
 - **Write deadlines** in the daemon's pane wrapper, so a pane whose input drain
   stopped cannot block a delivery forever.
 - **Event coalescing** of hook storms in the daemon (`Server.Broadcast`).

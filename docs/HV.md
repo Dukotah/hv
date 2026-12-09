@@ -84,6 +84,55 @@ write a config file — `hv config` prints its path and what is in effect:
 
 Codex, Gemini CLI, OpenCode, Aider, Cursor, Copilot, Amp, goose and Qwen Code work too (`"agent": "codex"`, `hv new -agent gemini`, `tab` in the `n` box): see [AGENTS-SUPPORTED.md](AGENTS-SUPPORTED.md).
 
+### Notifications
+
+hv tells you when an agent starts waiting on you, so you do not have to keep
+looking:
+
+```json
+{
+  "notify": "desktop",
+  "notify_finished": true
+}
+```
+
+| Key | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `notify` | `off`, `bell`, `desktop`, `both` | `desktop` | `desktop` is a notification from the operating system; `bell` rings the terminal the Console runs in. |
+| `notify_finished` | `true`, `false` | `true` | also notify when a working agent finishes its turn, not only when it asks you something. |
+
+`$HV_NOTIFY` overrides `notify` for one shell. The `,` settings screen has a
+switch for each (Desktop notifications, Terminal bell, Notify when an agent
+finishes). A value that is not one of the four is reported in the daemon log
+and read as the default.
+
+**Why `desktop` is the default.** A notification exists to reach you when you
+are not looking at hv. Only a desktop notification does that: the bell rings
+in a terminal that may be minimised or on another desktop, and when no Console
+is open there is no terminal to ring at all. It is also the quieter of the two
+— the operating system's own Do Not Disturb and per-app settings apply to it,
+and the rules below keep it rare. `bell` is there for SSH sessions and for
+people who would rather have their terminal flash than a toast.
+
+**What notifies, and what does not.** Only a change notifies: an agent going
+from working to waiting on you (or, with `notify_finished`, from working to
+finished). An agent that was already waiting when hv started does not; the
+agent open in front of you in the Console does not; and one agent notifies at
+most once in two minutes however often it flips between asking and working.
+
+**Who sends it.** While a Console is open, the Console does: it knows which
+agent is in front of you, it can ring the bell, and it sees every agent the
+scan finds. When no Console is open, the daemon does, for the agents it runs
+(the ones you started with `hv`), reading them exactly as `hv status` does —
+agents started outside hv are only notified about while a Console is open.
+The Console says so when it connects, and the daemon stays quiet while it is
+there; an older Console does not, so a new daemon notifies for it.
+
+On Windows the notification is a toast shown through Windows PowerShell (it is
+labelled "Windows PowerShell"); under WSL hv reaches the same toast through
+`powershell.exe`. On Linux it uses `notify-send` and on macOS `osascript`; with
+none of these, the Console says so once and rings the bell instead.
+
 ## Commands and flags
 
 This table is what `cmd/hv` dispatches. Anything not listed here does not exist
@@ -261,7 +310,9 @@ then `|` (side by side) or `-` (stacked) starts a second agent next to the first
 Claude agents with `--dangerously-skip-permissions`, so they keep working
 without stopping to ask; it is off until you turn it on, and it means what it
 says. **Mouse** and **Banner** can be turned off there too. While the mouse is
-on, selecting text with the terminal itself needs `shift` held.
+on, selecting text with the terminal itself needs `shift` held. **Desktop
+notifications**, **Terminal bell** and **Notify when an agent finishes** are
+the `notify` keys ([Notifications](#notifications)).
 
 ## Keys — a pane
 

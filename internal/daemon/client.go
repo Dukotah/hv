@@ -23,6 +23,8 @@ type ClientOptions struct {
 	// Name and Version identify this client in the handshake, for the daemon's logs.
 	Name    string
 	Version string
+	// Notifies is sent in the handshake: see [HelloRequest.Notifies].
+	Notifies bool
 	// EventBuffer sizes the channel returned by [Client.Events]. Default 64.
 	// When the buffer is full, events are DROPPED, oldest-arriving first, and
 	// [Client.Dropped] counts them. Blocking instead would stall the read loop
@@ -106,6 +108,7 @@ func Dial(ctx context.Context, opts ClientOptions) (*Client, error) {
 		Proto:         ProtoVersion,
 		ClientName:    opts.Name,
 		ClientVersion: opts.Version,
+		Notifies:      opts.Notifies,
 	}, &hello); err != nil {
 		_ = c.Close()
 		return nil, err

@@ -98,6 +98,9 @@ type model struct {
 	// tracker remembers each session's state between polls, to stamp when it
 	// changed (scan.go).
 	tracker *rank.Tracker
+	// notifier decides and sends "an agent is waiting" notifications
+	// (notify.go).
+	notifier consoleNotifier
 
 	logID   string
 	logText string
@@ -714,7 +717,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A poll also re-reads the focused session's tail, so a background
 		// session that is actively printing does not sit stale in the preview
 		// until the user moves focus away and back.
-		return m, m.syncLogs(true)
+		return m, tea.Batch(m.syncLogs(true), m.notifyScan(res.At)) // notify.go
 
 	case logsMsg:
 		// Ignore a late reply for a session we have since moved off.
