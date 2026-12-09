@@ -96,3 +96,72 @@ func TestSendStillRefusesARealDraft(t *testing.T) {
 		t.Fatalf("typed anyway: %q %v", c.pastes, c.keys)
 	}
 }
+
+// claudeApproval is Claude Code 2.1.339's edit approval, captured under hv on
+// Windows (hv peek).
+func claudeApproval() *pane.Snapshot {
+	rows := []string{
+		"● Update(fizzbuzz.py)",
+		"",
+		"──────────────────────────────────────────────────────────",
+		" Edit file",
+		" fizzbuzz.py",
+		"╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+		" 1  def fizzbuzz(n):",
+		" 2 +    \"\"\"Return the FizzBuzz strings for 1..n as a list.\"\"\"",
+		"╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+		" Do you want to make this edit to fizzbuzz.py?",
+		" ❯ 1. Yes",
+		"   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+		"   3. No",
+		"",
+		" Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel",
+	}
+	grid := make([]pane.Row, 0, len(rows))
+	for _, s := range rows {
+		var cells []pane.Cell
+		for _, r := range s {
+			cells = append(cells, pane.Cell{Content: string(r), Width: 1})
+		}
+		grid = append(grid, pane.RowFromCells(cells))
+	}
+	return &pane.Snapshot{Cols: 120, Rows: len(grid), Grid: grid}
+}
+
+// `hv send -force api 1` is how AGENT-API.md answers a permission menu. Sent
+// as a paste plus Enter, Claude Code left the menu open and queued "1" as the
+// person's next prompt. It must press the option's key, and only that key.
+func TestForcedOptionNumberAnswersTheMenu(t *testing.T) {
+	api, c := claudeAPI(claudeApproval())
+	res, err := api.Send(context.Background(), "pt-alpha", "1", SendOptions{Force: true})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if !res.Answered || len(c.pastes) != 0 {
+		t.Fatalf("res = %+v, pastes %q: want the menu answered with a key, nothing pasted", res, c.pastes)
+	}
+	if len(c.keys) != 1 || c.keys[0].Text != "1" {
+		t.Fatalf("keys = %+v, want exactly the key 1 (no Enter)", c.keys)
+	}
+}
+
+func TestForcedOptionTheMenuLacksIsRefused(t *testing.T) {
+	api, c := claudeAPI(claudeApproval())
+	_, err := api.Send(context.Background(), "pt-alpha", "7", SendOptions{Force: true})
+	if !errors.Is(err, ErrRefused) {
+		t.Fatalf("err = %v, want ErrRefused for an option the menu does not list", err)
+	}
+	if len(c.pastes) != 0 || len(c.keys) != 0 {
+		t.Fatalf("typed anyway: %q %v", c.pastes, c.keys)
+	}
+}
+
+func TestUnforcedOptionNumberIsStillRefused(t *testing.T) {
+	api, c := claudeAPI(claudeApproval())
+	if _, err := api.Send(context.Background(), "pt-alpha", "1", SendOptions{}); !errors.Is(err, ErrRefused) {
+		t.Fatalf("err = %v, want ErrRefused without force", err)
+	}
+	if len(c.pastes) != 0 || len(c.keys) != 0 {
+		t.Fatalf("typed anyway: %q %v", c.pastes, c.keys)
+	}
+}

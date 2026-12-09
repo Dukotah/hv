@@ -121,6 +121,9 @@ func init() {
 				"It REFUSES and types nothing unless the agent is idle at an empty prompt (state idle/done), because typing " +
 				"into a working agent interrupts it and typing into a permission prompt could approve something nobody read. " +
 				"force=true overrides that check: only use it after peek_agent, when you are sure what the keystrokes will do. " +
+				"To answer a numbered menu peek_agent showed (a permission prompt), send just the option number with " +
+				"force=true: hv presses that option's key instead of pasting (answered=true), and refuses a number the menu " +
+				"does not offer. " +
 				"After a submit it waits briefly to see the agent start working (stateAfter), so a following wait_for_agent " +
 				"for idle waits for the END of this new turn.",
 			InputSchema: obj(map[string]any{
@@ -331,6 +334,9 @@ func runSend(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		return errorResult(err)
 	}
 	summary := fmt.Sprintf("Typed %d bytes into %s (it was %s).", res.Bytes, res.Agent.Name, res.Agent.State)
+	if res.Answered {
+		summary = fmt.Sprintf("Answered %s's menu by pressing %s (it was %s).", res.Agent.Name, strings.Join(res.Keys, " "), res.Agent.State)
+	}
 	if res.StateAfter != "" {
 		summary += " It is now " + res.StateAfter + "."
 	}
