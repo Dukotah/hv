@@ -137,8 +137,7 @@ func main() {
 		defer release()
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		consoleNotifies = true
-		c, err := ensureDaemon(ctx)
+		c, err := dialConsole(ctx, true)
 		cancel()
 		if err == nil {
 			// Never slog.Default(): that is stderr, which is the Console's own
