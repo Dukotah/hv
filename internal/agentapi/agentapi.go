@@ -112,10 +112,33 @@ type Agent struct {
 	Source string `json:"source"`
 	Exited bool   `json:"exited"`
 	// ExitCode is set once Exited: the process's status, -1 when unknown or
-	// signalled.
-	ExitCode  *int      `json:"exitCode,omitempty"`
-	Attached  int       `json:"attached"`
-	CreatedAt time.Time `json:"createdAt,omitzero"`
+	// signalled. 0 is a clean finish; see [ExitOutcome].
+	ExitCode *int `json:"exitCode,omitempty"`
+	// ExitReason is why the process ended when it ended badly, in the
+	// platform's words ("signal: killed", "exit status 3"); absent otherwise.
+	ExitReason string    `json:"exitReason,omitempty"`
+	Attached   int       `json:"attached"`
+	CreatedAt  time.Time `json:"createdAt,omitzero"`
+	// LastChange is when the agent entered its current state, when anything
+	// knows: the hook's event time when a hook decided the state, the moment
+	// the process ended for an exited agent, the poll that saw the change in
+	// `hv wait`. SinceSeconds is how long ago that was. Both are absent when
+	// unknown — a single screen reading cannot say how long it has looked so.
+	LastChange   time.Time `json:"lastChange,omitzero"`
+	SinceSeconds *int64    `json:"sinceSeconds,omitempty"`
+}
+
+// setSince fills LastChange and SinceSeconds from t, relative to now.
+func (ag *Agent) setSince(t, now time.Time) {
+	if t.IsZero() {
+		ag.LastChange, ag.SinceSeconds = time.Time{}, nil
+		return
+	}
+	if t.After(now) {
+		t = now
+	}
+	secs := int64(now.Sub(t) / time.Second)
+	ag.LastChange, ag.SinceSeconds = t.UTC(), &secs
 }
 
 // Conn is the slice of [daemon.Client] this package uses. *daemon.Client
@@ -216,6 +239,19 @@ func Resolve(list []daemon.SessionInfo, ref string) (daemon.SessionInfo, error) 
 			return s, nil
 		}
 	}
+	// A process-keyed id from `hv -json` ("pid:1234", or "pid:1234@<start>")
+	// names the session whose agent pane runs that process. Only a LIVE pane
+	// matches: a dead pane's pid may already belong to somebody else, which is
+	// the reuse the qualifier exists to rule out, and while the pane lives its
+	// process holds the number so no other process can.
+	if pid, _, ok := fleet.ParsePIDID(ref); ok && !namedExactly(list, ref) {
+		for _, s := range list {
+			if len(s.Panes) > 0 && s.Panes[0].PID == pid && !s.Panes[0].Exited {
+				return s, nil
+			}
+		}
+		return daemon.SessionInfo{}, fmt.Errorf("%w: no running agent has process %d (%q)", ErrNotFound, pid, ref)
+	}
 	match := func(hit func(daemon.SessionInfo) bool) []daemon.SessionInfo {
 		var out []daemon.SessionInfo
 		for _, s := range list {
@@ -245,6 +281,17 @@ func Resolve(list []daemon.SessionInfo, ref string) (daemon.SessionInfo, error) 
 		}
 	}
 	return daemon.SessionInfo{}, fmt.Errorf("%w: no session matches %q", ErrNotFound, ref)
+}
+
+// namedExactly reports whether a session is literally named ref, which beats
+// reading ref as a process id.
+func namedExactly(list []daemon.SessionInfo, ref string) bool {
+	for _, s := range list {
+		if s.Name == ref {
+			return true
+		}
+	}
+	return false
 }
 
 // reading is one agent as observed at one moment, with the screen it was read
@@ -376,6 +423,7 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 		for _, h := range hooks {
 			if h.PID == p.PID && h.State != "" && h.State != fleet.StateUnknown {
 				ag.State, ag.Source = string(h.State), SourceHook
+				ag.setSince(h.LastChange, a.now())
 				ag.Why = h.StateReason
 				if ag.Why == "" {
 					ag.Why = "the agent's hook reported " + string(h.State)
@@ -390,12 +438,13 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 
 	if p.Exited {
 		code := p.ExitCode
-		ag.Exited, ag.ExitCode = true, &code
+		ag.Exited, ag.ExitCode, ag.ExitReason = true, &code, p.ExitErr
 		ag.State, ag.Source = StateExited, SourceExit
-		ag.Why = fmt.Sprintf("the agent's process exited (code %d)", code)
-		if p.ExitErr != "" {
-			ag.Why += ": " + p.ExitErr
-		}
+		// The outcome word leads, so "finished" and "failed" read apart at a
+		// glance in a status line and in an MCP summary alike.
+		_, summary := ExitOutcome(code, p.ExitErr)
+		ag.Why = summary + " (the agent's process ended)"
+		ag.setSince(p.ExitedAt, a.now())
 	}
 	if ag.Why == "" {
 		ag.Why = "no source could read this agent's state"

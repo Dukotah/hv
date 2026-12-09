@@ -40,23 +40,15 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
 
 Known gaps, roughly in the order they hurt.
 
-- **Exit status of a dead pane.** The client is told the pane exited, not how;
-  a crash and a clean exit look the same.
 - **Real pane geometry in the Console.** `session.Mux` implements neither
   `ui.PaneGeometry` nor `ui.PaneLayout`, so the pane view draws real sessions
   with its provisional tiling. The tree already knows the rectangles
   (`Mux.Rects`).
 - **Repaint on a wakeup, not a tick.** The pane view polls `Damage` every 33ms.
   Subscribe, coalesce to "something changed", keep the tick as a floor.
-- **Notifications** when an agent starts waiting on you, rate-limited per
-  session.
 - **Answering from the Inbox** using the respond library, without attaching.
-- **"Waiting longest" ordering.** `Session.LastChange` is never stamped; the
-  scan loop should stamp it on a state transition.
-- **Ack and snooze**, keyed on `Session.ID`. Before that ships, `pid:<n>` needs
-  a start-time qualifier so a reused pid cannot inherit an old ack.
-- **Hook state writes on Windows.** Concurrent renames onto one state file can
-  be refused; one uniquely named file per write, newest wins on read, fixes it.
+- **Ack and snooze**, keyed on `Session.ID` (process ids already carry their
+  start time, so a reused pid cannot inherit an old ack).
 - **Write deadlines** in the daemon's pane wrapper, so a pane whose input drain
   stopped cannot block a delivery forever.
 - **Event coalescing** of hook storms in the daemon (`Server.Broadcast`).

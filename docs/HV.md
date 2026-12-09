@@ -84,6 +84,55 @@ write a config file — `hv config` prints its path and what is in effect:
 
 Codex, Gemini CLI, OpenCode, Aider, Cursor, Copilot, Amp, goose and Qwen Code work too (`"agent": "codex"`, `hv new -agent gemini`, `tab` in the `n` box): see [AGENTS-SUPPORTED.md](AGENTS-SUPPORTED.md).
 
+### Notifications
+
+hv tells you when an agent starts waiting on you, so you do not have to keep
+looking:
+
+```json
+{
+  "notify": "desktop",
+  "notify_finished": true
+}
+```
+
+| Key | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `notify` | `off`, `bell`, `desktop`, `both` | `desktop` | `desktop` is a notification from the operating system; `bell` rings the terminal the Console runs in. |
+| `notify_finished` | `true`, `false` | `true` | also notify when a working agent finishes its turn, not only when it asks you something. |
+
+`$HV_NOTIFY` overrides `notify` for one shell. The `,` settings screen has a
+switch for each (Desktop notifications, Terminal bell, Notify when an agent
+finishes). A value that is not one of the four is reported in the daemon log
+and read as the default.
+
+**Why `desktop` is the default.** A notification exists to reach you when you
+are not looking at hv. Only a desktop notification does that: the bell rings
+in a terminal that may be minimised or on another desktop, and when no Console
+is open there is no terminal to ring at all. It is also the quieter of the two
+— the operating system's own Do Not Disturb and per-app settings apply to it,
+and the rules below keep it rare. `bell` is there for SSH sessions and for
+people who would rather have their terminal flash than a toast.
+
+**What notifies, and what does not.** Only a change notifies: an agent going
+from working to waiting on you (or, with `notify_finished`, from working to
+finished). An agent that was already waiting when hv started does not; the
+agent open in front of you in the Console does not; and one agent notifies at
+most once in two minutes however often it flips between asking and working.
+
+**Who sends it.** While a Console is open, the Console does: it knows which
+agent is in front of you, it can ring the bell, and it sees every agent the
+scan finds. When no Console is open, the daemon does, for the agents it runs
+(the ones you started with `hv`), reading them exactly as `hv status` does —
+agents started outside hv are only notified about while a Console is open.
+The Console says so when it connects, and the daemon stays quiet while it is
+there; an older Console does not, so a new daemon notifies for it.
+
+On Windows the notification is a toast shown through Windows PowerShell (it is
+labelled "Windows PowerShell"); under WSL hv reaches the same toast through
+`powershell.exe`. On Linux it uses `notify-send` and on macOS `osascript`; with
+none of these, the Console says so once and rings the bell instead.
+
 ## Commands and flags
 
 This table is what `cmd/hv` dispatches. Anything not listed here does not exist
@@ -106,7 +155,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv new -dir <d>` | where the first pane starts (default: cwd). |
 | `hv new -d` | create the session and do **not** attach. Prints `<id>\t<name>`. |
 | `hv new -cols/-rows <n>` | initial grid. Default: the size of the terminal you are in. |
-| `hv ls` | list daemon-owned sessions. Never starts a daemon: asking what runs must not change what runs. |
+| `hv ls` | list daemon-owned sessions, with a STATUS column: `running`, or how the agent ended — `finished: exit 0`, `failed: exit 3`, `failed: signal: killed`. Never starts a daemon: asking what runs must not change what runs. |
 | `hv attach [name\|id]` | attach the console to one. No argument attaches the only session; with several it opens the Console to pick from (in a script it lists them and exits `1`). |
 | `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
@@ -138,7 +187,15 @@ without a TTY, and they work over SSH, in a cron job and inside another agent. A
 good shell alias is `alias waiting='hv -once'`.
 
 JSON fields per session: `id`, `name`, `bucket`, `state`, `why`, `cwd`, `kind`,
-`pid`, `attachable`, `tmuxTarget`, `inInbox`.
+`pid`, `attachable`, `tmuxTarget`, `inInbox`, and — when a source knows when the
+session entered its state (a hook's event time) — `lastChange` (RFC 3339) and
+`sinceSeconds`. A one-shot scan cannot see a transition, so without hooks those
+two are absent; the Console, which polls, dates every transition it sees.
+
+An `id` of the form `pid:<n>@<start>` is a session found by its process; the
+part after `@` is the process start time, so a pid the OS hands to another
+process later is a different id. It is accepted by `hv status`, `peek`, `send`
+and `wait` when it is an agent `hv` runs.
 
 Exit codes: `0` fine, `1` a real failure, `2` a bad argument, `3` **degraded** —
 the thing you asked for could not be done honestly (today only `keep-awake`
@@ -160,7 +217,9 @@ Sessions are grouped into four buckets, in significance order:
 
 - **waiting on you** — blocked on a question, an approval, or a usage limit. The
   only loud thing on the screen: an amber full-width band, a `!` in the gutter, and
-  a `N WAITING` badge in the status bar.
+  a `N WAITING` badge in the status bar. Whoever has waited longest is first:
+  measured from when it started waiting (the hook's own time, or the poll that
+  saw it change), not from when the agent started.
 - **finished** — done or idle, ready for a new task (`✓`). Its heading on screen
   reads `READY FOR YOU`, because an agent nobody has asked anything is in it too.
 - **working** — leave them alone. Deliberately faint and unmarked.
@@ -251,7 +310,9 @@ then `|` (side by side) or `-` (stacked) starts a second agent next to the first
 Claude agents with `--dangerously-skip-permissions`, so they keep working
 without stopping to ask; it is off until you turn it on, and it means what it
 says. **Mouse** and **Banner** can be turned off there too. While the mouse is
-on, selecting text with the terminal itself needs `shift` held.
+on, selecting text with the terminal itself needs `shift` held. **Desktop
+notifications**, **Terminal bell** and **Notify when an agent finishes** are
+the `notify` keys ([Notifications](#notifications)).
 
 ## Keys — a pane
 
@@ -380,7 +441,11 @@ of times a turn and all they would say is "working".
 
 Each event writes a small state file under `$HV_HOOK_STATE_DIR` (default
 `~/.cache/hv/agents`), which `hv` reads last in the merge, so hook-reported state
-beats inferred state. The hook always exits `0` and prints nothing: a non-zero
+beats inferred state. Every event gets a file of its own
+(`<session>.<time>.<nonce>.state`) and the newest one per session is its state,
+so two hooks firing at once never fight over one file — which Windows used to
+refuse. The next event prunes the older files; the single `<session>.json` an
+older `hv` wrote is still read until something newer replaces it. The hook always exits `0` and prints nothing: a non-zero
 hook exit can block the user's tool call, and `hv`'s bookkeeping must never fail
 somebody's agent.
 

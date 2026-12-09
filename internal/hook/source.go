@@ -155,10 +155,17 @@ func (e Entry) Session() fleet.Session {
 		Harness:     e.Harness,
 		State:       e.State,
 		StateReason: e.Reason,
-		LastChange:  e.At,
 	}
 	if s.State == "" {
 		s.State = fleet.StateUnknown
+	}
+	// LastChange is "when the state named here began". The hook fires ON the
+	// transition, so its time is exactly that — for a state it names. An
+	// event hv cannot map names no state, and its time must not become the
+	// start of a state some other source decided (Merge moves LastChange
+	// forward from any source).
+	if s.State != fleet.StateUnknown {
+		s.LastChange = e.At
 	}
 	if s.StateReason == "" {
 		// Mandatory by contract, so it is never left to chance.

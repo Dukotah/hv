@@ -43,6 +43,27 @@ var settings = []setting{
 		get:  func(c config.Config) bool { return !c.NoBanner },
 		flip: func(c *config.Config) { c.NoBanner = !c.NoBanner },
 	},
+	// Notifications: the three rows below are the "notify" and
+	// "notify_finished" keys (notify.go has the helpers).
+	{
+		name: "Desktop notifications",
+		help: "A notification on your desktop when an agent starts waiting on you, even with hv closed: the daemon sends it then. " +
+			"The agent open in front of you never notifies, and one agent notifies at most once in two minutes. $HV_NOTIFY overrides this.",
+		get:  func(c config.Config) bool { return notifyHas(c, true) },
+		flip: func(c *config.Config) { notifyFlip(c, true) },
+	},
+	{
+		name: "Terminal bell",
+		help: "Ring this terminal when an agent starts waiting on you, while the Console is open. Most terminals flash or badge the window instead of beeping.",
+		get:  func(c config.Config) bool { return notifyHas(c, false) },
+		flip: func(c *config.Config) { notifyFlip(c, false) },
+	},
+	{
+		name: "Notify when an agent finishes",
+		help: "Also notify when a working agent finishes its turn and is ready for the next task, not only when it asks you something.",
+		get:  func(c config.Config) bool { return c.NotifiesFinished() },
+		flip: func(c *config.Config) { v := !c.NotifiesFinished(); c.NotifyFinished = &v },
+	},
 }
 
 func (m *model) openSettings() {

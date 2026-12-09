@@ -31,6 +31,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/Dukotah/hv/internal/agentapi"
 	"github.com/Dukotah/hv/internal/buildinfo"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/roster"
@@ -45,7 +46,7 @@ const daemonStartTimeout = 10 * time.Second
 // dialDaemon connects to an already-running daemon. It never starts one, so a
 // caller that must not spawn (ls, kill) can say so.
 func dialDaemon(ctx context.Context) (*daemon.Client, error) {
-	c, err := daemon.Dial(ctx, daemon.ClientOptions{Name: clientName(), Version: buildinfo.String()})
+	c, err := daemon.Dial(ctx, daemon.ClientOptions{Name: clientName(), Version: buildinfo.String(), Notifies: consoleNotifies})
 	if err == nil && !c.Hello().Has(daemon.FeaturePaneInput) {
 		staleDaemonOnce.Do(func() {
 			staleDaemonNotice = "the hv daemon is from an older build: typing into agents will not work until you run `hv restart` (it restarts your agents and continues their conversations)"
@@ -54,6 +55,10 @@ func dialDaemon(ctx context.Context) (*daemon.Client, error) {
 	}
 	return c, err
 }
+
+// consoleNotifies is set by the Console before it connects: its handshake
+// then tells the daemon to leave notifying to it (see notifier.go).
+var consoleNotifies bool
 
 // staleDaemonNotice is set when the running daemon predates this binary. The
 // daemon is never restarted for the user: restarting it stops their agents,
@@ -368,15 +373,30 @@ func runLs(args []string) int {
 func printSessions(w *os.File, list []daemon.SessionInfo) {
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tID\tPANES\tATTACHED\tCWD")
+	fmt.Fprintln(tw, "NAME\tID\tPANES\tATTACHED\tSTATUS\tCWD")
 	for _, s := range list {
 		cwd := s.CWD
 		if cwd == "" && len(s.Panes) > 0 {
 			cwd = s.Panes[0].CWD
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\n", s.Name, s.ID, len(s.Panes), s.Attached, cwd)
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%s\n", s.Name, s.ID, len(s.Panes), s.Attached, sessionStatus(s), cwd)
 	}
 	_ = tw.Flush()
+}
+
+// sessionStatus is `hv ls`'s STATUS column: whether the session's agent (its
+// first pane) is running, and if it ended, how — "finished: exit 0",
+// "failed: exit 3", "failed: signal: killed".
+func sessionStatus(s daemon.SessionInfo) string {
+	if len(s.Panes) == 0 {
+		return "no pane"
+	}
+	p := s.Panes[0]
+	if !p.Exited {
+		return "running"
+	}
+	_, summary := agentapi.ExitOutcome(p.ExitCode, p.ExitErr)
+	return summary
 }
 
 // ---------------------------------------------------------------------------

@@ -19,13 +19,15 @@
 //     nil for anything it cannot make sense of, and the caller exits 0
 //     regardless. See Handle.
 //  3. Several hook processes can fire at once — a Stop and a Notification for
-//     two different sessions, or two sessions stopping together. So a write is
-//     a temp file plus a rename in the same directory, which is atomic on
-//     POSIX and replacing on Windows: a reader sees either the whole old file
-//     or the whole new one, never a torn one.
+//     two different sessions, or two sessions stopping together. So every
+//     write is a temp file renamed onto a name NO other write uses (one file
+//     per write, see Store.Write), and the reader takes the newest valid file
+//     per session. Nothing ever renames onto a path another writer or a reader
+//     might hold, which is what Windows refuses under contention.
 package hook
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -184,13 +186,45 @@ func (s *Store) now() time.Time {
 // be matched to a session, updated, or pruned.
 var ErrNoSessionID = errors.New("hook: entry has no session id")
 
-// Write stores one entry atomically.
+// The on-disk layout.
 //
-// Last writer wins, with one guard: a write whose timestamp is older than what
-// is already on disk is dropped, so two hook processes racing on one session
-// cannot leave the older event in place. The guard is best effort by
-// construction (there is no lock, deliberately — see the package comment) and
-// the cost of losing the race is one stale state for one scan interval.
+// Each write lands in its own file, named
+//
+//	<base>.<at>.<nonce>.state
+//
+// where <base> is fileName's safe form of the session id, <at> is the entry's
+// At in Unix nanoseconds, zero-padded to stateAtDigits so that names sort in
+// time order, and <nonce> is random. No two writes ever share a destination, so
+// no rename can collide with another writer or with a reader holding the file
+// open — which is what Windows refused when every write renamed onto one
+// <base>.json (the old layout, still READ so an upgrade loses no state).
+//
+// The newest valid file of a session is its state. Older ones are pruned by the
+// next write of the same session (pruneOlder) and by Prune.
+const (
+	stateExt      = ".state"
+	legacyExt     = ".json"
+	stateAtDigits = 20
+)
+
+// stateFileName is the unique name of one write of a session.
+func stateFileName(base string, at time.Time) string {
+	ns := at.UnixNano()
+	if ns < 0 {
+		ns = 0
+	}
+	var nonce [6]byte
+	_, _ = rand.Read(nonce[:])
+	return fmt.Sprintf("%s.%0*d.%s%s", base, stateAtDigits, ns, hex.EncodeToString(nonce[:]), stateExt)
+}
+
+// Write stores one entry atomically, in a file of its own.
+//
+// Newest wins, by the entry's own timestamp: a write that is older than what
+// is already on disk (two hook processes racing on one session) is still
+// written, but the reader takes the newest, so the older event can never be
+// the state shown. There is still no lock, deliberately — see the package
+// comment.
 func (s *Store) Write(e Entry) error {
 	e.Schema = SchemaVersion
 	if e.At.IsZero() {
@@ -202,16 +236,13 @@ func (s *Store) Write(e Entry) error {
 	if e.State == "" {
 		e.State = fleet.StateUnknown
 	}
-	name, err := fileName(e.SessionID)
+	base, err := baseName(e.SessionID)
 	if err != nil {
 		return err
 	}
 	dir := s.dir()
+	name := stateFileName(base, e.At)
 	path := filepath.Join(dir, name)
-
-	if prior, ok := readEntry(path); ok && prior.At.After(e.At) {
-		return nil
-	}
 
 	data, err := json.Marshal(e)
 	if err != nil {
@@ -225,7 +256,7 @@ func (s *Store) Write(e Entry) error {
 	// os.CreateTemp, not a pid-suffixed name: two goroutines in ONE process
 	// writing the same session (which the tests do, and which a future
 	// in-process hook server would do) must not collide on the temp path.
-	tmp, err := os.CreateTemp(dir, name+".tmp-*")
+	tmp, err := os.CreateTemp(dir, base+".tmp-*")
 	if err != nil {
 		return fmt.Errorf("hook: temp file: %w", err)
 	}
@@ -249,7 +280,46 @@ func (s *Store) Write(e Entry) error {
 		os.Remove(tmpName)
 		return fmt.Errorf("hook: rename: %w", err)
 	}
+	pruneOlder(dir, base, name, e.At)
 	return nil
+}
+
+// pruneOlder removes this session's files that are older than the one just
+// written, best effort.
+//
+// It can only ever delete files OLDER than mine, so it never deletes the
+// newest: whatever is newer than mine was written by somebody else and is left
+// alone, and two writers pruning at once each stop at their own file. A file
+// another process removed first (ErrNotExist) or still holds (a sharing
+// violation on Windows) is simply skipped; the next write or Prune gets it.
+// The legacy single file is read before it is removed, because its timestamp
+// is inside it rather than in its name.
+func pruneOlder(dir, base, mine string, at time.Time) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	prefix := base + "."
+	for _, de := range ents {
+		name := de.Name()
+		if de.IsDir() || name == mine || !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		switch {
+		case strings.HasSuffix(name, stateExt):
+			if name > mine {
+				continue
+			}
+		case name == base+legacyExt:
+			if old, ok := readEntry(path); !ok || old.At.After(at) {
+				continue
+			}
+		default:
+			continue
+		}
+		_ = os.Remove(path)
+	}
 }
 
 // replaceWaitAttempts and replaceWaitStep bound the retry in replaceFile.
@@ -278,6 +348,11 @@ const (
 // and lost writes on the platform the owner actually uses — found by compiling
 // this suite for Windows and running it there, which is the only way this class
 // of bug surfaces.
+//
+// Since every write got a destination of its own (stateFileName) no rename
+// here races another writer onto one path any more; the retry stays for the
+// transient refusals Windows still hands out on a fresh name (an antivirus
+// scanner opening the temp file is the usual one).
 //
 // Only permission/sharing failures are retried. Anything else (a missing temp
 // file, a bad path) is returned at once, because retrying it would only be a
@@ -326,33 +401,20 @@ func replaceFile(tmpName, path string) error {
 // It follows fleet.Source's standing invariant: a file it cannot parse is
 // skipped and reported, and the entries that did parse are returned ALONGSIDE
 // the error. One corrupt file may never blank the fleet.
+//
+// Every write is its own file (see stateFileName), so a session may have more
+// than one on disk for a moment; the newest valid one is its state. A file that
+// vanishes between the listing and the read was pruned by a concurrent writer
+// that had just written a newer one, so it is not an error — and when it leaves
+// a session with nothing readable, the listing is taken again, once.
 func (s *Store) Load() ([]Entry, error) {
-	dir := s.dir()
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			// No hooks installed yet is silence, not a fault.
-			return nil, nil
-		}
-		return nil, fmt.Errorf("hook: read state dir %s: %w", dir, err)
+	groups, errs, err := s.scanGroups()
+	if err != nil || groups == nil {
+		return nil, err
 	}
-	out := make([]Entry, 0, len(ents))
-	var errs []error
-	for _, de := range ents {
-		if de.IsDir() || !strings.HasSuffix(de.Name(), ".json") {
-			continue
-		}
-		path := filepath.Join(dir, de.Name())
-		e, ok := readEntry(path)
-		if !ok {
-			errs = append(errs, fmt.Errorf("hook: %s: unreadable or not a v%d entry", de.Name(), SchemaVersion))
-			continue
-		}
-		if e.SessionID == "" {
-			errs = append(errs, fmt.Errorf("hook: %s: entry has no session id", de.Name()))
-			continue
-		}
-		out = append(out, e)
+	out := make([]Entry, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, g.newest)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].At.Equal(out[j].At) {
@@ -374,52 +436,147 @@ func (s *Store) Load() ([]Entry, error) {
 //
 // Prune never touches a file it does not recognise as its own, and never
 // touches anything outside Dir.
+//
+// Within a session that is still believed, every file but the newest is
+// superseded and removed; the newest is never removed for being old news.
 func (s *Store) Prune(maxAge time.Duration, alive func(Entry) bool) (int, error) {
-	dir := s.dir()
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return 0, nil
-		}
-		return 0, fmt.Errorf("hook: read state dir %s: %w", dir, err)
+	sc, err := s.scan()
+	if err != nil || sc == nil {
+		return 0, err
 	}
+	dir := s.dir()
 	now := s.now()
 	removed := 0
 	var errs []error
+	remove := func(name string) {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("hook: remove %s: %w", name, err))
+			return
+		}
+		removed++
+	}
+	for _, g := range sc.groups {
+		drop := pruneEntry(g.newest, now, maxAge, alive)
+		for _, name := range g.files {
+			if drop || name != g.newestName {
+				remove(name)
+			}
+		}
+	}
+	// A file we cannot read is only ours by name. Age it out rather than
+	// delete it on sight: it may be a newer schema written by a newer hv that
+	// is still in use. A temp file is one a killed hook process left behind.
+	for _, de := range append(sc.unreadable, sc.temps...) {
+		if olderThan(de, now, maxAge) {
+			remove(de.Name())
+		}
+	}
+	return removed, errors.Join(errs...)
+}
+
+// sessionFiles is every file one session has on disk, and which one wins.
+type sessionFiles struct {
+	newest     Entry
+	newestName string
+	files      []string
+}
+
+// dirScan is one read of the state directory.
+type dirScan struct {
+	groups     map[string]*sessionFiles
+	unreadable []os.DirEntry // ours by name, but not a readable v1 entry
+	temps      []os.DirEntry
+	errs       []error
+}
+
+// scanAttempts bounds how often scan re-lists after a file vanished under it.
+// A vanished file means a NEWER one exists, so a fresh listing finds it; only a
+// storm of writes to one session can outrun more than one retry.
+const scanAttempts = 3
+
+// scan reads the state directory, re-listing if a file vanished from under it
+// (see Load). A missing directory is (nil, nil): no hooks yet.
+func (s *Store) scan() (*dirScan, error) {
+	dir := s.dir()
+	var sc *dirScan
+	for attempt := 0; attempt < scanAttempts; attempt++ {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("hook: read state dir %s: %w", dir, err)
+		}
+		var vanished bool
+		sc, vanished = scanEntries(dir, ents)
+		if !vanished {
+			break
+		}
+	}
+	return sc, nil
+}
+
+func scanEntries(dir string, ents []os.DirEntry) (*dirScan, bool) {
+	sc := &dirScan{groups: map[string]*sessionFiles{}}
+	vanished := false
 	for _, de := range ents {
 		if de.IsDir() {
 			continue
 		}
 		name := de.Name()
-		path := filepath.Join(dir, name)
 		switch {
-		case strings.HasSuffix(name, ".json"):
-			e, ok := readEntry(path)
-			if !ok {
-				// A file we cannot read is only ours by name. Age it out
-				// rather than delete it on sight: it may be a newer schema
-				// written by a newer hv that is still in use.
-				if !olderThan(de, now, maxAge) {
-					continue
-				}
-			} else if !pruneEntry(e, now, maxAge, alive) {
-				continue
-			}
 		case strings.Contains(name, ".tmp-"):
-			// A temp file left by a killed hook process.
-			if !olderThan(de, now, maxAge) {
-				continue
-			}
+			sc.temps = append(sc.temps, de)
+			continue
+		case strings.HasSuffix(name, stateExt), strings.HasSuffix(name, legacyExt):
 		default:
 			continue
 		}
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("hook: remove %s: %w", name, err))
+		e, err := readEntryErr(filepath.Join(dir, name))
+		if errors.Is(err, os.ErrNotExist) {
+			// Pruned by a writer that has just written something newer.
+			vanished = true
 			continue
 		}
-		removed++
+		if err != nil {
+			sc.unreadable = append(sc.unreadable, de)
+			sc.errs = append(sc.errs, fmt.Errorf("hook: %s: unreadable or not a v%d entry", name, SchemaVersion))
+			continue
+		}
+		if e.SessionID == "" {
+			sc.unreadable = append(sc.unreadable, de)
+			sc.errs = append(sc.errs, fmt.Errorf("hook: %s: entry has no session id", name))
+			continue
+		}
+		g := sc.groups[e.SessionID]
+		if g == nil {
+			g = &sessionFiles{newest: e, newestName: name}
+			sc.groups[e.SessionID] = g
+		} else if newer(e, name, g.newest, g.newestName) {
+			g.newest, g.newestName = e, name
+		}
+		g.files = append(g.files, name)
 	}
-	return removed, errors.Join(errs...)
+	return sc, vanished
+}
+
+// newer orders two files of one session: by the entry's own time, then by
+// name, which for the per-write layout is time order at nanosecond precision
+// plus a random tiebreak — so every reader picks the same winner.
+func newer(a Entry, aName string, b Entry, bName string) bool {
+	if !a.At.Equal(b.At) {
+		return a.At.After(b.At)
+	}
+	return aName > bName
+}
+
+// scanGroups is scan as Load wants it.
+func (s *Store) scanGroups() (map[string]*sessionFiles, []error, error) {
+	sc, err := s.scan()
+	if err != nil || sc == nil {
+		return nil, nil, err
+	}
+	return sc.groups, sc.errs, nil
 }
 
 func pruneEntry(e Entry, now time.Time, maxAge time.Duration, alive func(Entry) bool) bool {
@@ -461,24 +618,59 @@ func readEntry(path string) (Entry, bool) {
 	return e, true
 }
 
-// fileName maps a session id to a file name inside the state dir.
+// errNotEntry is readEntryErr's "the file is there but is not a v1 entry".
+var errNotEntry = errors.New("hook: not a usable entry")
+
+// readEntryErr is readEntry that keeps "the file is gone" (os.ErrNotExist)
+// apart from "the file is not an entry" (errNotEntry).
+func readEntryErr(path string) (Entry, error) {
+	b, err := readSharedDelete(path)
+	if err != nil {
+		// On Windows a file another process has just deleted lingers as
+		// "delete pending" and refuses to open with access denied rather
+		// than not-found; to a reader both mean the same: pruned under it.
+		if errors.Is(err, os.ErrNotExist) || isTransientRenameError(err) {
+			return Entry{}, fmt.Errorf("hook: %s: %w", filepath.Base(path), os.ErrNotExist)
+		}
+		return Entry{}, errNotEntry
+	}
+	var e Entry
+	if json.Unmarshal(b, &e) != nil || e.Schema != SchemaVersion {
+		return Entry{}, errNotEntry
+	}
+	return e, nil
+}
+
+// fileName maps a session id to its LEGACY file name inside the state dir: the
+// single <base>.json every write used to replace. It is still read (and pruned
+// once superseded) so state written by an older hv survives an upgrade.
+func fileName(sessionID string) (string, error) {
+	base, err := baseName(sessionID)
+	if err != nil {
+		return "", err
+	}
+	return base + legacyExt, nil
+}
+
+// baseName maps a session id to the stem every one of its files starts with.
 //
 // The session id comes from a JSON payload hv did not write, so it is untrusted
 // input on a path: "../../.claude/settings.json" must not be able to name a
 // file. Anything that is not an unreserved character makes the whole name a
 // hash of the id instead, which is still deterministic (the same session always
-// lands on the same file, so a later event updates rather than duplicates) and
-// cannot escape the directory.
-func fileName(sessionID string) (string, error) {
+// lands on the same stem, so a later event supersedes rather than duplicates)
+// and cannot escape the directory. A stem never contains a dot, which is what
+// lets "<base>." select one session's files and nobody else's.
+func baseName(sessionID string) (string, error) {
 	id := strings.TrimSpace(sessionID)
 	if id == "" {
 		return "", ErrNoSessionID
 	}
 	if safeID(id) && len(id) <= 96 {
-		return id + ".json", nil
+		return id, nil
 	}
 	sum := sha256.Sum256([]byte(id))
-	return hex.EncodeToString(sum[:16]) + ".json", nil
+	return hex.EncodeToString(sum[:16]), nil
 }
 
 func safeID(id string) bool {

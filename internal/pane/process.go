@@ -168,8 +168,64 @@ func (p *Pane) drain() {
 // runtime mishandles ConPTY processes), so this must not be cmd.Wait even
 // though cmd.Wait is what it falls back to off Windows.
 func (p *Pane) reap() {
-	p.exitErr = xpty.WaitProcess(context.Background(), p.cmd)
+	p.exitErr = describeExit(xpty.WaitProcess(context.Background(), p.cmd))
 	close(p.exited)
+}
+
+// exitError is an *exec.ExitError with a better sentence. It unwraps to the
+// original, so [Pane.ExitCode] still reads the real status through errors.As.
+type exitError struct {
+	*exec.ExitError
+	text string
+}
+
+func (e *exitError) Error() string { return e.text }
+func (e *exitError) Unwrap() error { return e.ExitError }
+
+// ntStatusNames decodes the Windows exit statuses a coding agent actually dies
+// with. A ConPTY child that crashes or is interrupted does not exit 1: its
+// status is an NTSTATUS such as 0xC000013A, which as a decimal ("exit status
+// 3221225786") tells nobody anything.
+var ntStatusNames = map[uint32]string{
+	0xC000013A: "STATUS_CONTROL_C_EXIT: interrupted by ctrl-c or a closed console",
+	0xC0000005: "STATUS_ACCESS_VIOLATION: crashed",
+	0xC00000FD: "STATUS_STACK_OVERFLOW: crashed",
+	0xC0000409: "STATUS_STACK_BUFFER_OVERRUN: crashed (fail-fast)",
+	0xC0000374: "STATUS_HEAP_CORRUPTION: crashed",
+	0xC0000017: "STATUS_NO_MEMORY: out of memory",
+	0xC0000142: "STATUS_DLL_INIT_FAILED: could not start",
+	0xC0000135: "STATUS_DLL_NOT_FOUND: could not start",
+	0x40010004: "DBG_TERMINATE_PROCESS: terminated",
+}
+
+// describeExit keeps a wait error as it is, except for a Windows NTSTATUS exit,
+// which it spells in hex with its name. Statuses at or above 0x40000000 are
+// never ordinary exit codes (a POSIX status is 0..255), so this cannot change
+// how any Unix exit reads. The code itself is unchanged: only the sentence is.
+func describeExit(err error) error {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		return err
+	}
+	text, ok := ntStatusText(ee.ExitCode())
+	if !ok {
+		return err
+	}
+	return &exitError{ExitError: ee, text: text}
+}
+
+// ntStatusText is describeExit's decision, as a pure function of the status.
+func ntStatusText(status int) (string, bool) {
+	s := int64(status)
+	if s < 0x40000000 || s > 0xFFFFFFFF {
+		return "", false
+	}
+	code := uint32(s) //nolint:gosec // range-checked above
+	text := fmt.Sprintf("exit status 0x%08X", code)
+	if name, ok := ntStatusNames[code]; ok {
+		text += " (" + name + ")"
+	}
+	return text, true
 }
 
 // Backend returns the pane's backend, for paint and snapshot.

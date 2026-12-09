@@ -24,6 +24,12 @@ two sessions share (two agents started in the same directory get the same
 name) is refused as ambiguous: use the id. The agent is the session's *first*
 pane; splits added later are ignored.
 
+The process-keyed ids `hv -json` prints for an agent (`pid:41822`, or
+`pid:41822@lq2x9k0` once its start time is known — the qualifier keeps a reused
+pid from inheriting an identity) work as references too: they name the session
+whose agent pane is that **running** process. A pane that has exited is never
+matched by pid, since its number may already belong to another process.
+
 Sessions that `hv` does not own (a `claude` running in another terminal) are
 listed by `hv -json` but are not agents here: there is no screen to read and
 no input path to type into.
@@ -97,7 +103,16 @@ Embedded in every other document.
 
 `harness` is `""` when no manifest identified the command. `source` is where the
 state came from: `screen`, `hook`, `exit` or `none`. `exitCode` appears only once
-`exited` is true (`-1` when unknown or signalled). `pid` is omitted when unknown.
+`exited` is true (`-1` when unknown or signalled): `0` means the agent
+**finished**, anything else that it **failed**, and `why` says which first —
+`finished: exit 0`, `failed: exit 3`, `failed: signal: killed`. `exitReason`
+carries the platform's own words when it ended badly (`signal: killed`; on
+Windows a crash status is spelled out, e.g.
+`exit status 0xC000013A (STATUS_CONTROL_C_EXIT: …)`). `pid` is omitted when unknown.
+`lastChange` (RFC 3339) and `sinceSeconds` say when the agent entered its
+current state and how long ago, when something knows: a hook's event time, the
+moment the process ended, or — in `hv wait` — the poll that saw the change.
+Both are absent when nothing does.
 
 ### `hv status -json`
 

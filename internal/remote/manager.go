@@ -745,6 +745,7 @@ func paneInfo(in daemon.PaneInfo, geom layout.Info) session.PaneInfo {
 		Exited:   in.Exited,
 		ExitErr:  in.ExitErr,
 		ExitCode: in.ExitCode,
+		ExitedAt: in.ExitedAt,
 		Command:  in.Command,
 		Dir:      in.CWD,
 	}

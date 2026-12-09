@@ -72,6 +72,8 @@ type Options struct {
 // does it) and nothing else: Phase 1 emulates no terminal. Attach temporarily
 // hands the real terminal to Claude Code via tea.Exec and takes it back after.
 func Run(opts Options) error {
-	_, err := tea.NewProgram(newModel(opts)).Run()
+	m := newModel(opts)
+	m.notifier.live = true // only the real Console notifies; see notify.go
+	_, err := tea.NewProgram(m).Run()
 	return err
 }

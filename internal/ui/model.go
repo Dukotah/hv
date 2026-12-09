@@ -96,6 +96,12 @@ type model struct {
 	// annotator supplies tmux targets. A field, not a call to defaultAnnotator()
 	// inside the cmd, so a test can nil it out and never shell out to tmux.
 	annotator annotator
+	// tracker remembers each session's state between polls, to stamp when it
+	// changed (scan.go).
+	tracker *rank.Tracker
+	// notifier decides and sends "an agent is waiting" notifications
+	// (notify.go).
+	notifier consoleNotifier
 
 	logID   string
 	logText string
@@ -165,6 +171,7 @@ func newModel(opts Options) *model {
 		// Phase 1 has exactly one annotator and no reason to make it an Option:
 		// cmd/hv would only ever pass this. A test nils the field.
 		annotator: defaultAnnotator(),
+		tracker:   rank.NewTracker(),
 		owned:     map[string]session.ID{},
 
 		projectRoots: opts.ProjectRoots,
@@ -410,7 +417,11 @@ func ownedRow(in session.Info) fleet.Session {
 		s.CWD, s.PID = p.Dir, p.Pid
 		switch {
 		case p.Exited:
-			// The key first: a narrow row cuts the end, and the key is what to do.
+			// Its process ended, which is a fact rather than an unread state:
+			// it is in "finished" (ready for you), and exitReason's words say
+			// whether it finished cleanly or failed. The key comes first: a
+			// narrow row cuts the end, and the key is what to do.
+			s.State, s.LastChange = fleet.StateDone, p.ExitedAt
 			s.StateReason = "r restarts · exited: " + exitReason(p)
 		case len(p.Command) > 0:
 			// Both separators: a Windows path read by a Linux build is still a path.
@@ -451,8 +462,9 @@ func (m *model) tickCmd() tea.Cmd {
 func (m *model) scanCmd() tea.Cmd {
 	sources := m.sources
 	ann := m.annotator
+	tr := m.tracker
 	return func() tea.Msg {
-		return scanMsg(scanOnce(context.Background(), sources, time.Now(), ann))
+		return scanMsg(scanWith(context.Background(), sources, time.Now(), ann, tr))
 	}
 }
 
@@ -726,7 +738,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A poll also re-reads the focused session's tail, so a background
 		// session that is actively printing does not sit stale in the preview
 		// until the user moves focus away and back.
-		return m, m.syncLogs(true)
+		return m, tea.Batch(m.syncLogs(true), m.notifyScan(res.At)) // notify.go
 
 	case logsMsg:
 		// Ignore a late reply for a session we have since moved off.

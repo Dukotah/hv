@@ -204,6 +204,13 @@ type HelloRequest struct {
 	Proto         int    `json:"proto"`
 	ClientName    string `json:"clientName,omitempty"`
 	ClientVersion string `json:"clientVersion,omitempty"`
+	// Notifies says this client tells the user when an agent starts waiting
+	// (the Console does, while it is open, because it knows which agent is
+	// in front of the user). A daemon that notifies on its own stays quiet
+	// while such a client is connected, so nothing is said twice. Additive:
+	// an older client omits it and the daemon notifies; an older daemon
+	// ignores it and only the Console notifies, as before.
+	Notifies bool `json:"notifies,omitempty"`
 }
 
 // HelloResponse answers the handshake.
@@ -270,6 +277,10 @@ type PaneInfo struct {
 	// because an exit reason crosses the wire as something a human reads, not
 	// as an errno a client switches on.
 	ExitErr string `json:"exitErr,omitempty"`
+	// ExitedAt is when the daemon saw the process end; zero while it runs.
+	// Additive: a daemon that predates it sends nothing, which reads as
+	// "not known", never as a time.
+	ExitedAt time.Time `json:"exitedAt,omitzero"`
 	// Command is what the pane runs, for a client that lists panes.
 	Command []string `json:"command,omitempty"`
 }

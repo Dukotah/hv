@@ -351,6 +351,11 @@ func (m *Manager) notePaneExit(id session.ID, p session.PaneID, exitErr string, 
 			panes[i].Exited = true
 			panes[i].ExitErr = exitErr
 			panes[i].ExitCode = exitCode
+			if panes[i].ExitedAt.IsZero() {
+				// The exit event carries no time; when this client heard
+				// of it is within a frame of when it happened.
+				panes[i].ExitedAt = time.Now()
+			}
 		}
 	}
 	info.Panes = panes

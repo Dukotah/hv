@@ -210,6 +210,13 @@ func (a *API) Wait(ctx context.Context, o WaitOptions) (WaitResult, error) {
 				match = holds && (!o.Edge || tr.outside) && now.Sub(tr.since) >= o.Settle
 			}
 			p := tr.last
+			if known && p != ag.State && ag.State != StateUnknown {
+				tr.changed = now
+			}
+			if ag.LastChange.IsZero() && !tr.changed.IsZero() {
+				ag.setSince(tr.changed, now)
+				agents[i] = ag
+			}
 			tr.last, tr.agent = ag.State, ag
 			if match && hit == nil {
 				hit, prev = &agents[i], p
@@ -263,6 +270,9 @@ type waitTrack struct {
 	last    string    // last state seen
 	outside bool      // seen NOT satisfying the condition
 	since   time.Time // when the condition began holding without a break
+	// changed is when this wait saw the state change, zero until it has:
+	// the honest LastChange for an agent no source dates.
+	changed time.Time
 	agent   Agent
 }
 

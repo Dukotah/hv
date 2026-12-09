@@ -51,8 +51,8 @@ func TestWriteLoadRoundTrip(t *testing.T) {
 	if g.WriterPID != os.Getpid() {
 		t.Errorf("WriterPID = %d, want %d", g.WriterPID, os.Getpid())
 	}
-	if _, err := os.Stat(filepath.Join(dir, want.SessionID+".json")); err != nil {
-		t.Errorf("expected file named after the session id: %v", err)
+	if m, _ := filepath.Glob(filepath.Join(dir, want.SessionID+".*"+stateExt)); len(m) != 1 {
+		t.Errorf("expected one state file named after the session id, found %v", m)
 	}
 }
 
@@ -67,12 +67,13 @@ func TestWriteIsAtomicUnderConcurrency(t *testing.T) {
 
 	base := time.Unix(1700000000, 0).UTC()
 	var writersWG, readersWG sync.WaitGroup
-	var refused atomic.Int64
+	var reads atomic.Int64
 	stop := make(chan struct{})
 	readErr := make(chan error, 32)
 
 	// Readers run throughout and assert every file they manage to read is
-	// complete, parseable JSON with the right schema.
+	// complete, parseable JSON with the right schema, through BOTH the raw
+	// file read and the product's Load.
 	for r := 0; r < 4; r++ {
 		readersWG.Add(1)
 		go func() {
@@ -83,21 +84,34 @@ func TestWriteIsAtomicUnderConcurrency(t *testing.T) {
 					return
 				default:
 				}
+				got, err := s.Load()
+				if err != nil {
+					readErr <- fmt.Errorf("Load mid-storm: %w", err)
+					return
+				}
+				if len(got) > 1 {
+					readErr <- fmt.Errorf("Load mid-storm returned %d entries for one session", len(got))
+					return
+				}
+				reads.Add(1)
 				// readSharedDelete, not os.ReadFile: that IS the product's
 				// read path, and on Windows the share mode it asks for is
-				// what lets a writer publish at all.
-				b, err := readSharedDelete(filepath.Join(dir, "sess.json"))
-				if err != nil {
-					continue // not created yet, or mid-rename
-				}
-				var e Entry
-				if err := json.Unmarshal(b, &e); err != nil {
-					readErr <- fmt.Errorf("torn file: %w: %q", err, string(b))
-					return
-				}
-				if e.Schema != SchemaVersion || e.SessionID != "sess" {
-					readErr <- fmt.Errorf("bad entry read: %+v", e)
-					return
+				// what lets a writer prune a file a reader holds.
+				names, _ := filepath.Glob(filepath.Join(dir, "sess.*"+stateExt))
+				for _, name := range names {
+					b, err := readSharedDelete(name)
+					if err != nil {
+						continue // pruned between the glob and the read
+					}
+					var e Entry
+					if err := json.Unmarshal(b, &e); err != nil {
+						readErr <- fmt.Errorf("torn file: %w: %q", err, string(b))
+						return
+					}
+					if e.Schema != SchemaVersion || e.SessionID != "sess" {
+						readErr <- fmt.Errorf("bad entry read: %+v", e)
+						return
+					}
 				}
 			}
 		}()
@@ -115,28 +129,12 @@ func TestWriteIsAtomicUnderConcurrency(t *testing.T) {
 					Event:     EventUserPromptSubmit,
 					At:        base.Add(time.Duration(w*rounds+i) * time.Millisecond),
 				}
+				// Every write must succeed, on every platform. Each one
+				// renames onto a name of its own, so there is no shared
+				// destination for Windows to refuse (it used to be one
+				// <id>.json, and this test carried a Windows exemption for
+				// the refusals that caused).
 				if err := s.Write(e); err != nil {
-					// A REFUSED write is tolerated on Windows and nowhere
-					// else, and only after replaceFile's retry budget is
-					// spent. Publishing by rename cannot be made reliable
-					// there under many writers racing for ONE destination:
-					// two simultaneous MoveFileEx calls onto the same path
-					// collide, and no amount of waiting makes a colliding
-					// pair into a serial one. 24 writers on one file is far
-					// past anything hv produces (one hook process per event
-					// per session), so the platform-honest contract is the
-					// one this test now asserts: a write may be refused, it
-					// is reported rather than silently dropped, it never
-					// corrupts the file, and it never all-fails.
-					//
-					// The real fix is to stop renaming onto a shared
-					// destination at all — one uniquely named file per write
-					// with the reader taking the newest per session — and it
-					// is in docs/ROADMAP.md rather than bolted on here.
-					if runtime.GOOS == "windows" && isTransientRenameError(err) {
-						refused.Add(1)
-						continue
-					}
 					readErr <- fmt.Errorf("writer %d: %w", w, err)
 					return
 				}
@@ -152,14 +150,8 @@ func TestWriteIsAtomicUnderConcurrency(t *testing.T) {
 		t.Fatal(err)
 	default:
 	}
-
-	// Tolerating refusals must not become tolerating a store that never
-	// worked: if EVERY write was refused there is nothing atomic to prove.
-	if n := refused.Load(); n > 0 {
-		t.Logf("%d of %d writes were refused by the filesystem and retried out", n, writers*rounds)
-		if n == int64(writers*rounds) {
-			t.Fatal("every single write was refused; the store is not working at all")
-		}
+	if reads.Load() == 0 {
+		t.Fatal("the readers never completed a Load; nothing was proved")
 	}
 
 	entries, err := s.Load()
@@ -168,6 +160,11 @@ func TestWriteIsAtomicUnderConcurrency(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Fatalf("storm left %d entries, want exactly 1", len(entries))
+	}
+	// Newest wins: whatever order the writers finished in, the state is the
+	// latest event any of them wrote.
+	if want := base.Add(time.Duration(writers*rounds-1) * time.Millisecond); !entries[0].At.Equal(want) {
+		t.Fatalf("after the storm the state is the event at %v, want the newest, %v", entries[0].At, want)
 	}
 	// No temp files survive a clean run.
 	names, _ := os.ReadDir(dir)
@@ -195,6 +192,142 @@ func TestWriteDropsOlderEvent(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Reason != "newer" {
 		t.Fatalf("older event overwrote newer: %+v", got)
+	}
+}
+
+// writeLegacy writes an entry the way hv did before one-file-per-write: one
+// <id>.json per session, replaced on every event.
+func writeLegacy(t *testing.T, dir string, e Entry) {
+	t.Helper()
+	e.Schema = SchemaVersion
+	b, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, err := fileName(e.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestLegacyLayoutStillReads is the upgrade guarantee: state a previous hv
+// wrote in the single-file layout is still the session's state after the
+// upgrade, until a newer event supersedes it.
+func TestLegacyLayoutStillReads(t *testing.T) {
+	dir := t.TempDir()
+	s := &Store{Dir: dir}
+	writeLegacy(t, dir, Entry{SessionID: "old", State: fleet.StateNeedsInput, Reason: "legacy", Event: EventNotification, At: time.Unix(1000, 0)})
+
+	got, err := s.Load()
+	if err != nil || len(got) != 1 || got[0].Reason != "legacy" {
+		t.Fatalf("Load of a legacy file = %+v, %v", got, err)
+	}
+
+	// A newer event in the new layout wins, and supersedes the legacy file.
+	if err := s.Write(Entry{SessionID: "old", State: fleet.StateWorking, Reason: "new", Event: EventUserPromptSubmit, At: time.Unix(2000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.Load()
+	if err != nil || len(got) != 1 || got[0].Reason != "new" {
+		t.Fatalf("Load after a newer write = %+v, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "old.json")); !os.IsNotExist(err) {
+		t.Errorf("the superseded legacy file is still there (%v)", err)
+	}
+}
+
+// TestLegacyFileNewerThanAWriteIsKept covers the race the other way round: an
+// older hv's hook wrote the legacy file AFTER the event a new hook is now
+// writing late. The legacy file is newer, so it stays the state and stays on
+// disk.
+func TestLegacyFileNewerThanAWriteIsKept(t *testing.T) {
+	dir := t.TempDir()
+	s := &Store{Dir: dir}
+	writeLegacy(t, dir, Entry{SessionID: "s", State: fleet.StateNeedsInput, Reason: "legacy-newer", Event: EventNotification, At: time.Unix(3000, 0)})
+	if err := s.Write(Entry{SessionID: "s", State: fleet.StateWorking, Reason: "late", Event: EventUserPromptSubmit, At: time.Unix(1000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil || len(got) != 1 || got[0].Reason != "legacy-newer" {
+		t.Fatalf("Load = %+v, %v; want the newer legacy entry", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "s.json")); err != nil {
+		t.Errorf("a newer legacy file was pruned: %v", err)
+	}
+}
+
+// TestWriteNeverPrunesANewerFile: a write prunes only what is older than
+// itself, so a late, older write can never delete the newest state.
+func TestWriteNeverPrunesANewerFile(t *testing.T) {
+	dir := t.TempDir()
+	s := &Store{Dir: dir}
+	if err := s.Write(Entry{SessionID: "s", State: fleet.StateNeedsInput, Reason: "newest", Event: EventNotification, At: time.Unix(2000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Write(Entry{SessionID: "s", State: fleet.StateWorking, Reason: "late", Event: EventUserPromptSubmit, At: time.Unix(1000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := filepath.Glob(filepath.Join(dir, "s.*"+stateExt))
+	if len(m) != 2 {
+		t.Fatalf("files = %v; the late write must not have pruned the newer one", m)
+	}
+	// A newer write then supersedes both.
+	if err := s.Write(Entry{SessionID: "s", State: fleet.StateIdle, Reason: "latest", Event: EventStop, At: time.Unix(3000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = filepath.Glob(filepath.Join(dir, "s.*"+stateExt))
+	if len(m) != 1 {
+		t.Fatalf("files after a newer write = %v, want just it", m)
+	}
+	got, _ := s.Load()
+	if len(got) != 1 || got[0].Reason != "latest" {
+		t.Fatalf("Load = %+v", got)
+	}
+}
+
+// TestWriteDoesNotTouchAnotherSessionsFiles: "<base>." selects one session,
+// so a session whose id is a prefix of another's is never pruned by it.
+func TestWriteDoesNotTouchAnotherSessionsFiles(t *testing.T) {
+	dir := t.TempDir()
+	s := &Store{Dir: dir}
+	for _, id := range []string{"ab", "abc", "ab-c"} {
+		if err := s.Write(Entry{SessionID: id, State: fleet.StateIdle, Reason: id, Event: EventStop, At: time.Unix(1000, 0)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Write(Entry{SessionID: "ab", State: fleet.StateWorking, Reason: "ab2", Event: EventUserPromptSubmit, At: time.Unix(5000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Load = %+v, %v; want three sessions", got, err)
+	}
+}
+
+// TestPruneKeepsOnlyTheNewestOfALiveSession: leftovers from a write race are
+// litter, the newest is the state.
+func TestPruneKeepsOnlyTheNewestOfALiveSession(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	dir := t.TempDir()
+	s := &Store{Dir: dir, Now: func() time.Time { return now }}
+	// Two files of one session, as a race leaves them: written in the wrong
+	// order, so the write-time prune could not remove the older one.
+	if err := s.Write(Entry{SessionID: "s", State: fleet.StateNeedsInput, Reason: "newest", Event: EventNotification, At: now.Add(-time.Second)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Write(Entry{SessionID: "s", State: fleet.StateWorking, Reason: "older", Event: EventUserPromptSubmit, At: now.Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := s.Prune(time.Hour, func(Entry) bool { return true })
+	if err != nil || removed != 1 {
+		t.Fatalf("Prune = %d, %v; want 1 superseded file removed", removed, err)
+	}
+	got, _ := s.Load()
+	if len(got) != 1 || got[0].Reason != "newest" {
+		t.Fatalf("Prune kept %+v, want the newest", got)
 	}
 }
 

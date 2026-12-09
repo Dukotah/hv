@@ -45,7 +45,9 @@ const (
 // Session is one agent, from any Source.
 type Session struct {
 	// ID is stable across scans and is what every Action takes. For a background
-	// session it is Claude Code's short id; otherwise "pid:<n>". Stability is a
+	// session it is Claude Code's short id; otherwise "pid:<n>", which
+	// QualifyPIDs turns into "pid:<n>@<start>" once the process's start time is
+	// known, so a recycled pid can never inherit the identity. Stability is a
 	// hard requirement: a planned ack/snooze lifecycle hangs off it (see
 	// docs/ROADMAP.md).
 	ID        string
@@ -61,9 +63,16 @@ type Session struct {
 	// explain itself gets ignored, and a wrong state must be traceable to one rule.
 	StateReason string
 
-	Harness    string // "claude-code", "codex", ... ; "" if unidentified
-	StartedAt  time.Time
+	Harness   string // "claude-code", "codex", ... ; "" if unidentified
+	StartedAt time.Time
+	// LastChange is when the session entered its current State: the hook's
+	// own time when a hook reported it, otherwise stamped by the scan loop
+	// (rank.Tracker) when it sees a transition. Zero means unknown.
 	LastChange time.Time
+	// ProcStart is the OS start time of the process PID names, from a source
+	// that read the process table. It is identity, not age: it is what tells
+	// a live pid apart from the same number reused by a later process.
+	ProcStart time.Time
 
 	// Attachable reports whether Actions.Attach can succeed. Background only, today.
 	Attachable bool
