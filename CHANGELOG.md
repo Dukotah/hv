@@ -11,6 +11,63 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
+### Added
+
+- **Notifications.** hv tells you when an agent starts waiting on you or
+  finishes: a toast on Windows and WSL, `notify-send` on Linux, Notification
+  Center on macOS — even with hv closed, for the agents hv runs. At most one per
+  agent every two minutes, never for the agent in front of you. `"notify"` in
+  the config (`off`, `bell`, `desktop`, `both`; default `desktop`),
+  `"notify_finished"`, or `HV_NOTIFY`. (#9)
+- **Waiting longest first.** Each group is ordered by time in state; `hv -json`
+  and `hv status -json` gain `lastChange` and `sinceSeconds`. (#10)
+- **How an agent ended.** `finished: exit 0`, `failed: exit 3` or
+  `failed: signal: killed` in `hv ls`, `hv status`, `hv wait`, MCP and the
+  Console; `exitReason` is a new JSON field. (#11)
+- **Restart in place.** `r` on an exited agent (in the list or inside its pane)
+  starts it again in the same folder and tab, continuing the conversation where
+  the agent CLI supports it. (#18)
+- **macOS.** hv finds agents it did not start on macOS (sysctl, no cgo), and
+  the macOS test suite now gates CI and releases.
+- `hv attach` with no name and several agents opens the Console to pick one;
+  scripts still get the list.
+- An empty Console tells a first-time user what to press and which agent CLIs
+  it found.
+
+### Changed
+
+- Pane borders show `name · agent` instead of an interpreter path, and plain
+  words replace "PASSTHROUGH" and "Inbox" on screen. `?` lists every key. (#19)
+- Agents hv runs are listed in tab order.
+- Agents found by process get ids that include the start time
+  (`pid:<n>@<t>`), so a reused pid never takes over an old identity. (#17)
+- The terminal emulator is now `charm.land/cvt` 1.0.0, the successor to
+  `charmbracelet/x/vt`: fixes double underline, screen clears keeping the
+  background colour, and wide characters wrapping at the right edge. cvt is
+  Apache-2.0; its notice ships in `THIRD_PARTY_NOTICES.md`.
+- `internal/atomicio` and `internal/platform` were rewritten from scratch.
+
+### Fixed
+
+- **Security (Windows):** the folder holding messages queued for an agent
+  inherited its parent's permissions, so Administrators could read it. It now
+  grants access only to the current user and SYSTEM, including folders made by
+  0.1.0. (#16)
+- Concurrent hook updates on Windows no longer lose writes: one state file per
+  write, newest wins; the old layout is still read. (#15)
+- A control-socket path longer than the OS limit fails with an error naming the
+  cause and the fix instead of `bind: invalid argument`.
+- The split-resize keys say resizing is not supported yet instead of silently
+  doing nothing.
+
+### Tests and CI
+
+- The agent-API and MCP end-to-end tests run on Windows. (#7)
+- A smoke step starts the built binary on Linux, macOS and Windows.
+- The dead code the lint config excluded by name is gone. (#20)
+
 ## [0.1.0] - 2026-12-08
 
 The first public release.
@@ -70,5 +127,6 @@ The first public release.
   three platforms, govulncheck, and a cross-compile of every release target.
 - LICENSE (MIT), CONTRIBUTING, SECURITY and issue templates.
 
-[Unreleased]: https://github.com/Dukotah/hv/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Dukotah/hv/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Dukotah/hv/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Dukotah/hv/releases/tag/v0.1.0

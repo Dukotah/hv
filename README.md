@@ -19,8 +19,9 @@ lid — never stops one. It is easier than juggling terminal tabs.
 
 ![hv console](docs/img/console.svg)
 
-Runs natively on Windows (PowerShell, Windows Terminal), Linux and WSL. macOS
-builds but has not been run yet.
+Runs natively on Windows (PowerShell, Windows Terminal), Linux, WSL and macOS
+(amd64 and arm64). CI runs the full test suite on all three; the interactive
+screen has not yet been used on a real Mac, so reports from one are welcome.
 
 ## Install
 
@@ -70,6 +71,11 @@ between agents, `alt+g` shows the grid and `alt+0` goes back to the list.
 - **Comes back after a reboot.** `hv restore` (or `R` in the Console) restarts
   the agents that were running, in the same folders, continuing each
   conversation where the agent CLI supports it. `hv restart` does the same for a deliberate daemon restart.
+- **Tells you when you are needed.** A desktop notification when an agent starts
+  waiting on you or finishes, even with hv closed (`"notify"` in the config:
+  `off`, `bell`, `desktop`, `both`). Whoever has waited longest is listed first.
+- **Exited is not the end.** A dead agent says how it ended (`finished: exit 0`,
+  `failed: exit 3`); press `r` on it to start it again in the same folder.
 - **Projects, not paths.** `hv open api` finds the repo, and either takes you to
   the agent already there or starts one.
 - **Safe pastes.** A multi-line paste arrives as one paste, never as a series of
@@ -126,10 +132,11 @@ restarting agents) is Unix-only, and a killed daemon still kills its agents —
 ## Credits
 
 The wordmarks are stock FIGlet fonts — "Slant" by Glenn Chappell and "ANSI
-Shadow". The terminal emulation is [charmbracelet/x/vt](https://github.com/charmbracelet/x),
-the UI is [Bubble Tea](https://github.com/charmbracelet/bubbletea) and
+Shadow". The terminal emulation is [charm.land/cvt](https://github.com/charmbracelet/cvt)
+(Apache-2.0; see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)), the UI is
+[Bubble Tea](https://github.com/charmbracelet/bubbletea) and
 [Lip Gloss](https://github.com/charmbracelet/lipgloss), and agent identification
-comes from [tuios.dev/harness](https://tuios.dev) — all MIT licensed.
+comes from [tuios.dev/harness](https://tuios.dev) — those three MIT licensed.
 
 ## License
 
