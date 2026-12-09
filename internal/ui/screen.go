@@ -80,19 +80,7 @@ func (s *screen) resize(w, h int) {
 	s.dirty = true
 }
 
-// size reports the buffer's dimensions.
-func (s *screen) size() (int, int) { return s.w, s.h }
-
 func (s *screen) inBounds(x, y int) bool { return x >= 0 && y >= 0 && x < s.w && y < s.h }
-
-// at returns the buffered cell. Out of bounds is the zero cell, never a panic:
-// paint code races a resize constantly, exactly as [pane.PaneBackend.Cell] says.
-func (s *screen) at(x, y int) scell {
-	if !s.inBounds(x, y) {
-		return scell{}
-	}
-	return s.cells[y*s.w+x]
-}
 
 // set writes one cell. It counts the write whether or not the content changed —
 // the thing being measured is "did we ask the backend for this cell and copy it

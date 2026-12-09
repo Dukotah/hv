@@ -106,41 +106,17 @@ func endpoint(t testing.TB) daemon.Endpoint {
 	return daemon.Endpoint{Addr: filepath.Join(dir, "hv.sock")}
 }
 
-// FakeAgentScript is a POSIX-sh "coding agent". It clears its screen on every
-// state change, so exactly one state's words are ever on it:
-//
-//	READY>                      idle, waiting for a task
-//	working on: X  (esc to interrupt)   working, for one second
-//	done: X  READY>             idle again
-//	"ask"  -> Do you want to proceed? 1. Yes 2. No   needs_input until a line
-//	"exit" -> exits with status 7
-const FakeAgentScript = `#!/bin/sh
-cls() { printf '\033[2J\033[H'; }
-cls; echo "fake agent"; printf 'READY> '
-while IFS= read -r line; do
-  case "$line" in
-    ask)
-      cls; echo "Do you want to proceed?"; echo " 1. Yes"; echo " 2. No"; printf 'choice: '
-      IFS= read -r ans
-      cls; echo "answered: $ans"; printf 'READY> ' ;;
-    exit)
-      cls; echo "bye"; exit 7 ;;
-    *)
-      cls; echo "working on: $line"; echo "(esc to interrupt)"
-      sleep 1
-      cls; echo "done: $line"; printf 'READY> ' ;;
-  esac
-done
-`
-
-// FakeAgentManifest identifies the fake agent by the name of its script and
-// reads its three screens.
+// FakeAgentManifest identifies the fake agent (see fakeagent.go) by its name
+// and reads its three screens. comm as well as argv0, as every shipped
+// manifest has: argv0 matching keeps a Windows ".exe", the process name does
+// not.
 const FakeAgentManifest = `schema_version = 1
 id             = "fakeagent"
 display_name   = "Fake agent"
 priority       = 10
 
 [detect]
+comm  = ["fakeagent"]
 argv0 = ["fakeagent"]
 
 [screen]
@@ -170,22 +146,11 @@ regex    = ['(?im)^ready>']
 
 // FakeAgent writes the fake agent and its manifest into temp dirs and returns
 // the command that runs it, a directory to run it in, the manifest directory,
-// and a registry that includes the manifest. It skips where there is no POSIX
-// shell to run the script: on Windows a pane is a ConPTY and the script is not
-// a program it can start.
+// and a registry that includes the manifest. The calling package's TestMain
+// must be [Main]. It runs on every OS the tests do.
 func FakeAgent(t testing.TB) (cmd []string, workDir, manifestDir string, reg *harness.Registry) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake agent is a POSIX shell script; this end-to-end test runs on Unix only")
-	}
-	if _, err := os.Stat("/bin/sh"); err != nil {
-		t.Skip("no /bin/sh to run the fake agent")
-	}
-	bin := t.TempDir()
-	script := filepath.Join(bin, "fakeagent")
-	if err := os.WriteFile(script, []byte(FakeAgentScript), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	agent := copyTestBinary(t, t.TempDir(), fakeAgentName)
 	manifestDir = t.TempDir()
 	if err := os.WriteFile(filepath.Join(manifestDir, "fakeagent.toml"), []byte(FakeAgentManifest), 0o600); err != nil {
 		t.Fatal(err)
@@ -197,5 +162,5 @@ func FakeAgent(t testing.TB) (cmd []string, workDir, manifestDir string, reg *ha
 	if reg.Lookup("fakeagent") == nil {
 		t.Fatal("fake agent manifest loaded but is not in the registry")
 	}
-	return []string{script}, t.TempDir(), manifestDir, reg
+	return []string{agent}, t.TempDir(), manifestDir, reg
 }

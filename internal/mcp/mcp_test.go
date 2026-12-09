@@ -249,6 +249,10 @@ func TestProtocolHandshakeAndToolList(t *testing.T) {
 	}
 }
 
+// TestMain lets the test binary double as the fake agent (see
+// agentapitest.FakeAgent).
+func TestMain(m *testing.M) { agentapitest.Main(m) }
+
 // TestToolsDriveAFakeAgent runs the tools against a real daemon and the fake
 // agent: start with a prompt, wait, peek, send, cancel a wait, stop.
 func TestToolsDriveAFakeAgent(t *testing.T) {

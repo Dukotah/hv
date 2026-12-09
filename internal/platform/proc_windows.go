@@ -3,29 +3,44 @@
 package platform
 
 import (
+	"fmt"
 	"os/exec"
 	"strconv"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
 
-// Win32 process-creation flags (winbase.h). Declared locally so the package needs no
-// golang.org/x/sys/windows dependency.
-const (
-	createNewProcessGroup = 0x00000200
-	createNoWindow        = 0x08000000
-)
-
-// detachedSysProcAttr gives the child its own process group so a console-close on the parent
-// doesn't take the worker down with it, and so the tree is addressable by taskkill.
 func detachedSysProcAttr() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{CreationFlags: createNewProcessGroup}
+	// A new process group also keeps a Ctrl+C or console close aimed at hv
+	// from reaching the child.
+	return &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 }
 
-// killProcessTree uses `taskkill /F /T` to force-kill pid and every descendant. Windows has
-// no process-group signal, so this is the supported way to reap a spawned tree. CreateNoWindow
-// keeps a console window from flashing when the caller has no console of its own.
 func killProcessTree(pid int) error {
-	cmd := exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(pid))
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
-	return cmd.Run()
+	cmd := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid))
+	// No console window flashes up when hv itself has none (the daemon).
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	out, err := cmd.CombinedOutput()
+	if err == nil || !running(pid) {
+		return nil
+	}
+	return fmt.Errorf("platform: taskkill %d: %w: %s", pid, err, out)
+}
+
+// running reports whether pid names a process that has not exited.
+func running(pid int) bool {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		// ERROR_INVALID_PARAMETER is "no such process". Anything else (access
+		// denied) means it exists, and taskkill's failure is worth reporting.
+		return err != windows.ERROR_INVALID_PARAMETER
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	var code uint32
+	if err := windows.GetExitCodeProcess(h, &code); err != nil {
+		return true
+	}
+	const stillActive = 259 // STILL_ACTIVE
+	return code == stillActive
 }

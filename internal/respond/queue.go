@@ -430,6 +430,10 @@ func (q *Queue) with(sessionID string, fn func(*File) (bool, error)) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("respond: queue dir: %w", err)
 	}
+	// The mode above means nothing on Windows; see queuedir_windows.go.
+	if err := secureQueueDir(dir); err != nil {
+		return err
+	}
 	path := filepath.Join(dir, name)
 
 	mu := q.pathMutex(path)

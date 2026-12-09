@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Dukotah/hv/internal/layout"
@@ -111,18 +110,6 @@ func handoffFromEnv() (*Handoff, error) {
 		return nil, fmt.Errorf("%w: prepared in %d, running as %d", ErrHandoffForeign, h.PID, os.Getpid())
 	}
 	return h, nil
-}
-
-// withoutHandoffEnv strips the handoff variables from an environment.
-func withoutHandoffEnv(env []string) []string {
-	out := env[:0:0]
-	for _, kv := range env {
-		if strings.HasPrefix(kv, HandoffFDEnv+"=") || strings.HasPrefix(kv, HandoffPIDEnv+"=") {
-			continue
-		}
-		out = append(out, kv)
-	}
-	return out
 }
 
 // ---------------------------------------------------------------------------

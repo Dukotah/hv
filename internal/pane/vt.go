@@ -9,9 +9,9 @@ import (
 	"strings"
 	"sync"
 
+	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 )
 
 // DefaultSnapshotScrollback is how many trailing scrollback lines [VT.Snapshot]
@@ -24,14 +24,21 @@ import (
 // scrolls by hand before giving up and searching — while a 1000x200 window of
 // run-length-encoded JSON compresses to the low hundreds of kilobytes, which is
 // a sane thing to put on a control socket. The live ring stays at
-// vt.DefaultScrollbackSize (10k lines); this only bounds what travels.
+// cvt.DefaultScrollbackSize (10k lines); this only bounds what travels.
 //
 // [VT.SnapshotWindow] overrides it for one snapshot, which is what the daemon's
 // SnapshotFetchRequest.ScrollbackLines plumbs through;
 // [VT.SetSnapshotScrollbackLines] changes this pane's default.
 const DefaultSnapshotScrollback = 1000
 
-// VT is the real [PaneBackend]: hv's types over charmbracelet/x/vt.
+// VT is the real [PaneBackend]: hv's types over charm.land/cvt.
+//
+// cvt is charmbracelet/x/vt under its released name: v1.0.0 is x/vt v0.1.1's
+// code with the same exported API, plus three fixes (SGR 21 as a double
+// underline, ED 2 filling with the current background, and a wide character
+// that does not fit at the end of a line wrapping to the next one).
+// The comments below say x/vt where they describe behaviour that predates the
+// rename; all of it still holds.
 //
 // It is the ADR-001 adapter and nothing else. Exactly as [PaneBackend] requires,
 // it owns no PTY, no process and no goroutine — [Pane] owns those — so a VT is
@@ -39,7 +46,7 @@ const DefaultSnapshotScrollback = 1000
 //
 // # Locking
 //
-// vt.SafeEmulator already serialises one writer against many readers, so VT adds
+// cvt.SafeEmulator already serialises one writer against many readers, so VT adds
 // a lock for one reason: damage.
 //
 // x/vt exposes damage as the emulator's Touched() slice, and exposes no way to
@@ -61,7 +68,7 @@ type VT struct {
 
 	// mu guards grid mutation and the damage drain. See the type comment.
 	mu sync.Mutex
-	em *vt.SafeEmulator
+	em *cvt.SafeEmulator
 
 	// pending is damage VT knows about that the emulator's Touched() does not
 	// report: a resize blanks x/vt's Touched slice, and Restore repaints
@@ -101,7 +108,7 @@ var _ PaneBackend = (*VT)(nil)
 // NewVT returns a backend sized cols x rows.
 //
 // scrollbackLines bounds the live scrollback ring; <= 0 uses
-// vt.DefaultScrollbackSize. This is the "ring buffer, bounded by config" the
+// cvt.DefaultScrollbackSize. This is the "ring buffer, bounded by config" the
 // roadmap asks 2b for — the bound lives here because x/vt owns the ring, and hv
 // only gets to choose its size.
 func NewVT(cols, rows, scrollbackLines int) *VT {
@@ -111,13 +118,13 @@ func NewVT(cols, rows, scrollbackLines int) *VT {
 	if rows < 1 {
 		rows = 1
 	}
-	v := &VT{em: vt.NewSafeEmulator(cols, rows)}
+	v := &VT{em: cvt.NewSafeEmulator(cols, rows)}
 	// x/vt's recognised-mode defaults, mirrored so that a snapshot taken before
 	// the program sets anything is still truthful. Callbacks keep them current.
 	v.modes = Modes{CursorVisible: true, AutoWrap: true}
 	// Callbacks are installed before the emulator can be written to, so this
 	// reaches past SafeEmulator's lock safely: nothing else holds it yet.
-	v.em.Emulator.SetCallbacks(vt.Callbacks{
+	v.em.Emulator.SetCallbacks(cvt.Callbacks{
 		Title:            v.onTitle,
 		CursorVisibility: v.onCursorVisibility,
 		EnableMode:       func(m ansi.Mode) { v.onMode(m, true) },
@@ -129,9 +136,10 @@ func NewVT(cols, rows, scrollbackLines int) *VT {
 	return v
 }
 
-// Name implements [PaneBackend]. It is the string ADR-001 names for this backend
-// and the string a snapshot carries in its Backend field.
-func (v *VT) Name() string { return "x/vt" }
+// Name implements [PaneBackend]. It is the string a snapshot carries in its
+// Backend field, for diagnosis only (no reader refuses another backend's
+// snapshot). ADR-001 calls this backend x/vt, cvt's earlier name.
+func (v *VT) Name() string { return "cvt" }
 
 func (v *VT) onTitle(t string) {
 	v.meta.Lock()

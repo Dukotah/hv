@@ -44,8 +44,8 @@ import (
 //  2. WHAT THE PANE RUNS. cmd/hv has the same default and cannot be the source
 //     of it: a main package cannot be imported. Duplicating the value in the
 //     one other place that needs it is cheaper than a third package that exists
-//     only to hold a one-element slice, and defaultPaneCommand is named after
-//     cmd/hv's defaultAgentCommand so a grep finds both.
+//     only to hold a one-element slice; defaultPaneCommand mirrors
+//     internal/config's DefaultCommand.
 //
 //  3. WHERE IT RUNS. os.Getwd() is the Console's own directory, and a long-lived
 //     Console is usually sitting somewhere unrelated to the agent the user wants

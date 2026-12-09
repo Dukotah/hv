@@ -60,7 +60,6 @@ Known gaps, roughly in the order they hurt.
 - **Write deadlines** in the daemon's pane wrapper, so a pane whose input drain
   stopped cannot block a delivery forever.
 - **Event coalescing** of hook storms in the daemon (`Server.Broadcast`).
-- **A Windows ACL test** for the respond queue directory.
 - **Hooks and reserved keys for agents other than Claude Code.** Codex, Gemini
   CLI, OpenCode and others run in hv panes and are identified by harness, but
   only Claude Code reports exact state through hooks, and the reserved-key list
