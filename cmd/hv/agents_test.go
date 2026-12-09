@@ -16,7 +16,9 @@ func TestAgentFlagResolvesTheRightCommand(t *testing.T) {
 	}{
 		{"", []string{"claude", "--dangerously-skip-permissions"}, false},
 		{"codex", []string{"codex", "--dangerously-bypass-approvals-and-sandbox"}, false},
-		{"opencode", []string{"opencode"}, false},
+		{"opencode", []string{"opencode", "--auto"}, false},
+		// goose has no skip flag: nothing is added.
+		{"goose", []string{"goose", "session"}, false},
 		{"not-an-agent", nil, true},
 	} {
 		got, err := agentCommand(cfg, c.agent)

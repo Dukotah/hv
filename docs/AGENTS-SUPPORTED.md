@@ -36,25 +36,63 @@ prompts off on request, and bring their conversation back after a restart.
 
 ## Support matrix
 
-**Measured** means run against the real CLI on hv's development machines.
-**Docs** means taken from the agent's `--help` or documentation, or from the
-tuios harness manifest, but not run here. Every non-Claude row is Docs: those
-CLIs were not installed where this was written. The flags were checked against
-two sources where two exist (the harness manifests and the vendor docs); a test
-(`TestSkipFlagsAgreeWithTheManifests`) keeps them in agreement.
+Each cell says how far it is known to be true:
 
-| Agent | `-agent` name | Launch | State (screen rules) | Skip permissions | Resume on restore | Hooks |
-| --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | `claude` | Measured | Measured: working, needs input, idle | `--dangerously-skip-permissions` (Measured) | `--continue`, only if a conversation exists on disk (Measured) | `hv hooks install` (Measured) |
-| Codex CLI | `codex` | Docs | Docs: working, needs input, idle, limit | `--dangerously-bypass-approvals-and-sandbox` | `codex resume --last`, only if a rollout for the folder exists; keeps the flags `resume` accepts | none |
-| Gemini CLI | `gemini` | Docs | Docs: working, needs input, idle | `--approval-mode=yolo` | `--resume latest`, falls back to a fresh start if it exits at once | none |
-| OpenCode | `opencode` | Docs | Docs: working, needs input, idle | none known (set in its config) | `--continue`, with fallback | none |
-| Aider | `aider` | Docs | none: its manifest has no screen rules | `--yes-always` | `--restore-chat-history`, only if `.aider.chat.history.md` exists | none |
-| Cursor CLI | `cursor` (`cursor-agent`) | Docs | Docs: working, needs input (no idle rule) | `--force` | `cursor-agent resume`, with fallback | none |
-| GitHub Copilot CLI | `copilot` | Docs | Docs: working, needs input (no idle rule) | `--allow-all` | `--continue`, with fallback | none |
-| Amp | `amp` | Docs | Docs: working, needs input | `--dangerously-allow-all` | none: relaunched fresh | none |
-| goose | `goose` (runs `goose session`) | Docs | Docs: working, needs input (no idle rule) | none known (`GOOSE_MODE` in its config) | `goose session --resume`, with fallback | none |
-| Qwen Code | `qwen` | Docs | Docs: working, needs input, idle | `--yolo` | `--continue`, with fallback | none |
+- **verified** (with the version): run against the real CLI under hv, on Linux
+  (WSL2), and the behaviour seen.
+- **help-verified**: the flag or form is in the real CLI's own `--help` (which
+  outranks its docs), and the CLI accepted it under hv, but what it does past a
+  login was not exercised: the non-Claude CLIs were installed with no account.
+- **from docs**: from the vendor's docs or the tuios harness manifest only.
+
+Only Claude Code has been driven through real turns. For every other agent the
+first screen it shows with no account is verified (and is a test fixture), and
+the working / idle / approval rules past login are still the manifest's, from
+docs. `TestSkipFlagsAgreeWithTheManifests` keeps the skip flags in agreement with
+the manifests.
+
+| Agent | `-agent` name | Launch and identification | First screen (no account) | Rules past login | Skip permissions | Resume on restore | Hooks |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Code | `claude` | verified | verified | verified: working, needs input, idle | `--dangerously-skip-permissions`, verified | `--continue`, only if a conversation exists on disk; verified | `hv hooks install`, verified |
+| Codex CLI | `codex` | verified, codex-cli 0.175.0 (npm: node `codex.js` → native `codex`) | verified: sign-in chooser reads needs input | from docs: working, needs input, idle, limit | `--dangerously-bypass-approvals-and-sandbox`, help-verified | `codex resume --last`, only if a rollout for the folder exists (none: started fresh, verified); the resume itself help-verified | none |
+| Gemini CLI | `gemini` | verified, 0.72.1 (npm: node → node relaunch) | verified: folder-trust, then sign-in chooser; both read needs input | from docs: working, needs input, idle | `--approval-mode=yolo`, help-verified | `--resume latest`, help-verified (accepted; it stops at sign-in first) | none |
+| OpenCode | `opencode` | verified, 1.19.6 (npm: native `opencode-ai/bin/opencode.exe`, same name on Linux) | verified: its prompt, read as idle (it offers a free model with no account) | from docs: working, needs input | `--auto`, help-verified (shows as "Build auto") | `--continue`, help-verified | none |
+| Aider | `aider` | verified, 0.86.2 (uv tool: python running `aider`) | verified: the OpenRouter yes/no question, and with `--yes-always` the browser sign-in; both read needs input | none: no rules past login | `--yes-always`, help-verified (note: it also answers "log in to OpenRouter?" yes) | `--restore-chat-history`, verified (Aider writes the history file at start) | none |
+| Cursor CLI | `cursor` (`cursor-agent`) | verified, 2026.12.04-3564be9 (cursor.com/install: a bundled node named `cursor-agent`) | verified: "Press any key to log in" reads needs input | from docs: working, needs input (no idle rule) | `--force`, help-verified | `cursor-agent resume`; signed out it exits 1 and hv's fallback starts it fresh, verified | none |
+| GitHub Copilot CLI | `copilot` | verified, 1.0.123 (npm: node loader → native `copilot`) | verified: folder-trust reads needs input | from docs: working, needs input (no idle rule) | `--allow-all`, help-verified | `--continue`, help-verified | none |
+| Amp | `amp` | verified, 0.0.1796760038 (npm: native `@ampcode/cli/bin/amp.exe`) | verified: "log in to Amp?" reads needs input | from docs: working, needs input | `--dangerously-allow-all`, verified accepted (hidden from `--help`; amp refuses unknown options) | `amp threads continue --last`; signed out it exits 1 and hv's fallback starts it fresh, verified | none |
+| goose | `goose` (runs `goose session`) | verified, 1.62.0 (download_cli.sh: native, `~/.local/bin`) | verified: the usage-data question reads needs input | from docs: working, needs input (no idle rule) | none: no flag in `--help` (`GOOSE_MODE` in its config) | `goose session --resume`, help-verified | none |
+| Qwen Code | `qwen` | verified, 0.29.7 (npm: node `cli-entry.js`) | verified: provider chooser reads needs input | from docs: working, needs input, idle | `--yolo`, help-verified | `--continue`, help-verified | none |
+
+The first screens are fixtures in `internal/fleet/testdata/screens` (plain, and
+the `-ansi` capture next to each). Where the bundled tuios manifest had no rule
+for one, hv carries its own in `internal/fleet/manifests` (harness format,
+consulted only when the bundled rules have no opinion, and meant for upstream).
+
+### How this was verified, and how to finish a row
+
+Each CLI was installed into a throwaway prefix with a throwaway `HOME`, and run
+against a separate test daemon so no real agent or account was involved:
+
+```sh
+export HOME=/tmp/clis/home HV_INSTANCE=verify HV_CONFIG=/tmp/verify/config.json \
+       HV_HOOK_STATE_DIR=/tmp/verify/hooks HV_ROSTER_DIR=/tmp/verify/roster
+npm install --prefix /tmp/clis <package>; export PATH=/tmp/clis/node_modules/.bin:$PATH
+<cli> --help                     # every flag in the table must be here (or be accepted)
+echo '{"skip_permissions": true}' > $HV_CONFIG
+hv new -d -agent <name> -dir <a git repo>
+hv status -json; hv peek <name>; hv peek -ansi <name>
+hv restart -y; hv status -json   # which command came back, and does it run
+hv kill-daemon
+```
+
+With an account, a contributor can finish a row: sign in, give the agent a
+task, and capture with `hv peek` and `hv peek -ansi` the working screen, an
+approval prompt, and the idle prompt after the turn. Add each under
+`internal/fleet/testdata/screens` as `<harness>-<version>-<what>.txt` (with a
+`# harness:` / `# want:` / `# how:` header) and its `.ansi`; the table test
+reads every file there. Then check `hv restart -y` continues the conversation,
+and change the cells above from help-verified / from docs to verified.
 
 Any other agent the bundled tuios manifests know (crush, droid, kimi, kiro, ...)
 can be started by name (`hv new -agent crush`) and is identified and classified
@@ -71,8 +109,13 @@ Notes on the columns:
   shell inside the pane) is still recognised as the pane's.
 - **Agents hv does not own** (started in another terminal) are found the same
   way on Linux and on Windows. On Windows, node-based agents (Gemini, Qwen,
-  Copilot, Amp) are told apart by asking the kernel for node's command line.
-  Their state needs a screen, which hv has only for its own panes.
+  Copilot's loader) are told apart by asking the kernel for node's command
+  line; Codex, Copilot, OpenCode and Amp also run a native binary of their own
+  name under the npm `.cmd` launcher. Their state needs a screen, which hv has
+  only for its own panes. Not run on Windows: goose's manifest only trusts
+  `goose` under `.local/bin`, and a `goose.exe` there is not matched, so the
+  process scan does not find goose on Windows (`hv status` still names a goose
+  pane hv started, from its own agent table).
 - **Resume.** `hv restore` and `hv restart` relaunch each pane with the program
   it was running. Where hv can see an agent's saved conversations (Claude Code,
   Codex, Aider) it continues only one that exists. Where it cannot, it continues
@@ -94,7 +137,7 @@ One entry in `internal/agents/agents.go`:
 	SkipPermissions: []string{"--no-confirm"},                // only if documented
 	Continue:        []string{"--continue"},                  // only if documented
 	Resumes:         []string{"--continue", "--resume"},      // flags that already resume
-	Source:          "myagent --help 1.2; not measured",
+	Source:          "verified against myagent 1.2 --help",
 },
 ```
 

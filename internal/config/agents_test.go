@@ -30,7 +30,7 @@ func TestAgentCommand(t *testing.T) {
 		{"legacy command unknown", Config{Command: []string{"my-agent"}, SkipPermissions: true}, "", []string{"my-agent"}},
 		{"agent key", Config{Agent: "gemini", SkipPermissions: true}, "", []string{"gemini", "--approval-mode=yolo"}},
 		{"agent wins over command", Config{Agent: "codex", Command: []string{"claude"}}, "", []string{"codex"}},
-		{"agent with no skip flag", Config{Agent: "opencode", SkipPermissions: true}, "", []string{"opencode"}},
+		{"agent with no skip flag", Config{Agent: "goose", SkipPermissions: true}, "", []string{"goose", "session"}},
 		{"goose runs its session", Config{Agent: "goose"}, "", []string{"goose", "session"}},
 		{"named built-in", Config{SkipPermissions: true}, "codex", []string{"codex", "--dangerously-bypass-approvals-and-sandbox"}},
 		{"named by harness id", Config{}, "cursor-agent", []string{"cursor-agent"}},
