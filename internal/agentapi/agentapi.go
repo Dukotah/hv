@@ -302,6 +302,7 @@ type reading struct {
 	info  daemon.SessionInfo
 	snap  *pane.Snapshot // nil when the snapshot could not be fetched
 	lines []string       // visible rows, trailing blank rows trimmed
+	shown []string       // lines with faint cells blank, row for row (see shownText)
 }
 
 // List returns every daemon-owned agent with its state, ordered by name then id.
@@ -384,6 +385,9 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 		if snap, err := pane.DecodeSnapshot(res.Encoded); err == nil {
 			r.snap = snap
 			r.lines = trimBlankTail(ScreenText(snap))
+			if shown := shownText(snap); len(shown) >= len(r.lines) {
+				r.shown = shown[:len(r.lines)]
+			}
 		} else {
 			ag.Why = "the pane's screen could not be decoded: " + err.Error()
 		}

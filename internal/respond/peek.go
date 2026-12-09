@@ -128,7 +128,14 @@ type HookFunc func(sess fleet.Session) (kind, text string, ok bool)
 type Peeker struct {
 	Registry *harness.Registry
 	Screen   fleet.ScreenFunc
-	Hook     HookFunc
+	// Shown is the same tail as Screen with every cell the program drew faint
+	// left blank, line for line. Agents draw placeholders and suggested next
+	// prompts faint (Claude Code's "❯ commit this" after a turn), and only
+	// Shown tells those apart from text a person typed. nil, or a reading
+	// whose length differs from Screen's, reads the box from Screen alone, and
+	// a faint suggestion then counts as a draft.
+	Shown fleet.ScreenFunc
+	Hook  HookFunc
 }
 
 // Peek reports what sess is blocked on and which answers are available.

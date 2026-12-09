@@ -75,8 +75,14 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		return out, fmt.Errorf("%w: %s", ErrRefused, r.agent.Why)
 	}
 
-	lines := r.lines
-	pk := &respond.Peeker{Registry: a.registry(), Screen: func(context.Context, fleet.Session) ([]string, bool) { return lines, len(lines) > 0 }}
+	lines, shown := r.lines, r.shown
+	pk := &respond.Peeker{
+		Registry: a.registry(),
+		Screen:   func(context.Context, fleet.Session) ([]string, bool) { return lines, len(lines) > 0 },
+		// The faint-blanked view, so Claude Code's suggested next prompt is
+		// not refused as somebody's draft.
+		Shown: func(context.Context, fleet.Session) ([]string, bool) { return shown, len(shown) > 0 },
+	}
 	rest, err := pk.Rest(ctx, fleet.Session{ID: r.agent.ID, Harness: r.agent.Harness})
 	if err != nil {
 		return out, err
