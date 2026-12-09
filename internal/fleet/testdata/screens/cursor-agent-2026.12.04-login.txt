@@ -1,0 +1,7 @@
+# harness: cursor-agent
+# want: needs_input
+# how: measured: cursor-agent 2026.12.04-3564be9 (cursor.com/install) started by hv new -agent cursor with skip_permissions; first screen, signed out
+---
+                           Cursor Agent
+                           v2026.12.04-3564be9
+                           Press any key to log in...

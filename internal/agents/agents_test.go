@@ -149,8 +149,8 @@ func TestWithSkipPermissions(t *testing.T) {
 		{[]string{"cursor-agent"}, []string{"cursor-agent", "--force"}},
 		{[]string{"copilot"}, []string{"copilot", "--allow-all"}},
 		{[]string{"amp"}, []string{"amp", "--dangerously-allow-all"}},
+		{[]string{"opencode"}, []string{"opencode", "--auto"}},
 		// No known flag: unchanged, never Claude's.
-		{[]string{"opencode"}, []string{"opencode"}},
 		{[]string{"goose", "session"}, []string{"goose", "session"}},
 		// After "--" nothing is a flag of ours.
 		{[]string{"claude", "--", "--dangerously-skip-permissions"}, []string{"claude", "--", "--dangerously-skip-permissions", "--dangerously-skip-permissions"}},

@@ -1,0 +1,29 @@
+# Supplement to the bundled cursor-agent manifest. See README.md.
+schema_version = 1
+id             = "cursor-agent"
+display_name   = "Cursor Agent"
+priority       = 50
+
+[detect]
+comm  = ["cursor-agent"]
+argv0 = ["cursor-agent"]
+
+[screen]
+enabled   = true
+fold_case = true
+lines     = 8
+
+# The splash Cursor Agent 2026.12.04 shows signed out, which waits for a key
+# and then starts a browser login
+# (testdata/screens/cursor-agent-2026.12.04-login.txt):
+#
+#   Cursor Agent
+#   v2026.12.04-3564be9
+#   Press any key to log in...
+[[screen.rule]]
+state    = "needs_input"
+priority = 30
+kind     = "auth"
+message  = "Waits for a key to start logging in."
+region   = "bottom_non_empty_lines(3)"
+all      = ["cursor agent", "press any key to log in"]

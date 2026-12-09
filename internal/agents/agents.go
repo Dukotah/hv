@@ -111,7 +111,7 @@ var builtins = []Agent{
 		ContinueSub:     true,
 		Resumes:         []string{"resume"},
 		History:         codexHistory,
-		Source:          "harness manifest codex ([resume] keep_risky: the bypass flag and its --yolo alias); `codex resume --last` from the Codex CLI docs. Not measured here.",
+		Source:          "verified against codex-cli 0.175.0 --help and `codex resume --help` (--dangerously-bypass-approvals-and-sandbox, which resume also takes; resume --last); started and restored under hv. --yolo is the manifest's alias and is not in --help. Behaviour past login not exercised.",
 	},
 	{
 		Name: "gemini", Display: "Gemini CLI", Harness: "gemini-cli",
@@ -124,10 +124,11 @@ var builtins = []Agent{
 	},
 	{
 		Name: "opencode", Display: "OpenCode", Harness: "opencode",
-		Exe:      []string{"opencode"},
-		Continue: []string{"--continue"},
-		Resumes:  []string{"--continue", "-c", "--session", "-s", "--session="},
-		Source:   "harness manifest opencode (opencode --help 2.2.0 lists -c/--continue and -s/--session). No skip-permissions flag: OpenCode sets permissions in its config file. Not measured here.",
+		Exe:             []string{"opencode"},
+		SkipPermissions: []string{"--auto"},
+		Continue:        []string{"--continue"},
+		Resumes:         []string{"--continue", "-c", "--session", "-s", "--session="},
+		Source:          "verified against opencode 1.19.6 --help (--auto auto-approves permissions not explicitly denied; -c/--continue; -s/--session); started and restored under hv, and it reaches its idle prompt with no account (a free model is offered).",
 	},
 	{
 		Name: "aider", Display: "Aider", Harness: "aider",
@@ -146,7 +147,7 @@ var builtins = []Agent{
 		Continue:        []string{"resume"},
 		ContinueSub:     true,
 		Resumes:         []string{"resume", "--resume", "--resume=", "--continue"},
-		Source:          "Cursor CLI docs (-f/--force allows commands; `cursor-agent resume` reopens the latest chat). Not measured here.",
+		Source:          "verified against cursor-agent 2026.12.04-3564be9 --help (-f/--force, --yolo alias, `resume` subcommand for the latest chat, --resume [id], --continue); started under hv. The installer also links the generic name `agent`, which hv does not claim. Behaviour past login not exercised.",
 	},
 	{
 		Name: "copilot", Display: "GitHub Copilot CLI", Harness: "copilot",
@@ -155,7 +156,7 @@ var builtins = []Agent{
 		SkipEquivalents: []string{"--yolo", "--allow-all-tools"},
 		Continue:        []string{"--continue"},
 		Resumes:         []string{"--continue", "--resume", "--resume="},
-		Source:          "harness manifest copilot (copilot --help 1.0.98: --allow-all, --yolo); GitHub docs (--continue resumes the most recent session). Not measured here.",
+		Source:          "verified against copilot 1.0.123 --help (--allow-all, --yolo, --allow-all-tools, --continue, -r/--resume[=id]); started and restored under hv. Behaviour past the folder-trust dialog and login not exercised.",
 	},
 	{
 		Name: "amp", Display: "Amp", Harness: "amp",
@@ -173,7 +174,7 @@ var builtins = []Agent{
 		Continue:      []string{"--resume"},
 		ContinueAfter: "session",
 		Resumes:       []string{"--resume", "-r"},
-		Source:        "goose session --help (-r/--resume reopens the most recent session). No skip-permissions flag: goose takes GOOSE_MODE from its config. Not measured here.",
+		Source:        "verified against goose 1.62.0 `goose session --help` (-r/--resume continues the most recently used session) and `goose --help` (no flag turns approvals off: GOOSE_MODE in its config does); started and restored under hv. Behaviour past provider setup not exercised.",
 	},
 	{
 		Name: "qwen", Display: "Qwen Code", Harness: "qwen",

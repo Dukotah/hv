@@ -1,0 +1,32 @@
+# Supplement to the bundled codex manifest. See README.md.
+schema_version = 1
+id             = "codex"
+display_name   = "Codex"
+priority       = 50
+
+[detect]
+comm      = ["codex"]
+argv0     = ["codex"]
+argv_path = ["@openai/codex"]
+
+[screen]
+enabled   = true
+fold_case = true
+lines     = 12
+
+# The sign-in chooser codex-cli 0.175.0 shows signed out
+# (testdata/screens/codex-0.175.0-sign-in.txt):
+#
+#     Welcome to Codex, OpenAI's command-line coding agent
+#     Choose how you want to use Codex.
+#   > 1. Sign in with ChatGPT
+#     2. Sign in with Device Code
+#     3. Sign in another way
+#     Press enter to continue
+[[screen.rule]]
+state    = "needs_input"
+priority = 30
+kind     = "auth"
+message  = "Waits for you to choose how to sign in."
+all      = ["sign in with chatgpt", "press enter to continue"]
+any      = ["choose how you want to use codex", "welcome to codex"]
