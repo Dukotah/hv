@@ -49,10 +49,6 @@ jobs:
       - name: test
         if: runner.os != 'macOS'
         run: go test ./...
-      # TEMPORARY (sweep/quality flake check; revert before merge).
-      - name: flake check (-count=5)
-        if: runner.os != 'macOS'
-        run: go test -count=5 ./internal/agentapi/... ./internal/mcp/ ./internal/respond/ ./internal/platform/ ./internal/atomicio/ ./internal/roster/ ./internal/config/ ./internal/pane/
       # macOS is built and vetted on every run, but its tests have never been run
       # on a Mac by a maintainer. Known risk: unix-socket tests put sockets under
       # t.TempDir(), and macOS's long $TMPDIR can exceed the 104-byte sun_path
