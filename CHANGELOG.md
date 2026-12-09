@@ -31,6 +31,11 @@ from conventional-commit messages.
   the agent CLI supports it. (#18)
 - **macOS.** hv finds agents it did not start on macOS (sysctl, no cgo), and
   the macOS test suite now gates CI and releases.
+- **Agent CLIs checked against the real thing.** All nine non-Claude CLIs were
+  installed and their flags checked against their own `--help`; the support
+  matrix now says how far each cell is known (verified, help-verified, from
+  docs). OpenCode now gets `--auto` with `skip_permissions`, and Amp continues
+  its last thread on restore. Past a login screen they are still unproven. (#4)
 - `hv attach` with no name and several agents opens the Console to pick one;
   scripts still get the list.
 - An empty Console tells a first-time user what to press and which agent CLIs
@@ -55,6 +60,9 @@ from conventional-commit messages.
   inherited its parent's permissions, so Administrators could read it. It now
   grants access only to the current user and SYSTEM, including folders made by
   0.1.0. (#16)
+- `hv status` and `hv peek` now identify amp, goose and qwen panes, and the
+  first screens of Gemini, Qwen, Aider, Codex and Cursor (trust, sign-in,
+  provider choice) read as waiting on you instead of unknown. (#5)
 - Concurrent hook updates on Windows no longer lose writes: one state file per
   write, newest wins; the old layout is still read. (#15)
 - A control-socket path longer than the OS limit fails with an error naming the

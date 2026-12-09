@@ -124,8 +124,9 @@ Agent-authored pull requests are welcome. Point your agent at
 
 Pre-1.0 and used daily on Windows and under WSL. Known gaps are listed in
 [docs/ROADMAP.md](docs/ROADMAP.md); the main ones today: Claude Code has the
-deepest integration (hooks, and it is the only agent tested against the real
-CLI so far), `hv upgrade` (reload the daemon without
+deepest integration (hooks, and it is the only agent exercised past its
+sign-in screen; the other nine are checked against their real CLIs up to that
+point), `hv upgrade` (reload the daemon without
 restarting agents) is Unix-only, and a killed daemon still kills its agents —
 `hv restore` brings them back, but not their in-flight work or scrollback.
 
