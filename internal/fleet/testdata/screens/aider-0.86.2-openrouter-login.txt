@@ -1,0 +1,8 @@
+# harness: aider
+# want: needs_input
+# how: measured: aider 0.86.2 (uv tool aider-chat) started by hv new -agent aider; first screen, no model and no API key
+---
+────────────────────────────────────────────────────────────────────────────────
+No LLM model was specified and no API keys were provided.
+OpenRouter provides free and paid access to many LLMs.
+Login to OpenRouter or create a free account? (Y)es/(N)o [Yes]:

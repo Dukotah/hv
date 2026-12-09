@@ -1,0 +1,31 @@
+# Supplement to the bundled qwen manifest. See README.md.
+schema_version = 1
+id             = "qwen"
+display_name   = "Qwen Code"
+priority       = 50
+
+[detect]
+comm      = ["qwen"]
+argv_path = ["@qwen-code/qwen-code"]
+
+[detect.require]
+exe_base = ["node", "nodejs", "bun", "deno"]
+
+[screen]
+enabled   = true
+fold_case = true
+lines     = 30
+
+# The provider chooser Qwen Code 0.29.7 shows with no provider configured
+# (testdata/screens/qwen-0.29.7-connect-provider.txt):
+#
+#   │ Connect a Provider                                             │
+#   │ › Qwen Account with Subscription New                           │
+#   │   ...                                                          │
+#   │ Terms of Services and Privacy Notice:                          │
+[[screen.rule]]
+state    = "needs_input"
+priority = 30
+kind     = "auth"
+message  = "Waits for you to connect a model provider."
+all      = ["connect a provider", "terms of services and privacy notice"]

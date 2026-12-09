@@ -1,0 +1,6 @@
+# harness: amp
+# want: needs_input
+# how: measured: amp 0.0.1796760038-gdea0a0 (npm @sourcegraph/amp) started by hv new -agent amp; first screen, not logged in
+---
+No API key found. Starting login flow...
+Would you like to log in to Amp? [(y)es, (n)o]:

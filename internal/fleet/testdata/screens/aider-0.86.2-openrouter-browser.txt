@@ -1,0 +1,27 @@
+# harness: aider
+# want: needs_input
+# how: measured: aider 0.86.2 started with --yes-always (hv skip_permissions), which answers the OpenRouter question yes; no browser in the test machine
+---
+56
+
+Waiting up to 5 minutes for you to finish in the browser...
+Use Control-C to interrupt.
+/usr/bin/xdg-open: 1032: x-www-browser: not found
+/usr/bin/xdg-open: 1032: firefox: not found
+/usr/bin/xdg-open: 1032: iceweasel: not found
+/usr/bin/xdg-open: 1032: seamonkey: not found
+/usr/bin/xdg-open: 1032: mozilla: not found
+/usr/bin/xdg-open: 1032: epiphany: not found
+/usr/bin/xdg-open: 1032: konqueror: not found
+/usr/bin/xdg-open: 1032: chromium: not found
+/usr/bin/xdg-open: 1032: chromium-browser: not found
+/usr/bin/xdg-open: 1032: google-chrome: not found
+/usr/bin/xdg-open: 1032: www-browser: not found
+/usr/bin/xdg-open: 1032: links2: not found
+/usr/bin/xdg-open: 1032: elinks: not found
+/usr/bin/xdg-open: 1032: links: not found
+/usr/bin/xdg-open: 1032: lynx: not found
+/usr/bin/xdg-open: 1032: w3m: not found
+xdg-open: no method available for opening 'https://openrouter.ai/auth?callback_u
+rl=http://localhost:8484/callback/aider&code_challenge=vw9upbyI1dY4qv8zBaWSL0p45
+g0Owc-os3bUriSTNCs&code_challenge_method=S256'

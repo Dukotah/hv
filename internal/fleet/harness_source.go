@@ -122,6 +122,19 @@ func (s *HarnessSource) Scan(ctx context.Context) ([]Session, error) {
 	return sessions, err
 }
 
+// SessionAs builds the session for p as harness id without asking the manifests
+// to identify it, for a caller that already knows which agent p is: hv started
+// it from its own agent table. how says how it was identified, for StateReason.
+//
+// It exists because a pane's command line alone does not satisfy every
+// manifest. Amp, goose and Qwen Code only trust their short names backed by an
+// install location or a JS runtime ([detect.require]), which a bare `qwen` or
+// `amp` cannot show, so `hv status` called a pane hv had itself started as
+// `amp` unidentified.
+func (s *HarnessSource) SessionAs(ctx context.Context, id, how string, p Proc) Session {
+	return s.sessionFor(ctx, id, how, p)
+}
+
 func (s *HarnessSource) sessionFor(ctx context.Context, id, detectRule string, p Proc) Session {
 	// Kind and Attachable are deliberately left zero. This source reads the
 	// process table, which does not say whether a session is daemon-hosted, and
@@ -157,6 +170,13 @@ func (s *HarnessSource) classify(ctx context.Context, id string, sess Session) (
 
 	state, rule, ok := s.Registry.Classify(id, tail)
 	if !ok {
+		// The bundled rules have no opinion; hv's own, measured against the
+		// real CLI, may (supplement.go).
+		if sup, ids := Supplement(); sup != nil && ids[id] {
+			if state, rule, ok := sup.Classify(id, tail); ok {
+				return mapHarnessState(state), "hv supplement: " + matchedReason(sup, id, rule, state, tail)
+			}
+		}
 		// Mandatory: carry the library's own explanation through. A screen that
 		// matched nothing is a fact the Inbox has to be able to state.
 		return StateUnknown, refusalReason(s.Registry, id, tail)

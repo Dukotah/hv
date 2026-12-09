@@ -1,0 +1,38 @@
+# Supplement to the bundled aider manifest, which has no screen rules at all.
+# See README.md.
+schema_version = 1
+id             = "aider"
+display_name   = "Aider"
+priority       = 50
+
+[detect]
+comm  = ["aider"]
+argv0 = ["aider"]
+
+[screen]
+enabled   = true
+fold_case = true
+lines     = 30
+
+# Every yes/no question Aider asks ends its bottom line with the choices and
+# the default answer, and waits there for a key. The first one a fresh Aider
+# 0.86.2 asks (testdata/screens/aider-0.86.2-openrouter-login.txt):
+#
+#   Login to OpenRouter or create a free account? (Y)es/(N)o [Yes]:
+[[screen.rule]]
+state    = "needs_input"
+priority = 30
+kind     = "question"
+message  = "Asks a yes/no question."
+region   = "bottom_non_empty_lines(1)"
+regex    = ['(?i)\(Y\)es/\(N\)o(?:/[^\[\n]*)?\s+\[(?:Yes|No)\]:\s*$']
+
+# The OpenRouter sign-in Aider starts when that question is answered yes (as
+# --yes-always does): it opens a browser and waits for the callback
+# (testdata/screens/aider-0.86.2-openrouter-browser.txt).
+[[screen.rule]]
+state    = "needs_input"
+priority = 20
+kind     = "auth"
+message  = "Waits for you to finish signing in to OpenRouter in a browser."
+all      = ["waiting up to 5 minutes for you to finish in the browser"]
