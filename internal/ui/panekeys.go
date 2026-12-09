@@ -178,7 +178,11 @@ func (pv *paneView) key(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 	if pv.disp.Mode() == input.ModePassthrough && pv.focusedExited() && !pv.isPrefix(k) {
 		// The agent is gone, so there is nothing for this key to reach. Sending
 		// it anyway failed in the backend for every keystroke and logged a
-		// warning per key. The status row already says what to do (exitBit).
+		// warning per key. The status row already says what to do (exitBit),
+		// and the one thing worth doing here is the restart it names.
+		if isRestartKey(k.String()) {
+			return paneStay, pv.restartFocused(pv.drawSize(pv.w, pv.h))
+		}
 		return paneStay, nil
 	}
 	ev := paneKeyEvent(k)
@@ -269,7 +273,7 @@ func (pv *paneView) split(a input.Action) (paneAction, tea.Cmd) {
 // happened, and the key that clears it away. Without the key it was a fact with
 // no way forward, and typing into the dead pane did nothing visible.
 func (pv *paneView) exitBit(pi session.PaneInfo) string {
-	return exitSummary(pi) + " · " + pv.prefixHint("x") + " closes it"
+	return exitSummary(pi) + " · r restarts it · " + pv.prefixHint("x") + " closes it"
 }
 
 // focusedExited reports whether the pane the keyboard points at has exited.
@@ -307,7 +311,7 @@ func (pv *paneView) closeCmd(sid session.ID, id session.PaneID) tea.Cmd {
 		return nil
 	}
 	if pv.mgr == nil {
-		pv.status = "no session manager: the pane view is read-only"
+		pv.status = "this view is read-only: hv is not connected to the agents"
 		return nil
 	}
 	last := pv.panesIn(sid) <= 1
@@ -349,6 +353,16 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 	case input.ActClosePane:
 		sid, id := pv.target()
 		return paneStay, pv.closeCmd(sid, id)
+
+	case input.ActRestart:
+		return paneStay, pv.restartFocused(pv.drawSize(pv.w, pv.h))
+
+	case input.ActResizeLeft, input.ActResizeDown, input.ActResizeUp, input.ActResizeRight:
+		// session.Manager has no call that moves a divider, so these keys
+		// reached nothing and said nothing. Until it has one, say so.
+		pv.status = "resizing a split is not supported yet: " + pv.prefixHint("z") + " zooms this pane"
+		pv.scr.dirty = true
+		return paneStay, nil
 
 	case input.ActZoom:
 		if pv.grid {
@@ -629,7 +643,7 @@ type paneSessionMsg struct {
 // reports back so the status bar can say what happened.
 func (pv *paneView) mgrCmd(verb string, fn func(context.Context) error) tea.Cmd {
 	if pv.mgr == nil {
-		pv.status = "no session manager: the pane view is read-only"
+		pv.status = "this view is read-only: hv is not connected to the agents"
 		return nil
 	}
 	return func() (msg tea.Msg) {

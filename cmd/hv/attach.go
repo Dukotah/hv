@@ -16,6 +16,8 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/charmbracelet/x/term"
+
 	"github.com/Dukotah/hv/internal/actions"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/remote"
@@ -77,6 +79,28 @@ func attachTo(c *daemon.Client, id string) int {
 	}
 	// Detaching is not stopping. Say so, or a user who just left the Console
 	// will assume they killed their agents and go looking for them.
+	if id == "" {
+		fmt.Fprintln(os.Stderr, "hv: left the Console; every agent keeps running (`hv ls`)")
+		return 0
+	}
 	fmt.Fprintf(os.Stderr, "hv: detached from %s; it keeps running (`hv ls`)\n", id)
 	return 0
+}
+
+// attachTarget is what `hv attach [want]` opens: a session id, or "" for the
+// Console's agent list. With no name and several sessions, a person at a
+// terminal gets the list to pick from — refusing and printing it made them
+// retype a name hv had just shown them. Without a terminal (a script, a pipe)
+// there is nobody to pick, so it stays an error and runAttach prints the list.
+func attachTarget(list []daemon.SessionInfo, want string, tty bool) (string, error) {
+	if want == "" && len(list) > 1 && tty {
+		return "", nil
+	}
+	return pickSession(list, want)
+}
+
+// interactive reports whether stdin and stdout are both a terminal, which is
+// what the Console needs to run.
+func interactive() bool {
+	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
 }

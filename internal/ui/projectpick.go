@@ -133,7 +133,7 @@ func (m *model) handleProjectsKey(cmd keyCmd) (tea.Model, tea.Cmd) {
 func (m *model) openProject(p projects.Project) (tea.Model, tea.Cmd) {
 	m.mode = modeList
 	if !m.ownsPanes() {
-		m.status = "no hv daemon: cannot start an agent from here"
+		m.status = "hv's background service is not running, so it cannot start an agent here: run hv new"
 		return m, nil
 	}
 	if sid, ok := m.owned[p.Name]; ok {

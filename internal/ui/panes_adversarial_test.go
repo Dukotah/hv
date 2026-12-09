@@ -220,7 +220,7 @@ func TestAPanicInTheManagerCostsAFrameNotTheShell(t *testing.T) {
 	if pv.err == nil {
 		t.Fatal("a panicking Manager was not reported in the status bar")
 	}
-	if !strings.Contains(out, "manager:") {
+	if !strings.Contains(out, "hv: session unavailable") {
 		t.Fatalf("the status bar does not say the Manager failed:\n%s", out)
 	}
 }
@@ -236,7 +236,7 @@ func TestManagerErrorOnEveryCallStillExplainsItself(t *testing.T) {
 	pv.setSize(60, 20)
 	pv.sync(context.Background())
 	out := ansi.Strip(pv.render())
-	for _, want := range []string{"cannot read session", "connection refused", "still running"} {
+	for _, want := range []string{"cannot reach agent", "connection refused", "still running"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("degraded screen does not mention %q:\n%s", want, out)
 		}
@@ -358,7 +358,7 @@ func TestCommandModeIsVisibleInTheStatusBar(t *testing.T) {
 	m := newFakeManager(t, 1, 80, 25)
 	pv := openView(t, m, 80, 25)
 	before := ansi.Strip(pv.render())
-	if !strings.Contains(before, "PASSTHROUGH") {
+	if !strings.Contains(before, "typing into demo") {
 		t.Fatalf("the status bar does not name the input mode:\n%s", before)
 	}
 	pv.key(keyPress(input.DefaultPrefix))

@@ -106,6 +106,7 @@ const (
 	ActSplitRight Action = "pane.split.right"
 	ActSplitDown  Action = "pane.split.down"
 	ActClosePane  Action = "pane.close"
+	ActRestart    Action = "pane.restart"
 	ActZoom       Action = "pane.zoom"
 	ActFocusLeft  Action = "focus.left"
 	ActFocusDown  Action = "focus.down"
@@ -216,7 +217,8 @@ func DefaultBindings() []Binding {
 		{Keys: []string{"|", "%"}, Modes: InCommand, Act: ActSplitRight, Desc: "split right"},
 		{Keys: []string{"-", `"`}, Modes: InCommand, Act: ActSplitDown, Desc: "split down"},
 		{Keys: []string{"x"}, Modes: InCommand, Act: ActClosePane, Desc: "close the focused pane"},
-		{Keys: []string{"z"}, Modes: InCommand, Act: ActZoom, Desc: "zoom the focused pane on/off"},
+		{Keys: []string{"r"}, Modes: InCommand, Act: ActRestart, Desc: "restart an agent that exited"},
+		{Keys: []string{"z"}, Modes: InCommand, Act: ActZoom, Desc: "zoom this pane on/off"},
 		{Keys: []string{"h", "left"}, Modes: InCommand, Act: ActFocusLeft, Desc: "focus left"},
 		{Keys: []string{"j", "down"}, Modes: InCommand, Act: ActFocusDown, Desc: "focus down"},
 		{Keys: []string{"k", "up"}, Modes: InCommand, Act: ActFocusUp, Desc: "focus up"},
@@ -231,13 +233,13 @@ func DefaultBindings() []Binding {
 		{Keys: []string{"ctrl+down"}, Modes: InCommand, Act: ActResizeDown, After: AfterStay, Desc: "resize down (repeats)"},
 		{Keys: []string{"ctrl+up"}, Modes: InCommand, Act: ActResizeUp, After: AfterStay, Desc: "resize up (repeats)"},
 		{Keys: []string{"ctrl+right"}, Modes: InCommand, Act: ActResizeRight, After: AfterStay, Desc: "resize right (repeats)"},
-		{Keys: []string{"n"}, Modes: InCommand, Act: ActNextSession, Desc: "next session"},
-		{Keys: []string{"p"}, Modes: InCommand, Act: ActPrevSession, Desc: "previous session"},
-		{Keys: []string{"w"}, Modes: InCommand, Act: ActConsole, Desc: "the Console (session list + Inbox)"},
-		{Keys: []string{"g"}, Modes: InCommand, Act: ActGrid, Desc: "grid: every agent on one screen, on/off"},
-		{Keys: []string{"d"}, Modes: InCommand, Act: ActDetach, Desc: "detach, leaving everything running"},
-		{Keys: []string{"["}, Modes: InCommand, Act: ActEnterCopy, After: AfterCopy, Desc: "scrollback / copy mode"},
-		{Keys: []string{"]"}, Modes: InCommand, Act: ActPasteClipboard, Desc: "how to paste (use your terminal's own paste key)"},
+		{Keys: []string{"n"}, Modes: InCommand, Act: ActNextSession, Desc: "next agent"},
+		{Keys: []string{"p"}, Modes: InCommand, Act: ActPrevSession, Desc: "previous agent"},
+		{Keys: []string{"w"}, Modes: InCommand, Act: ActConsole, Desc: "the agent list"},
+		{Keys: []string{"g"}, Modes: InCommand, Act: ActGrid, Desc: "all agents on one screen, on/off"},
+		{Keys: []string{"d"}, Modes: InCommand, Act: ActDetach, Desc: "same as w: the agent keeps running"},
+		{Keys: []string{"["}, Modes: InCommand, Act: ActEnterCopy, After: AfterCopy, Desc: "scroll back through history, copy"},
+		{Keys: []string{"]"}, Modes: InCommand, Act: ActPasteClipboard, Desc: "how to paste"},
 		{Keys: []string{"esc", "q"}, Modes: InCommand, Act: ActCancel, After: AfterExit, Desc: "back to the pane"},
 
 		// Copy mode: repetitive by nature, so bindings stay put by default.

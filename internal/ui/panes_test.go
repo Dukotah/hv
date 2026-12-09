@@ -850,7 +850,7 @@ func TestSessionWithNoPanesExplainsItself(t *testing.T) {
 	if !strings.Contains(out, "no panes") {
 		t.Fatalf("an empty session does not explain itself:\n%s", out)
 	}
-	if !strings.Contains(out, "Inbox") {
+	if !strings.Contains(out, "agent list") {
 		t.Fatalf("an empty session offers no way out:\n%s", out)
 	}
 	if rows := screenLines(pv.render()); len(rows) != 25 {

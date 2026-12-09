@@ -107,7 +107,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv new -d` | create the session and do **not** attach. Prints `<id>\t<name>`. |
 | `hv new -cols/-rows <n>` | initial grid. Default: the size of the terminal you are in. |
 | `hv ls` | list daemon-owned sessions. Never starts a daemon: asking what runs must not change what runs. |
-| `hv attach [name\|id]` | attach the console to one. No argument attaches the only session, or refuses and lists them. |
+| `hv attach [name\|id]` | attach the console to one. No argument attaches the only session; with several it opens the Console to pick from (in a script it lists them and exits `1`). |
 | `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |
@@ -178,21 +178,21 @@ under your hand never moves what `enter` is pointing at.
 | --- | --- |
 | `j` / `↓` / `ctrl+n` | move down |
 | `k` / `↑` / `ctrl+p` | move up |
-| `1-9` | jump straight to that row |
-| `enter` | open the agent (an hv pane, a background agent, or its tmux pane) |
-| `w` / `alt+w` | open the next agent waiting on you |
-| `n` | new session: an hv pane with a daemon, else a background agent |
-| `o` | open a project: pick a repository, get the agent in it |
-| `a` / `alt+g` | all agents on one screen (the grid) |
-| `,` | settings: skip permission prompts, mouse, banner |
-| `s` | stop the focused session |
-| `r` | respawn the focused session |
-| `/` | fuzzy filter on name + cwd |
+| `1-9` | jump to that row |
+| `enter` | open the agent |
+| `w` / `alt+w` | next agent waiting on you |
+| `n` | new agent here (pane, else background) |
+| `o` | pick a project, open its agent |
+| `a` / `alt+g` | all agents on one screen |
+| `,` | settings (prompts, mouse, banner) |
+| `s` | stop a background agent |
+| `r` | restart an agent that exited |
+| `/` | filter by name or folder |
 | `esc` | clear the filter |
-| `g` | group by bucket on/off |
+| `g` | group by state on/off |
 | `home` | first row |
 | `end` | last row |
-| `ctrl+r` | re-scan now |
+| `ctrl+r` | look for agents again |
 | `?` | this help |
 | `q` / `ctrl+c` | quit |
 
@@ -274,7 +274,8 @@ key, except where a row says it repeats.
 | `\|` / `%` | split right |
 | `-` / `"` | split down |
 | `x` | close the focused pane |
-| `z` | zoom the focused pane on/off |
+| `r` | restart an agent that exited |
+| `z` | zoom this pane on/off |
 | `h` / `←` | focus left |
 | `j` / `↓` | focus down |
 | `k` / `↑` | focus up |
@@ -285,13 +286,13 @@ key, except where a row says it repeats.
 | `ctrl+↓` | resize down (repeats) |
 | `ctrl+↑` | resize up (repeats) |
 | `ctrl+→` | resize right (repeats) |
-| `n` | next session |
-| `p` | previous session |
-| `w` | the Console (session list + Inbox) |
-| `g` | grid: every agent on one screen, on/off |
-| `d` | detach, leaving everything running |
-| `[` | scrollback / copy mode |
-| `]` | shows how to paste: use your terminal's own paste key (it arrives as one bracketed paste) |
+| `n` | next agent |
+| `p` | previous agent |
+| `w` | the agent list |
+| `g` | all agents on one screen, on/off |
+| `d` | same as w: the agent keeps running |
+| `[` | scroll back through history, copy |
+| `]` | how to paste: use your terminal's own paste key (it arrives as one bracketed paste) |
 | `esc` / `q` | back to the pane |
 
 Copy mode stays put between keys, because scrolling is repetitive:

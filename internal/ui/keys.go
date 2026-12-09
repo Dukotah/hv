@@ -153,34 +153,34 @@ var bindings = []binding{
 	{keys: []string{"j", "down", "ctrl+n"}, modes: inList, act: actDown, desc: "move down"},
 	{keys: []string{"k", "up", "ctrl+p"}, modes: inList, act: actUp, desc: "move up"},
 	{keys: digitKeys(), modes: inList, act: actMark, mark: true,
-		label: "1-9", desc: "jump straight to that row"},
+		label: "1-9", desc: "jump to that row"},
 	{keys: []string{"enter", "right"}, modes: inList, act: actActivate,
-		desc: "open the agent (an hv pane, a background agent, or its tmux pane)"},
+		desc: "open the agent"},
 	// The one question hv exists to answer, as one key: take me to whoever
 	// needs me. alt+w does the same from inside an agent (tabs.go).
 	{keys: []string{"w", "alt+w"}, modes: inList, act: actWaiting,
-		desc: "open the next agent waiting on you"},
+		desc: "next agent waiting on you"},
 	// Two doors, one key, and the help has to name both: with a daemon this
 	// starts a session hv OWNS and drops into its pane; without one it starts a
 	// background agent hv can only watch. See newsession.go.
 	{keys: []string{"n"}, modes: inList, act: actNew,
-		desc: "new session: an hv pane with a daemon, else a background agent"},
+		desc: "new agent here (pane, else background)"},
 	{keys: []string{"o"}, modes: inList, act: actProjects,
-		desc: "open a project: pick a repository, get the agent in it"},
+		desc: "pick a project, open its agent"},
 	{keys: []string{"a", "alt+g"}, modes: inList, act: actGrid,
-		desc: "all agents on one screen (the grid)"},
+		desc: "all agents on one screen"},
 	{keys: []string{","}, modes: inList, act: actSettings,
-		desc: "settings: skip permission prompts, mouse, banner"},
-	{keys: []string{"s"}, modes: inList, act: actStop, desc: "stop the focused session"},
-	{keys: []string{"r"}, modes: inList, act: actRespawn, desc: "respawn the focused session"},
-	{keys: []string{"/"}, modes: inList, act: actFilter, desc: "fuzzy filter on name + cwd"},
+		desc: "settings (prompts, mouse, banner)"},
+	{keys: []string{"s"}, modes: inList, act: actStop, desc: "stop a background agent"},
+	{keys: []string{"r"}, modes: inList, act: actRespawn, desc: "restart an agent that exited"},
+	{keys: []string{"/"}, modes: inList, act: actFilter, desc: "filter by name or folder"},
 	{keys: []string{"esc"}, modes: inList, act: actClear, desc: "clear the filter"},
-	{keys: []string{"g"}, modes: inList, act: actGroup, desc: "group by bucket on/off"},
+	{keys: []string{"g"}, modes: inList, act: actGroup, desc: "group by state on/off"},
 	// NOTE: "g" is the grouping toggle, so home/end carry top/bottom rather than
 	// a g-g chord, which would be the start of the modal layer Phase 1 refuses.
 	{keys: []string{"home"}, modes: inList, act: actTop, desc: "first row"},
 	{keys: []string{"end"}, modes: inList, act: actBottom, desc: "last row"},
-	{keys: []string{"ctrl+r"}, modes: inList, act: actRefresh, desc: "re-scan now"},
+	{keys: []string{"ctrl+r"}, modes: inList, act: actRefresh, desc: "look for agents again"},
 	{keys: []string{"?"}, modes: inList, act: actHelp, desc: "this help"},
 	{keys: []string{"q", "ctrl+c"}, modes: inList, act: actQuit, desc: "quit"},
 }

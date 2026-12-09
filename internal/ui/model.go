@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -128,6 +129,10 @@ type model struct {
 	setIdx      int
 	// pick is the new-agent box's choice of agent (agentpick.go).
 	pick agentPick
+	// path is the agents the empty list found on PATH, as of pathAt
+	// (firstrun.go).
+	path   onPath
+	pathAt time.Time
 
 	// sessions is the daemon's session list in tab order (tabs.go).
 	sessions []session.Info
@@ -358,6 +363,16 @@ func (m *model) mergeOwned() {
 	// Merged bucket by bucket rather than re-ranked, so the scanned rows keep
 	// exactly the order and wording the scan gave them.
 	added := rank.Inbox(extra, time.Now())
+	// These rows all say the same thing (state not read), so rank orders them
+	// by id, which put proj10 between proj01 and proj02. Tab order instead: the
+	// list then reads in the same order as the tab strip and alt+number.
+	tab := make(map[string]int, len(m.sessions))
+	for i, in := range m.sessions {
+		tab[string(in.ID)] = i
+	}
+	sort.SliceStable(added, func(i, j int) bool {
+		return tab[added[i].Session.ID] < tab[added[j].Session.ID]
+	})
 	out := make([]rank.Item, 0, len(base)+len(added))
 	placed := map[rank.Bucket]bool{}
 	for _, b := range bucketOrder {
@@ -395,7 +410,8 @@ func ownedRow(in session.Info) fleet.Session {
 		s.CWD, s.PID = p.Dir, p.Pid
 		switch {
 		case p.Exited:
-			s.StateReason = "agent exited · " + exitReason(p)
+			// The key first: a narrow row cuts the end, and the key is what to do.
+			s.StateReason = "r restarts · exited: " + exitReason(p)
 		case len(p.Command) > 0:
 			// Both separators: a Windows path read by a Linux build is still a path.
 			cmd := p.Command[0]
@@ -551,7 +567,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.panes != nil {
 			if msg.Err != nil {
 				m.panes.status = msg.Verb + " failed: " + startFailure(msg.Err)
-			} else {
+			} else if msg.Verb != "resize" {
+				// A resize is hv's own bookkeeping, sent after most actions;
+				// its success must not wipe what that action just said.
 				m.panes.status = ""
 			}
 			if msg.Ended != "" {
@@ -574,6 +592,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.panes.sync(context.Background())
 		}
 		return m, nil
+
+	case restartMsg:
+		return m, m.applyRestart(msg)
 
 	case restoredMsg:
 		m.restoring = false
@@ -909,7 +930,17 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case actRespawn:
 		it, ok := focusedItem(items, m.focusID)
-		if !ok || !m.haveRunner() {
+		if !ok {
+			return m, nil
+		}
+		// An agent hv runs is restarted in its own pane (restart.go); only a
+		// background agent goes through the Runner's respawn.
+		if sid, mine := m.ownedSession(it.Session); mine && m.ownsPanes() {
+			if cmd, done := m.restartFromList(sid); done {
+				return m, cmd
+			}
+		}
+		if !m.haveRunner() {
 			return m, nil
 		}
 		s := it.Session
@@ -998,7 +1029,7 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if err != nil {
 			cwd = "."
 		}
-		m.status = "starting session in " + cwd + "..."
+		m.status = "starting an agent in " + cwd + "..."
 		return m, m.runnerCmd("new", "", func(ctx context.Context) (string, error) {
 			return m.runner.New(ctx, cwd, prompt)
 		})

@@ -253,8 +253,12 @@ func (m *model) renderEmpty(width, height int) string {
 	}
 	for _, d := range detail {
 		out = append(out, "")
-		for _, l := range wrapPlain(d, width) {
-			out = append(out, styDim.Render(l))
+		// A detail may hold several lines that belong together (firstRun's
+		// two keys); each is wrapped on its own.
+		for _, part := range strings.Split(d, "\n") {
+			for _, l := range wrapPlain(part, width) {
+				out = append(out, styDim.Render(l))
+			}
 		}
 	}
 	return lines(out, height)
@@ -268,7 +272,7 @@ func (m *model) emptyReason() (string, []string) {
 	case m.filter != "":
 		d := []string{"press esc to clear the filter."}
 		if hidden > 0 {
-			d = []string{fmt.Sprintf("%d session(s) are hidden by it. press esc to clear the filter.", hidden)}
+			d = []string{fmt.Sprintf("%d agent(s) are hidden by it. press esc to clear the filter.", hidden)}
 		}
 		return "nothing matches /" + m.filter, d
 
@@ -278,22 +282,19 @@ func (m *model) emptyReason() (string, []string) {
 		// be a lie.
 		return "discovery failed, so hv cannot tell you anything.", []string{
 			m.scanErr.Error(),
-			"hv asks Claude Code and the process table who is running.",
+			"hv asks Claude Code and the process list which agents are running.",
 			"check that your agent CLI (for example `claude`) is on your PATH,",
 			"and, for Claude Code, that `claude agents --json --all` prints something.",
 			"ctrl+r retries. q quits.",
 		}
 
 	case m.lastOK.IsZero():
-		return "scanning for agent sessions...", []string{
-			"hv is asking Claude Code and the process table who is running.",
+		return "looking for agents...", []string{
+			"hv is checking which agents are running on this machine.",
 		}
 
 	default:
-		return "no agent sessions are running.", []string{
-			"nothing is waiting on you.",
-			"press n to start one in this directory, ctrl+r to re-scan, ? for keys.",
-		}
+		return firstRun(m.agentsOnPath(), m.ownsPanes())
 	}
 }
 
@@ -544,8 +545,8 @@ func (m *model) renderPreview(width, height int) string {
 	_, mine := m.ownedSession(s)
 	switch {
 	case mine:
-		bodyLines = wrapPlain("Running in an hv pane. Press enter to open it; "+
-			"ctrl+] then d brings you back here and leaves it running.", width)
+		bodyLines = wrapPlain("Running in hv. Press enter to open it; "+
+			"alt+0 (or ctrl+] then w) brings you back here and leaves it running.", width)
 		for i := range bodyLines {
 			bodyLines[i] = styText.Render(bodyLines[i])
 		}
@@ -585,11 +586,11 @@ func (m *model) renderPreview(width, height int) string {
 // same slice mapKey resolves against, so the help cannot describe a key that does
 // not work.
 func (m *model) renderHelp(width, height int) string {
-	out := []string{styTitle.Render(truncate("keys", width)), ""}
-	for _, l := range helpLines() {
-		out = append(out, styText.Render(truncate(l, width)))
+	out := []string{styTitle.Render(truncate("keys in the agent list", width)), ""}
+	for _, l := range flowHelp(consoleHelpEntries(), width, height-4) {
+		out = append(out, styText.Render(l))
 	}
-	out = append(out, "", styDim.Render(truncate("? or esc closes this. keys are generated from hv's keymap table.", width)))
+	out = append(out, "", styDim.Render(truncate("? or esc closes this", width)))
 	return lines(out, height)
 }
 

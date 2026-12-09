@@ -139,9 +139,9 @@ func (pv *paneView) renderTabs() string {
 	rightStyle := styDim
 	switch pv.mode() {
 	case input.ModeCommand:
-		right, rightStyle = "COMMAND · press a key, ? lists them", styBand
+		right, rightStyle = pv.modeWords(), styBand
 	case input.ModeCopy:
-		right, rightStyle = "SCROLLBACK", styBlocked
+		right, rightStyle = pv.modeWords(), styBlocked
 	}
 	// Another agent waiting on you is the one thing worth saying from inside
 	// this one, with the key that goes there. It outranks the help hint when
@@ -257,7 +257,21 @@ func (pv *paneView) renderTabs() string {
 	case pv.grid && pv.gridHidden > 0:
 		// Short, because it shares the row with the tabs and was the first
 		// thing cut ("8…" on an 80-column window).
-		bits = append(bits, fmt.Sprintf("+%d not shown: alt+number", pv.gridHidden))
+		// The longest wording that fits: cut to "+…" it said nothing (seen at
+		// 80 columns with a dozen agents).
+		hidden := fmt.Sprintf("+%d", pv.gridHidden)
+		if displayWidth(hidden)+1 > budget-x && right != "" {
+			// Which agents are off screen outranks the help hint.
+			budget += 1 + displayWidth(right)
+			right = ""
+		}
+		for _, v := range []string{hidden + " not shown: alt+number", hidden + " not shown", hidden + " more"} {
+			if displayWidth(v)+1 <= budget-x {
+				hidden = v
+				break
+			}
+		}
+		bits = append(bits, hidden)
 	case pv.grid:
 	case len(pv.slots) > 1:
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
@@ -268,7 +282,7 @@ func (pv *paneView) renderTabs() string {
 		}
 	}
 	if pv.err != nil {
-		bits = append(bits, "manager: "+pv.err.Error())
+		bits = append(bits, "hv: "+pv.err.Error())
 	}
 	if fill := budget - x; fill > 0 {
 		mid := ""

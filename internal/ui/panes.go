@@ -73,6 +73,7 @@ type paneSlot struct {
 	id      session.PaneID
 	sid     session.ID  // the session this pane belongs to
 	caption string      // grid: the agent's name, shown instead of the pane title
+	name    string      // the session's name, which the border label leads with
 	outer   pane.Region // including the border
 	content pane.Region // inside the border: where cells go
 	be      pane.PaneBackend
@@ -524,7 +525,7 @@ func (pv *paneView) buildSlots() bool {
 			// Hidden behind a zoom, per layout.Tree.Geometry.
 			continue
 		}
-		s := paneSlot{id: pi.ID, sid: pv.sid, outer: r, content: borderInset(r), info: pi}
+		s := paneSlot{id: pi.ID, sid: pv.sid, name: pv.info.Name, outer: r, content: borderInset(r), info: pi}
 		if pv.mgr != nil {
 			s.be = pv.managerBackend(pi.ID)
 		}
@@ -552,7 +553,7 @@ func sameSlots(a, b []paneSlot) bool {
 		return false
 	}
 	for i := range a {
-		if a[i].id != b[i].id || a[i].caption != b[i].caption || a[i].outer != b[i].outer || a[i].be != b[i].be ||
+		if a[i].id != b[i].id || a[i].caption != b[i].caption || a[i].name != b[i].name || a[i].outer != b[i].outer || a[i].be != b[i].be ||
 			a[i].cols != b[i].cols || a[i].rows != b[i].rows {
 			return false
 		}
@@ -791,24 +792,13 @@ var (
 	heavyBox = boxGlyphs{"━", "┃", "┏", "┓", "┗", "┛"}
 )
 
-// paneLabel is the border caption: the pane's number, its title, and — the part
-// that must never be dropped — why it exited, if it did.
+// paneLabel is the border caption: which agent this is, and — the part that
+// must never be dropped — why it exited, if it did. See paneName for the first.
 func paneLabel(s paneSlot, focused bool) string {
 	parts := []string{}
 	title := s.caption
 	if title == "" {
-		title = s.info.Title
-	}
-	if title == "" {
-		if t, ok := s.be.(interface{ Title() string }); ok && s.be != nil {
-			title = t.Title()
-		}
-	}
-	if title == "" && len(s.info.Command) > 0 {
-		title = s.info.Command[0]
-	}
-	if title == "" {
-		title = string(s.id)
+		title = paneName(s)
 	}
 	parts = append(parts, title)
 	if s.info.Exited {
@@ -887,7 +877,7 @@ func exitSummary(pi session.PaneInfo) string {
 // never leaves the rectangle blank: a blank pane reads as a working pane with
 // nothing in it, which is the one thing it is not.
 func (pv *paneView) paintMissing(s paneSlot) {
-	why := "no backend: this pane is not rendered in-process"
+	why := "this pane cannot be drawn here"
 	if s.info.Exited {
 		why = exitSummary(s.info)
 	}
@@ -900,16 +890,16 @@ func (pv *paneView) paintMissing(s paneSlot) {
 
 func (pv *paneView) emptyLines() []string {
 	if pv.sid == "" {
-		return []string{"no session", "pick one in the Inbox: " + pv.prefixHint("w")}
+		return []string{"no agent open", "pick one in the agent list: " + pv.prefixHint("w")}
 	}
 	if !pv.primed && pv.err != nil {
-		return []string{"cannot read session " + string(pv.sid), pv.err.Error(),
-			"the panes are still running; " + pv.prefixHint("w") + " for the Inbox"}
+		return []string{"cannot reach agent " + string(pv.sid), pv.err.Error(),
+			"it is still running; " + pv.prefixHint("w") + " for the agent list"}
 	}
 	return []string{
-		"session " + pv.sessionLabel() + " has no panes",
+		pv.sessionLabel() + " has no panes left",
 		pv.prefixHint("|") + " splits right · " + pv.prefixHint("-") + " splits down",
-		pv.prefixHint("w") + " goes back to the Inbox",
+		pv.prefixHint("w") + " goes back to the agent list",
 	}
 }
 
@@ -1005,7 +995,6 @@ func (pv *paneView) renderStatus() string {
 	if len(pv.tabs) > 0 && pv.w >= 40 {
 		return pv.renderTabs()
 	}
-	mode := strings.ToUpper(pv.mode().String())
 	left := "hv · " + pv.sessionLabel()
 	var bits []string
 	if len(pv.slots) > 1 {
@@ -1026,12 +1015,20 @@ func (pv *paneView) renderStatus() string {
 		bits = append(bits, pv.status)
 	}
 	if pv.err != nil {
-		bits = append(bits, "manager: "+pv.err.Error())
+		bits = append(bits, "hv: "+pv.err.Error())
 	}
-	right := mode + " · " + pv.prefixHint("?") + " keys"
+	right := pv.modeWords()
 	mid := strings.Join(bits, " · ")
 	if mid != "" {
 		left += " · " + mid
+	}
+	// The right half names the agent when the keys are going to it; the left
+	// need not say it twice unless it is all that fits.
+	if pv.mode() == input.ModePassthrough && pv.w >= displayWidth(right)+12 {
+		left = "hv"
+		if mid != "" {
+			left += " · " + mid
+		}
 	}
 
 	style := styDim
@@ -1068,12 +1065,12 @@ func (pv *paneView) renderHelp() string {
 	// terminal wraps it, which pushes the whole overlay down by a row and
 	// scrolls its last binding off the bottom. The user opened `?` because
 	// they were already lost.
-	head := styTitle.Render(truncate("hv · panes · "+pv.keymap.Prefix.Pretty()+" then:", pv.w))
+	head := styTitle.Render(truncate("hv's keys: press "+pv.keymap.Prefix.Pretty()+", then one of these", pv.w))
 	out := []string{head, ""}
-	for _, l := range pv.keymap.HelpLines(input.ModeCommand) {
-		out = append(out, styText.Render(truncate(l, pv.w)))
+	for _, l := range flowHelp(pv.helpEntries(), pv.w, pv.h-4) {
+		out = append(out, styText.Render(l))
 	}
-	out = append(out, "", styDim.Render(truncate("any other key returns to the pane", pv.w)))
+	out = append(out, "", styDim.Render(truncate("press any key to go back", pv.w)))
 	return lines(out, pv.h)
 }
 
