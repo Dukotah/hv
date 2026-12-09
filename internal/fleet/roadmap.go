@@ -16,8 +16,9 @@ package fleet
 //     which is mapped to StateNeedsInput and is load-bearing: if a Claude Code
 //     release renames it, the unrecognised value surfaces as "hv does not
 //     recognise X" rather than silence.
-//   - Process discovery exists for Linux (/proc, procfs.go) and Windows
-//     (procs_windows.go). Other platforms degrade to the sources that work.
+//   - Process discovery exists for Linux (/proc, procfs.go), Windows
+//     (procs_windows.go) and macOS (sysctl, procs_darwin.go). Other platforms
+//     degrade to the sources that work.
 //   - Session.LastChange is never stamped by a source; Merge only moves it
 //     forward. The scan loop should stamp it on a state transition.
 //   - "pid:<n>" is stable only for the life of a process. Before ack/snooze is

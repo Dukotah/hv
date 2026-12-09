@@ -46,18 +46,32 @@ jobs:
         run: go vet ./...
       - name: build
         run: go build ./cmd/hv ./cmd/hv-awake
+      # Gating on all three. Tests that bind a unix socket take their directory
+      # from internal/testsock, because t.TempDir() under macOS's long $TMPDIR
+      # overruns the 104-byte sun_path limit.
       - name: test
-        if: runner.os != 'macOS'
         run: go test ./...
-      # macOS is built and vetted on every run, but its tests have never been run
-      # on a Mac by a maintainer. Known risk: unix-socket tests put sockets under
-      # t.TempDir(), and macOS's long $TMPDIR can exceed the 104-byte sun_path
-      # limit. Reported, not gating, until someone has made them pass on a Mac;
-      # then delete this step's continue-on-error and the `if` above.
-      - name: test (best effort)
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        run: go test ./...
+      # Proves the shipped binary starts and answers on each OS without a
+      # daemon: `version` and `status` touch no agents, and `-json` runs one
+      # real discovery scan (on macOS, the sysctl process reader). A separate
+      # HV_INSTANCE keeps it off any daemon the runner might have.
+      - name: smoke (the binary starts)
+        shell: bash
+        env:
+          HV_INSTANCE: ci-smoke
+        run: |
+          set -euo pipefail
+          hv="$RUNNER_TEMP/hv$(go env GOEXE)"
+          go build -o "$hv" ./cmd/hv
+          "$hv" version
+          out="$("$hv" status)"
+          echo "$out"
+          [ "$out" = "no hv daemon running" ] || { echo "::error::hv status without a daemon said: $out"; exit 1; }
+          "$hv" -json 2> "$RUNNER_TEMP/scan.err" > /dev/null
+          cat "$RUNNER_TEMP/scan.err"
+          if grep -q "not implemented" "$RUNNER_TEMP/scan.err"; then
+            echo "::error::a discovery source is not implemented on ${{ runner.os }}"; exit 1
+          fi
 
   race:
     name: race (ubuntu-latest)

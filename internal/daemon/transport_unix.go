@@ -9,7 +9,9 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -68,6 +70,9 @@ func (t unixTransport) Listen(ctx context.Context, ep Endpoint) (net.Listener, e
 	if ep.Addr == "" {
 		return nil, errors.New("daemon: empty endpoint")
 	}
+	if err := checkSocketPath(ep.Addr); err != nil {
+		return nil, err
+	}
 	if err := t.clearStale(ctx, ep); err != nil {
 		return nil, err
 	}
@@ -115,6 +120,9 @@ func (unixTransport) Dial(ctx context.Context, ep Endpoint) (net.Conn, error) {
 	if ep.Addr == "" {
 		return nil, errors.New("daemon: empty endpoint")
 	}
+	if err := checkSocketPath(ep.Addr); err != nil {
+		return nil, err
+	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", ep.Addr)
 	if err != nil {
@@ -124,6 +132,30 @@ func (unixTransport) Dial(ctx context.Context, ep Endpoint) (net.Conn, error) {
 		return nil, fmt.Errorf("daemon: dial %s: %w", ep.Addr, err)
 	}
 	return conn, nil
+}
+
+// maxSocketPath is the longest socket path the kernel accepts: sun_path less
+// its terminator, so 103 bytes on macOS and the BSDs and 107 on Linux (which
+// would take 108 unterminated; one byte of caution costs nothing).
+var maxSocketPath = len(syscall.RawSockaddrUnix{}.Path) - 1
+
+// checkSocketPath refuses a path that cannot fit in sockaddr_un, by name.
+//
+// The kernel's own answer is EINVAL, which surfaced as "bind: invalid
+// argument" — true, and useless to someone whose $TMPDIR is the reason. hv
+// does not quietly move the socket somewhere shorter instead: the endpoint is
+// how every client finds its daemon, and a path that depends on which fallback
+// fired is a second daemon waiting to happen (or, worse, a test landing on the
+// user's real one). Default paths fit with room to spare — on macOS
+// /var/folders/xx/<28>/T/hv-<uid>/hv-<32-byte instance>.sock is under 100
+// bytes — so this fires only for an unusually long TMPDIR or XDG_RUNTIME_DIR.
+func checkSocketPath(addr string) error {
+	if len(addr) <= maxSocketPath {
+		return nil
+	}
+	return fmt.Errorf("daemon: socket path %s is too long for a unix socket on %s (%d bytes, at most %d): "+
+		"set TMPDIR or XDG_RUNTIME_DIR to a shorter directory, or use a shorter %s",
+		addr, runtime.GOOS, len(addr), maxSocketPath, InstanceEnv)
 }
 
 func isConnRefused(err error) bool {

@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/testsock"
 )
 
 // fakeDaemonPID is the pid both images report. It is not this process's pid on
@@ -130,7 +131,7 @@ func runUpgrade(t *testing.T, args ...string) (int, string) {
 // the next time this command reports a real loss they have been taught to
 // discount it.
 func TestUpgradeWaitsForTheOldImageToGoBeforeJudgingWhoAnswered(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", testsock.Dir(t))
 	oldStart := time.Now().Add(-time.Minute)
 	newStart := time.Now()
 
@@ -165,7 +166,7 @@ func TestUpgradeWaitsForTheOldImageToGoBeforeJudgingWhoAnswered(t *testing.T) {
 // afterwards, the daemon that owned the panes is gone and so are they. "The
 // daemon answered" must never be allowed to stand in for "your work survived".
 func TestUpgradeReportsTheAgentsAsLostWhenADifferentDaemonAnswers(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", testsock.Dir(t))
 	var first *fakeImage
 	first = startFakeImage(t, fakeDaemonPID, time.Now().Add(-time.Minute), 2, func() {
 		time.Sleep(100 * time.Millisecond)
@@ -191,7 +192,7 @@ func TestUpgradeReportsTheAgentsAsLostWhenADifferentDaemonAnswers(t *testing.T) 
 // invites them to go hunting, and being told nothing invites them to believe
 // they are running new code when they are not.
 func TestUpgradeSaysThePanesAreUntouchedWhenTheDaemonNeverReexecs(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", testsock.Dir(t))
 	// Accepts the request and then simply carries on, which is what the abort
 	// path leaves behind.
 	startFakeImage(t, fakeDaemonPID, time.Now().Add(-time.Minute), 1, nil)

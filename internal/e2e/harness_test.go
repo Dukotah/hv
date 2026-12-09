@@ -18,6 +18,7 @@ import (
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/pane"
 	"github.com/Dukotah/hv/internal/session"
+	"github.com/Dukotah/hv/internal/testsock"
 )
 
 // ---------------------------------------------------------------------------
@@ -142,10 +143,10 @@ func testEndpoint(t *testing.T) daemon.Endpoint {
 	if runtime.GOOS == "windows" {
 		return daemon.Endpoint{Addr: fmt.Sprintf(`\\.\pipe\hv-e2e-%d-%s`, os.Getpid(), sanitizeName(t.Name()))}
 	}
-	// A unix socket path is capped near 104 bytes, and t.Name() can be long once
-	// subtests are nested, so the file name is fixed and the directory is the
-	// unique part.
-	return daemon.Endpoint{Addr: filepath.Join(t.TempDir(), "hv.sock")}
+	// A unix socket path is capped near 104 bytes, and t.TempDir() embeds
+	// t.Name() (under macOS's already long $TMPDIR), so the directory comes
+	// from testsock and the file name is fixed.
+	return daemon.Endpoint{Addr: testsock.Path(t, "hv.sock")}
 }
 
 func sanitizeName(s string) string {

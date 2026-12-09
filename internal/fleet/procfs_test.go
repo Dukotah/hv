@@ -89,8 +89,8 @@ func TestReadBootTime(t *testing.T) {
 // which is the only way to assert the pieces compose: pid discovery, the three
 // per-process files, the boot-relative start time and the pid ordering.
 func TestListProcsFromFakeProcfs(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a fake /proc tree cannot be read by a reader that is compiled out on Windows")
+	if runtime.GOOS != "linux" {
+		t.Skip("the /proc reader runs only on Linux; elsewhere listProcs and childMap read the platform table")
 	}
 	dir := fakeProcRoot(t)
 	writeProcFile(t, dir, "stat", "btime 1700000000\n")
@@ -143,8 +143,8 @@ func TestListProcsHonoursContext(t *testing.T) {
 }
 
 func TestChildMapFromFakeProcfs(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a fake /proc tree cannot be read by a reader that is compiled out on Windows")
+	if runtime.GOOS != "linux" {
+		t.Skip("the /proc reader runs only on Linux; elsewhere listProcs and childMap read the platform table")
 	}
 	dir := fakeProcRoot(t)
 	for pid, ppid := range map[int]int{904: 1, 922: 904, 1000: 922, 1001: 922} {

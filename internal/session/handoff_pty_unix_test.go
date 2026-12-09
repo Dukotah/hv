@@ -256,7 +256,8 @@ func TestAnAdoptedPtyMasterCanStillBeFenced(t *testing.T) {
 // a console shows a live agent that is gone.
 func TestAPaneTheOldImageAlreadyReapedDoesNotWedgeTheNewOne(t *testing.T) {
 	// A pid that is ours and already reaped: wait4 answers ECHILD for it.
-	done := exec.Command("/bin/true")
+	// "true" from PATH, not /bin/true: macOS has only /usr/bin/true.
+	done := exec.Command("true")
 	if err := done.Start(); err != nil {
 		t.Fatal(err)
 	}

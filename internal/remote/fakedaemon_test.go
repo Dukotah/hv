@@ -20,7 +20,6 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -30,6 +29,7 @@ import (
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/layout"
 	"github.com/Dukotah/hv/internal/pane"
+	"github.com/Dukotah/hv/internal/testsock"
 )
 
 // fakeDaemon serves exactly one connection and answers verbs from handlers the
@@ -374,7 +374,7 @@ func eventually(t *testing.T, what string, timeout time.Duration, cond func() bo
 func testEndpoint(t *testing.T) daemon.Endpoint {
 	t.Helper()
 	if runtime.GOOS != "windows" {
-		return daemon.Endpoint{Addr: filepath.Join(t.TempDir(), "hv.sock")}
+		return daemon.Endpoint{Addr: testsock.Path(t, "hv.sock")}
 	}
 	// Pipe names are a flat namespace with a length limit, so the test name is
 	// trimmed and stripped of the characters a name may not carry.
