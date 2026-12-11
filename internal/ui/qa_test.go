@@ -375,3 +375,20 @@ func TestAnAgentHvRunsIsCalledByItsSessionName(t *testing.T) {
 		t.Fatalf("label of a foreign row = %q", got)
 	}
 }
+
+// Symptom (playtest): two agents waiting, the cursor on the top one (the
+// longest wait, where it sits after alt+0 from it); w opened the OTHER one,
+// and the "1" typed next approved a plan nobody had read yet.
+func TestWOpensTheLongestWaitNotTheOneAfterTheCursor(t *testing.T) {
+	items := []rank.Item{
+		{Session: fleet.Session{ID: "a"}, Bucket: rank.BucketBlocked},
+		{Session: fleet.Session{ID: "b"}, Bucket: rank.BucketBlocked},
+		{Session: fleet.Session{ID: "c"}, Bucket: rank.BucketDone},
+	}
+	if id, ok := firstWaitingRow(items); !ok || id != "a" {
+		t.Fatalf("w opens %q, want a (the longest wait)", id)
+	}
+	if _, ok := firstWaitingRow(items[2:]); ok {
+		t.Fatal("w found a waiting agent where none waits")
+	}
+}

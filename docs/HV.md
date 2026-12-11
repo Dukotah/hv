@@ -239,7 +239,7 @@ under your hand never moves what `enter` is pointing at.
 | `k` / `↑` / `ctrl+p` | move up |
 | `1-9` | jump to that row |
 | `enter` | open the agent |
-| `w` / `alt+w` | next agent waiting on you |
+| `w` / `alt+w` | the agent waiting on you longest |
 | `n` | new agent here (pane, else background) |
 | `o` | pick a project, open its agent |
 | `a` / `alt+g` | all agents on one screen |

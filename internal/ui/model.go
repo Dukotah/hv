@@ -901,7 +901,7 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case actWaiting:
-		id, ok := nextWaitingRow(items, m.focusID)
+		id, ok := firstWaitingRow(items)
 		if !ok {
 			m.status = "nothing is waiting on you"
 			return m, nil
@@ -1113,12 +1113,15 @@ func (m *model) activate() tea.Cmd {
 	}
 }
 
-// nextWaitingRow is the next row waiting on the user after the focused one,
-// wrapping, so pressing w again walks through all of them.
-func nextWaitingRow(items []rank.Item, focusID string) (string, bool) {
-	at := indexOfID(items, focusID)
-	for i := 1; i <= len(items); i++ {
-		it := items[((at+i)%len(items)+len(items))%len(items)]
+// firstWaitingRow is the agent that has waited on the user longest: the first
+// waiting row, since the Inbox ranks the longest wait first. `w` in the list
+// opens it whatever row is selected. It used to open the next waiting row
+// AFTER the selection, so with the cursor on the top waiting agent — where it
+// sits after alt+0 from that agent — `w` skipped the agent that had waited
+// longest and the user answered a different prompt than the one they meant
+// to. Walking from one waiting agent to the next is alt+w inside an agent.
+func firstWaitingRow(items []rank.Item) (string, bool) {
+	for _, it := range items {
 		if it.Bucket == rank.BucketBlocked {
 			return it.Session.ID, true
 		}
