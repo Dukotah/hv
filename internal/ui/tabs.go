@@ -42,9 +42,10 @@ const (
 
 // paneTab is one agent in the tab strip.
 type paneTab struct {
-	sid    session.ID
-	name   string
-	bucket rank.Bucket
+	sid      session.ID
+	name     string
+	bucket   rank.Bucket
+	exitMark string
 }
 
 type tabHit struct {
@@ -110,7 +111,20 @@ func (m *model) buildTabs() []paneTab {
 		if name == "" {
 			name = string(s.ID)
 		}
-		out = append(out, paneTab{sid: s.ID, name: name, bucket: state[s.ID]})
+		t := paneTab{sid: s.ID, name: name, bucket: state[s.ID]}
+		// The fleet's finished bucket cannot distinguish task completion from
+		// a dead process. The focused pane is authoritative about its own exit.
+		if p, ok := gridPane(s); ok && p.Exited {
+			switch {
+			case p.ExitCode > 0 || p.ExitErr != "":
+				t.exitMark = "✗"
+			case p.ExitCode == 0:
+				t.exitMark = "✓"
+			default:
+				t.exitMark = "?"
+			}
+		}
+		out = append(out, t)
 	}
 	return out
 }
@@ -192,13 +206,17 @@ func (pv *paneView) renderTabs() string {
 	for i, t := range pv.tabs {
 		mark := ""
 		st := styTabIdle
-		switch t.bucket {
-		case rank.BucketBlocked:
-			mark, st = " !", styBlocked
-		case rank.BucketWorking:
-			mark = " ●"
-		case rank.BucketDone:
-			mark = " ✓"
+		if t.exitMark != "" {
+			mark = " " + t.exitMark
+		} else {
+			switch t.bucket {
+			case rank.BucketBlocked:
+				mark, st = " !", styBlocked
+			case rank.BucketWorking:
+				mark = " ●"
+			case rank.BucketDone:
+				mark = " ✓"
+			}
 		}
 		if t.sid == pv.sid {
 			st, cur = styTabCur, i

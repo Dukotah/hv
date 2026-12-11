@@ -81,6 +81,8 @@ const (
 	actGrid     action = "grid"     // every agent on one screen
 	actStop     action = "stop"
 	actRespawn  action = "respawn"
+	actRestore  action = "restore"
+	actForget   action = "forget"
 	actFilter   action = "filter"      // open the filter box
 	actGroup    action = "group"       // toggle bucket grouping
 	actHelp     action = "help"        // toggle help overlay
@@ -173,6 +175,10 @@ var bindings = []binding{
 		desc: "settings (prompts, mouse, banner)"},
 	{keys: []string{"s"}, modes: inList, act: actStop, desc: "stop a background agent"},
 	{keys: []string{"r"}, modes: inList, act: actRespawn, desc: "restart an agent that exited"},
+	{keys: []string{"R", "shift+r"}, modes: inList, act: actRestore,
+		label: "R", desc: "restore agents from last time (if any)"},
+	{keys: []string{"X", "shift+x"}, modes: inList, act: actForget,
+		label: "X", desc: "forget agents from last time (if any)"},
 	{keys: []string{"/"}, modes: inList, act: actFilter, desc: "filter by name or folder"},
 	{keys: []string{"esc"}, modes: inList, act: actClear, desc: "clear the filter"},
 	{keys: []string{"g"}, modes: inList, act: actGroup, desc: "group by state on/off"},

@@ -869,21 +869,24 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modePrompt && m.handleAgentPickKey(key.String()) {
 		return m, nil
 	}
-	if m.mode == modeList && len(m.lostShown()) > 0 {
-		switch key.String() {
-		case "R", "shift+r":
+	cmd := mapKey(key.String(), key.Key().Text, m.mode)
+	switch cmd.Action {
+	case actRestore:
+		if len(m.lostShown()) > 0 {
 			return m, m.restoreCmd()
-		case "X", "shift+x":
+		}
+		return m, nil
+	case actForget:
+		if len(m.lostShown()) > 0 {
 			n := len(m.lost)
 			m.lost = nil
 			m.status = fmt.Sprintf("forgot %d agent(s) from last time", n)
 			if err := roster.Forget(); err != nil {
 				m.status = "could not forget them: " + err.Error()
 			}
-			return m, nil
 		}
+		return m, nil
 	}
-	cmd := mapKey(key.String(), key.Key().Text, m.mode)
 	if m.mode == modeProjects {
 		return m.handleProjectsKey(cmd)
 	}
