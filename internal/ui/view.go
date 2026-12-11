@@ -392,7 +392,7 @@ func (m *model) renderRow(it rank.Item, width int, focused bool, mark int) strin
 		markStr = styDim.Render(fmt.Sprintf("%d ", mark))
 	}
 
-	name := rowLabel(s)
+	name := m.label(s)
 	kind := kindShort(s)
 	if _, mine := m.ownedSession(s); mine {
 		kind = "hv"
@@ -522,7 +522,7 @@ func (m *model) renderPreview(width, height int) string {
 	s := it.Session
 
 	head := make([]string, 0, 8)
-	for _, l := range wrapLimit(rowLabel(s), width, 3) {
+	for _, l := range wrapLimit(m.label(s), width, 3) {
 		head = append(head, styTitle.Render(l))
 	}
 	for _, l := range wrapLimit(s.CWD, width, 2) {

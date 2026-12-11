@@ -295,6 +295,22 @@ func (m *model) leavePanes() {
 	}
 }
 
+// label is what the Console calls a row: for an agent hv runs, the session's
+// own name — the one its tab, `hv ls`, `hv attach` and `hv status` use —
+// rather than the title Claude Code gives its conversation ("pt-alpha-c2",
+// "rename-greet-user-to-greet"), which changed under the user mid-session and
+// matched nothing else on the screen. Anything else keeps rowLabel.
+func (m *model) label(s fleet.Session) string {
+	if sid, ok := m.ownedSession(s); ok {
+		for _, in := range m.sessions {
+			if in.ID == sid && in.Name != "" {
+				return in.Name
+			}
+		}
+	}
+	return rowLabel(s)
+}
+
 // ownedSession maps a fleet row onto an hv-owned session, if it is one.
 //
 // A fleet row and a Manager session are discovered by different means and need
@@ -1073,7 +1089,7 @@ func (m *model) activate() tea.Cmd {
 	// away for one of those would mean hv emulating nothing and the user losing
 	// the Console, which is the regression roadmap item 2b warns about.
 	if sid, ok := m.ownedSession(s); ok {
-		m.status = "attached to " + rowLabel(s)
+		m.status = "attached to " + m.label(s)
 		m.enterPanes(sid)
 		return tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd())
 	}
@@ -1084,7 +1100,7 @@ func (m *model) activate() tea.Cmd {
 	switch {
 	case s.Kind == fleet.KindBackground && s.Attachable:
 		m.attaching = true
-		m.status = "attaching to " + rowLabel(s) + "..."
+		m.status = "attaching to " + m.label(s) + "..."
 		return m.attachCmd(s)
 	case s.TmuxTarget != "":
 		m.status = "jumping to " + s.TmuxTarget + "..."

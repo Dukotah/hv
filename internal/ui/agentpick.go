@@ -117,7 +117,10 @@ func withAgentLabel(name string, s fleet.Session, width int) string {
 	}
 	tag := " · " + label
 	room := width - displayWidth(tag)
-	if room < 6 {
+	// The name is the row's identity; the agent is a detail. Only carry the
+	// tag when the whole name still fits beside it: "pt-alp… · claude" on a
+	// 120-column screen left two agents in one project indistinguishable.
+	if room < displayWidth(name) {
 		return truncate(name, width)
 	}
 	return truncate(name, room) + tag
