@@ -87,7 +87,7 @@ func (m *model) notifyObservations() []notify.Observation {
 	}
 	out := make([]notify.Observation, 0, len(m.items))
 	for _, it := range m.items {
-		o := notify.Observation{ID: it.Session.ID, Name: it.Session.Name, Why: it.Why, Status: bucketStatus(it.Bucket)}
+		o := notify.Observation{ID: it.Session.ID, Name: m.label(it.Session), Why: it.Why, Status: bucketStatus(it.Bucket)}
 		if fg != "" {
 			if sid, ok := m.ownedSession(it.Session); ok && string(sid) == fg {
 				o.Foreground = true

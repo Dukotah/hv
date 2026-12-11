@@ -165,7 +165,9 @@ Always this shape, with or without names. Agents are ordered by name, then id.
 }
 ```
 
-`agent` is the agent as read just **before** typing. `stateAfter`/`confirmed`
+`agent` is the agent as read just **before** typing. A forced option number
+that answered a menu (below) carries `"answered": true` and `"keys"`, the keys
+pressed, instead of a paste. `stateAfter`/`confirmed`
 report the `-confirm` window (below).
 
 ### `hv wait -json`
@@ -196,10 +198,17 @@ agent's input box as **one paste**, then presses the agent's submit key once.
 - **It only types into an agent at rest**: idle at an *empty* prompt, by the
   agent's own manifest. Typing into a working agent interrupts it; typing into
   a permission prompt can approve something nobody read; typing into a
-  half-written draft mangles it. Anything else is refused with exit `4` and
-  nothing is typed. `-force` overrides this — use it only after `hv peek`, when
-  you know what the keystrokes will do (e.g. `hv send -force api 1` to pick
-  option 1 of a menu you just read).
+  half-written draft mangles it. A suggested prompt the agent draws faint in
+  an empty box (Claude Code's `❯ commit this` after a turn) is not a draft.
+  Anything else is refused with exit `4` and nothing is typed. `-force`
+  overrides this — use it only after `hv peek`, when you know what the
+  keystrokes will do.
+- **Answering a menu.** `hv send -force api 1`, on an agent whose screen shows
+  a numbered menu hv can read (`hv peek` lists its `prompt.options`), presses
+  that option's key — the one the agent's manifest names — and nothing else:
+  no paste, no Enter. A menu does not read a paste as a key press, so pasting
+  "1" would leave the question open and queue "1" as the agent's next prompt.
+  A number the menu does not offer is refused with exit `4`.
 - **The paste gate always holds**, `-force` or not: multi-line text is sent as a
   bracketed paste, and is refused if the program in the pane has not enabled
   bracketed paste (each line would otherwise submit separately), or if the

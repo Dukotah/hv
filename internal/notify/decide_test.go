@@ -141,6 +141,45 @@ func TestDecide(t *testing.T) {
 			want: map[string]int{"new": 1},
 		},
 		{
+			name:   "a new session that appears idle has not finished anything",
+			policy: Policy{Finished: true},
+			polls: []poll{
+				{0, nil},
+				{2, []Observation{ob("restored", F)}},
+			},
+			want: map[string]int{},
+		},
+		{
+			name:   "nor one that reads unknown while it starts, then idle",
+			policy: Policy{Finished: true},
+			polls: []poll{
+				{0, nil},
+				{2, []Observation{ob("restored", U)}},
+				{4, []Observation{ob("restored", F)}},
+			},
+			want: map[string]int{},
+		},
+		{
+			name:   "a new session seen working then finishing does notify",
+			policy: Policy{Finished: true},
+			polls: []poll{
+				{0, nil},
+				{2, []Observation{ob("new", U)}},
+				{4, []Observation{ob("new", O)}},
+				{6, []Observation{ob("new", F)}},
+			},
+			want: map[string]int{"new": 1},
+		},
+		{
+			name: "a new session that reads unknown first and then needs you is news",
+			polls: []poll{
+				{0, nil},
+				{2, []Observation{ob("new", U)}},
+				{4, []Observation{ob("new", W)}},
+			},
+			want: map[string]int{"new": 1},
+		},
+		{
 			name: "a session missing from one poll is not new when it returns",
 			polls: []poll{
 				{0, []Observation{ob("a", W)}},

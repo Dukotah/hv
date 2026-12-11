@@ -123,10 +123,13 @@ func Decide(mem Memory, obs []Observation, now time.Time, p Policy) (Memory, []N
 		e := prev
 		e.lastSeen = now
 		if o.Status == StatusUnknown {
-			// Keep the last real reading; a new session read as unknown
-			// starts as "other", so its first real reading can still count.
+			// Keep the last real reading. A new session read as unknown is
+			// remembered as unknown: its first real reading can still be news
+			// if it is waiting, but it has not been seen working, so an idle
+			// reading next is not "finished" (an agent hv just brought back,
+			// which reads unknown while it starts, used to toast "finished").
 			if !known {
-				e.status = StatusOther
+				e.status = StatusUnknown
 			}
 			next.seen[o.ID] = e
 			continue
@@ -137,10 +140,13 @@ func Decide(mem Memory, obs []Observation, now time.Time, p Policy) (Memory, []N
 		// is waiting now was waiting before hv looked.
 		fire := mem.started && o.Status != prev.status &&
 			(o.Status == StatusWaiting ||
-				(p.Finished && o.Status == StatusFinished && (!known || prev.status == StatusOther)))
+				(p.Finished && o.Status == StatusFinished && known && prev.status == StatusOther))
 		// A session that appears after the first poll was not "already
-		// waiting": it is new, and new work that needs you is news. Its prev
-		// is the zero entry, StatusOther.
+		// waiting": it is new, and new work that needs you is news. A session
+		// that appears idle has finished nothing — it was just started, or
+		// restored, or found — so only one seen working can finish: `hv
+		// restore` once put up a "finished" toast for every agent it brought
+		// back.
 		if fire && o.Foreground {
 			fire = false
 		}

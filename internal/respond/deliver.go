@@ -27,7 +27,8 @@ type Rest struct {
 // Rest reads whether an agent is at rest, from the same screen and the same
 // manifests Peek uses: harness's own classification for the state, and the
 // manifest's [prompt_box] block (harness.Registry.BoxDraft) for whether a
-// human has unsent text in the input box.
+// human has unsent text in the input box. The box is read from p.Shown when
+// it is set, so a faint suggestion is not mistaken for a draft.
 func (p *Peeker) Rest(ctx context.Context, sess fleet.Session) (Rest, error) {
 	if p == nil || p.Registry == nil {
 		return Rest{}, ErrNoRegistry
@@ -48,7 +49,13 @@ func (p *Peeker) Rest(ctx context.Context, sess fleet.Session) (Rest, error) {
 		out.Reason = fmt.Sprintf("harness %s screen rule %d reports %s, not rest", sess.Harness, rule, state)
 		return out, nil
 	}
-	if draft, known := p.Registry.BoxDraft(sess.Harness, tail, nil); known && draft {
+	var shown []string
+	if p.Shown != nil {
+		if s, ok := p.Shown(ctx, sess); ok && len(s) == len(tail) {
+			shown = s
+		}
+	}
+	if draft, known := p.Registry.BoxDraft(sess.Harness, tail, shown); known && draft {
 		out.Draft = true
 		out.Reason = fmt.Sprintf("harness %s reports the agent at rest, but its input box holds unsent text: hv will not paste into somebody's draft", sess.Harness)
 		return out, nil

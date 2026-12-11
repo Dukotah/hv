@@ -239,7 +239,7 @@ under your hand never moves what `enter` is pointing at.
 | `k` / `↑` / `ctrl+p` | move up |
 | `1-9` | jump to that row |
 | `enter` | open the agent |
-| `w` / `alt+w` | next agent waiting on you |
+| `w` / `alt+w` | the agent waiting on you longest |
 | `n` | new agent here (pane, else background) |
 | `o` | pick a project, open its agent |
 | `a` / `alt+g` | all agents on one screen |
@@ -372,6 +372,9 @@ Copy mode stays put between keys, because scrolling is repetitive:
 
 Copy mode shows a frozen copy of the pane's history, so the text does not move
 under the cursor while the agent keeps working. The mouse wheel opens it too.
+An agent that draws on the terminal's alternate screen (Claude Code does)
+leaves no history behind it: copy mode then holds only the screen you see, and
+the wheel goes to the agent, which scrolls its own transcript.
 `y` puts the selection (or the cursor's line) on the system clipboard. To paste
 into an agent, use your terminal's own paste: it arrives as one bracketed paste
 and passes the same safety gate.
@@ -539,15 +542,13 @@ Works:
 
 Does not, yet:
 
-- **A dead pane reports no exit status.** You are told the pane exited; the exit
-  code does not reach the client (the session event carries a message, not a
-  code). A clean exit and a crash look the same.
 - **Interactive sessions other terminals own still cannot be attached.** `claude
   attach|logs|stop|respawn` work on background sessions only; on an interactive
   one they fail with `No job matching '<name>'`. An interactive session outside
   tmux is something `hv` can show you and nothing more.
 - **No answering from the Inbox.** You attach to reply to a blocked agent.
-- **No notifications**, no ack/snooze.
+- **No ack/snooze** for notifications, and a turn shorter than the daemon's
+  two-second look can finish without one while no Console is open.
 - **A daemon that is KILLED still takes its panes with it.** `hv upgrade` carries
   them across a deliberate, graceful code reload; a crash, a `kill -9` or a reboot
   does not keep the processes alive. What survives is the roster: `hv restore`

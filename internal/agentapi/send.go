@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
+
+	"tuios.dev/harness"
 
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/pane"
@@ -43,6 +47,11 @@ type SendResult struct {
 	// to leave its resting state within SendOptions.Confirm.
 	StateAfter string `json:"stateAfter,omitempty"`
 	Confirmed  bool   `json:"confirmed"`
+	// Answered is true when a forced option number was sent as the answer to
+	// the numbered menu on the screen: Keys are the keys pressed (the
+	// manifest's own), and nothing was pasted or submitted.
+	Answered bool     `json:"answered,omitempty"`
+	Keys     []string `json:"keys,omitempty"`
 }
 
 // Send types text into an agent as ONE paste and submits it with the harness's
@@ -75,8 +84,14 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		return out, fmt.Errorf("%w: %s", ErrRefused, r.agent.Why)
 	}
 
-	lines := r.lines
-	pk := &respond.Peeker{Registry: a.registry(), Screen: func(context.Context, fleet.Session) ([]string, bool) { return lines, len(lines) > 0 }}
+	lines, shown := r.lines, r.shown
+	pk := &respond.Peeker{
+		Registry: a.registry(),
+		Screen:   func(context.Context, fleet.Session) ([]string, bool) { return lines, len(lines) > 0 },
+		// The faint-blanked view, so Claude Code's suggested next prompt is
+		// not refused as somebody's draft.
+		Shown: func(context.Context, fleet.Session) ([]string, bool) { return shown, len(shown) > 0 },
+	}
 	rest, err := pk.Rest(ctx, fleet.Session{ID: r.agent.ID, Harness: r.agent.Harness})
 	if err != nil {
 		return out, err
@@ -93,6 +108,22 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		c: a.Conn, ctx: ctx, sid: r.agent.ID, pid: r.agent.PaneID,
 		modes: r.snap.Modes,
 	}
+
+	// A bare option number forced into an agent sitting on a numbered menu is
+	// an answer, not a message. Typed as a paste plus Enter it is neither: a
+	// menu does not read a paste as a key press, so Claude Code kept the
+	// question open and queued "1" as the person's NEXT prompt. The answer
+	// goes through respond.Responder instead, which presses the key the
+	// manifest's [answers] block names for that option, and nothing else.
+	if out.Forced && fleet.State(r.agent.State) == fleet.StateNeedsInput {
+		if n, ok := optionNumber(msg); ok {
+			answered, err := a.answerOption(ctx, r, pk, t, n, &out, o)
+			if answered || err != nil {
+				return out, err
+			}
+		}
+	}
+
 	if err := respond.TypeText(a.registry(), r.agent.Harness, t, msg, !o.NoSubmit); err != nil {
 		if t.wrote {
 			return out, fmt.Errorf("%w: %w (the text may have reached the agent; not retried)", ErrDelivery, err)
@@ -108,6 +139,47 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		out.StateAfter, out.Confirmed = a.confirmLeft(ctx, r.info.ID, rest.State, o)
 	}
 	return out, nil
+}
+
+// optionNumber reads text as a menu option number: digits only, 1 or more.
+func optionNumber(text string) (int, bool) {
+	s := strings.TrimSpace(text)
+	if s == "" || len(s) > 2 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n, true
+}
+
+// answerOption answers the numbered menu on r's screen with option n. It
+// returns answered=false, and no error, when the screen holds no menu hv knows
+// how to answer, so the caller types the text as before. An option the menu
+// does not offer is refused, with nothing typed: pressing a digit the menu
+// does not list, or pasting it, does something nobody asked for.
+func (a *API) answerOption(ctx context.Context, r reading, pk *respond.Peeker, t *paneTypist, n int, out *SendResult, o SendOptions) (bool, error) {
+	sess := fleet.Session{ID: r.agent.ID, Harness: r.agent.Harness, State: fleet.StateNeedsInput}
+	rs := &respond.Responder{Peeker: pk, Pane: func(fleet.Session) (respond.Typist, bool) { return t, true }}
+	res, err := rs.Respond(ctx, sess, respond.Choice{Action: harness.ActionChoose, Option: n})
+	switch {
+	case err == nil:
+	case errors.Is(err, respond.ErrNotOffered):
+		return false, fmt.Errorf("%w: %s is on a menu that does not offer option %d: %w — nothing was typed", ErrRefused, r.agent.Name, n, err)
+	case t.wrote:
+		return true, fmt.Errorf("%w: %w (the answer may have reached the agent; not retried)", ErrDelivery, err)
+	default:
+		// No menu hv can answer (no [answers] block, or no prompt read):
+		// type the text as before.
+		return false, nil
+	}
+	out.Sent, out.Bytes = true, len(res.Offer.Bytes)
+	out.Answered, out.Keys = true, res.Offer.Keys
+	if o.Confirm > 0 {
+		out.StateAfter, out.Confirmed = a.confirmLeft(ctx, r.info.ID, fleet.StateNeedsInput, o)
+	}
+	return true, nil
 }
 
 // confirmLeft polls until the agent's state differs from before, or the

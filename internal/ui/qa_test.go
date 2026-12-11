@@ -345,3 +345,50 @@ func TestAMissingAgentIsExplainedNotDumped(t *testing.T) {
 		t.Fatalf("an unrelated error was rewritten: %q", got)
 	}
 }
+
+// Symptom (playtest with real Claude Code): the row for an agent hv runs was
+// titled with Claude's own conversation title — "pt-alpha-c2", later
+// "rename-greet-user-to-greet" — while its tab, `hv ls` and `hv attach` all
+// called it pt-alpha; cut to six characters it was "rename…". The row, the
+// detail pane and the Console's notifications use the hv session's name.
+func TestAnAgentHvRunsIsCalledByItsSessionName(t *testing.T) {
+	mgr := newFakeManager(t, 1, 80, 25)
+	m := ownedConsole(t, mgr)
+	m.Update(scanned(fleet.Session{ID: "pid:1000", PID: 1000, Name: "rename-greet-user-to-greet", Harness: "claude-code", State: fleet.StateIdle}))
+
+	items := m.visible()
+	if len(items) != 1 {
+		t.Fatalf("items = %+v", items)
+	}
+	if got := m.label(items[0].Session); got != "demo" {
+		t.Fatalf("label = %q, want the hv session name %q", got, "demo")
+	}
+	row := ansi.Strip(m.renderRow(items[0], 58, false, 1))
+	if !strings.Contains(row, "demo") || strings.Contains(row, "rename") {
+		t.Fatalf("row = %q, want it titled by the session name", row)
+	}
+	if obs := m.notifyObservations(); len(obs) != 1 || obs[0].Name != "demo" {
+		t.Fatalf("notification name = %+v, want demo", obs)
+	}
+	// A row hv does not run keeps the name its source found.
+	if got := m.label(fleet.Session{ID: "pid:7", PID: 7, Name: "other-term"}); got != "other-term" {
+		t.Fatalf("label of a foreign row = %q", got)
+	}
+}
+
+// Symptom (playtest): two agents waiting, the cursor on the top one (the
+// longest wait, where it sits after alt+0 from it); w opened the OTHER one,
+// and the "1" typed next approved a plan nobody had read yet.
+func TestWOpensTheLongestWaitNotTheOneAfterTheCursor(t *testing.T) {
+	items := []rank.Item{
+		{Session: fleet.Session{ID: "a"}, Bucket: rank.BucketBlocked},
+		{Session: fleet.Session{ID: "b"}, Bucket: rank.BucketBlocked},
+		{Session: fleet.Session{ID: "c"}, Bucket: rank.BucketDone},
+	}
+	if id, ok := firstWaitingRow(items); !ok || id != "a" {
+		t.Fatalf("w opens %q, want a (the longest wait)", id)
+	}
+	if _, ok := firstWaitingRow(items[2:]); ok {
+		t.Fatal("w found a waiting agent where none waits")
+	}
+}

@@ -159,7 +159,7 @@ var bindings = []binding{
 	// The one question hv exists to answer, as one key: take me to whoever
 	// needs me. alt+w does the same from inside an agent (tabs.go).
 	{keys: []string{"w", "alt+w"}, modes: inList, act: actWaiting,
-		desc: "next agent waiting on you"},
+		desc: "the agent waiting on you longest"},
 	// Two doors, one key, and the help has to name both: with a daemon this
 	// starts a session hv OWNS and drops into its pane; without one it starts a
 	// background agent hv can only watch. See newsession.go.

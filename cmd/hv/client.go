@@ -57,8 +57,22 @@ func dialDaemon(ctx context.Context) (*daemon.Client, error) {
 }
 
 // consoleNotifies is set by the Console before it connects: its handshake
-// then tells the daemon to leave notifying to it (see notifier.go).
+// then tells the daemon to leave notifying to it (see notifier.go). Set it
+// through dialConsole, never by hand.
 var consoleNotifies bool
+
+// dialConsole connects for a process that is about to run the Console — plain
+// `hv`, `hv attach`, `hv new` without -d — starting a daemon first when start
+// is set. Every one of them notifies (internal/ui/notify.go), so every one
+// must say so in its handshake: `hv attach` once did not, and the daemon and
+// the Console both put up a toast for the same agent finishing.
+func dialConsole(ctx context.Context, start bool) (*daemon.Client, error) {
+	consoleNotifies = true
+	if start {
+		return ensureDaemon(ctx)
+	}
+	return dialDaemon(ctx)
+}
 
 // staleDaemonNotice is set when the running daemon predates this binary. The
 // daemon is never restarted for the user: restarting it stops their agents,
@@ -216,7 +230,12 @@ func runNew(args []string) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	c, err := ensureDaemon(ctx)
+	dial := ensureDaemon
+	if !*detached {
+		// It attaches, which runs the Console.
+		dial = func(ctx context.Context) (*daemon.Client, error) { return dialConsole(ctx, true) }
+	}
+	c, err := dial(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
 		return 1
@@ -267,7 +286,7 @@ func runAttach(args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	c, err := dialDaemon(ctx)
+	c, err := dialConsole(ctx, false)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hv: no daemon is running (start one with `hv new`): %v\n", err)
 		return 1

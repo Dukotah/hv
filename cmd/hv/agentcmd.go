@@ -364,6 +364,9 @@ func runSend(args []string) int {
 			what = "pasted (not submitted)"
 		}
 		line := fmt.Sprintf("%s %d bytes to %s (was %s", what, res.Bytes, res.Agent.Name, res.Agent.State)
+		if res.Answered {
+			line = fmt.Sprintf("answered %s's menu by pressing %s (was %s", res.Agent.Name, strings.Join(res.Keys, " "), res.Agent.State)
+		}
 		if res.StateAfter != "" {
 			line += ", now " + res.StateAfter
 		}

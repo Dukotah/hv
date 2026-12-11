@@ -109,8 +109,14 @@ func TestRowsCarryTheirAgent(t *testing.T) {
 			t.Errorf("withAgentLabel(%q, %d) = %q, want %q", c.harness, c.width, got, c.want)
 		}
 	}
+	// The name outranks the agent: a name that would be cut to make room
+	// for the label keeps the column and the label goes. Playtesting showed
+	// "pt-alp… · claude" beside "pt-alp… · claude" on a 120-column screen.
 	long := withAgentLabel(strings.Repeat("x", 40), fleet.Session{Harness: "codex"}, 20)
-	if displayWidth(long) > 20 || !strings.HasSuffix(long, " · codex") {
-		t.Fatalf("a long name keeps the label inside its column: %q", long)
+	if displayWidth(long) > 20 || strings.Contains(long, "codex") {
+		t.Fatalf("a long name gives up the label rather than its own text: %q", long)
+	}
+	if got := withAgentLabel("pt-alpha", fleet.Session{Harness: "claude-code"}, 17); got != "pt-alpha · claude" {
+		t.Fatalf("a name that fits keeps the label: %q", got)
 	}
 }

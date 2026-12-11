@@ -126,7 +126,20 @@ func ScreenText(s *pane.Snapshot) []string {
 	return rowsText(s.Grid, s.Cols)
 }
 
-func rowsText(rows []pane.Row, cols int) []string {
+// shownText is ScreenText with every cell drawn faint left blank (as many
+// spaces as the cell is wide), row for row. It is what the harness's
+// [prompt_box] reading wants as "shown": agents draw placeholders and
+// suggested prompts faint, and a person's own typing is never faint.
+func shownText(s *pane.Snapshot) []string {
+	if s == nil {
+		return nil
+	}
+	return rowsTextAs(s.Grid, s.Cols, true)
+}
+
+func rowsText(rows []pane.Row, cols int) []string { return rowsTextAs(rows, cols, false) }
+
+func rowsTextAs(rows []pane.Row, cols int, blankFaint bool) []string {
 	out := make([]string, 0, len(rows))
 	var b strings.Builder
 	for _, row := range rows {
@@ -136,6 +149,8 @@ func rowsText(rows []pane.Row, cols int) []string {
 			case c.Content == "" && c.Width == 0:
 			case c.Content == "":
 				b.WriteByte(' ')
+			case blankFaint && c.Style.Attrs&pane.AttrFaint != 0:
+				b.WriteString(strings.Repeat(" ", max(c.Width, 1)))
 			default:
 				b.WriteString(c.Content)
 			}
