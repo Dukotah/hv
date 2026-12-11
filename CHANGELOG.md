@@ -11,6 +11,10 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-10
+
+Fixes from a playtest with real Claude Code agents on Windows.
+
 ### Fixed
 
 - `hv send` and the MCP `send_to_agent` tool no longer refuse every idle
@@ -153,6 +157,7 @@ The first public release.
   three platforms, govulncheck, and a cross-compile of every release target.
 - LICENSE (MIT), CONTRIBUTING, SECURITY and issue templates.
 
-[Unreleased]: https://github.com/Dukotah/hv/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Dukotah/hv/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/Dukotah/hv/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Dukotah/hv/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Dukotah/hv/releases/tag/v0.1.0
