@@ -11,6 +11,24 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+### Fixed
+
+- `hv send` and the MCP `send_to_agent` tool no longer refuse every idle
+  Claude Code agent: the faint suggested prompt Claude shows in its box was
+  read as an unsent draft.
+- `hv send -force <agent> 1` (and MCP `force`) answers the agent's menu by
+  pressing that option, instead of typing "1" into the queue as the next
+  prompt. An option the menu does not offer is refused with nothing typed.
+- One notification per event: `hv attach` and `hv new` now tell the daemon a
+  Console is notifying, so the daemon no longer toasts the same agent too.
+- Restoring agents (`R`, `hv restore`, `hv restart`) no longer puts up a
+  "finished" notification for each one; only an agent seen working can finish.
+- The agent list, detail pane and the Console's notifications call an agent
+  hv runs by its hv name (the one its tab and `hv ls` use), not Claude Code's
+  conversation title, and no longer cut it short to fit " · claude".
+- `w` in the agent list opens the agent that has waited longest, not the one
+  after the cursor.
+
 ## [0.1.1] - 2026-12-09
 
 ### Added
