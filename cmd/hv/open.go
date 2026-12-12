@@ -161,9 +161,12 @@ func runConfig(args []string) int {
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
 		return 1
 	}
-	cfg := loadConfig()
+	cfg, loadErr := config.Load()
 	state := "not created yet — hv is using the defaults below"
-	if _, err := os.Stat(path); err == nil {
+	if loadErr != nil {
+		state = "not in use — hv could not load this file"
+		fmt.Fprintf(os.Stderr, "hv: %v (using defaults and any environment overrides)\n", loadErr)
+	} else if _, err := os.Stat(path); err == nil {
 		state = "in use"
 	}
 	fmt.Printf("config file:   %s (%s)\n", path, state)

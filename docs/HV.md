@@ -147,7 +147,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv -timeout <d>` | budget for one discovery scan in `-once`/`-json` (default `10s`). |
 | `hv open` | list the projects `hv` can see. |
 | `hv open <name>` | attach to the agent in that project, starting one if there is none. An ambiguous name lists the candidates and opens nothing. |
-| `hv config` | print the config file's path and the settings in effect. |
+| `hv config` | print the config file's path and the settings in effect. A file that could not be loaded is marked not in use. |
 | `hv version [-json]` | this build's version, commit, date, Go version and platform, and whether a running daemon is the same build (never starts one). Also `hv --version`, `hv -v`. |
 | `hv help` | the short version of this table. |
 | `hv new [-- cmd ...]` | start a daemon-owned session and attach to it. No command means the agent (`claude`). |
@@ -246,6 +246,8 @@ under your hand never moves what `enter` is pointing at.
 | `,` | settings (prompts, mouse, banner) |
 | `s` | stop a background agent |
 | `r` | restart an agent that exited |
+| `R` | restore agents from last time (if any) |
+| `X` | forget agents from last time (if any) |
 | `/` | filter by name or folder |
 | `esc` | clear the filter |
 | `g` | group by state on/off |
@@ -261,6 +263,8 @@ ever disagree — so change `bindings` in `internal/ui/keys.go` and this table i
 the same commit.
 
 ## Getting around
+
+On a tab, `✓` marks completed work or a clean process exit, `✗` marks a failed exit, and `?` marks an exit whose status is unknown.
 
 You do not need the prefix key to move between agents, and these work the same
 in the agent list as inside an agent.

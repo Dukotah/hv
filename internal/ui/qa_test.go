@@ -392,3 +392,44 @@ func TestWOpensTheLongestWaitNotTheOneAfterTheCursor(t *testing.T) {
 		t.Fatal("w found a waiting agent where none waits")
 	}
 }
+
+func TestConsoleHelpShowsLostAgentActions(t *testing.T) {
+	m := newModel(Options{})
+	out := ansi.Strip(m.renderHelp(140, 60))
+	for _, want := range []string{"restore agents from last time", "forget agents from last time"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Console help omits %q: %q", want, out)
+		}
+	}
+}
+
+func TestExitedAgentTabsDistinguishSuccessFromFailure(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		code int
+		err  string
+		mark string
+	}{
+		{"clean", 0, "", "✓"},
+		{"failed", 3, "exit status 3", "✗"},
+		{"killed", -1, "signal: killed", "✗"},
+		{"unknown", -1, "", "?"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mgr := newFakeManager(t, 1, 80, 25)
+			mgr.panes[0].Exited, mgr.panes[0].ExitCode, mgr.panes[0].ExitErr = true, tt.code, tt.err
+			m := ownedConsole(t, mgr)
+			pv := newPaneView(nil, "test")
+			pv.setSize(100, 24)
+			pv.tabs = m.buildTabs()
+			if len(pv.tabs) != 1 {
+				t.Fatalf("expected one tab, got %+v", pv.tabs)
+			}
+			out := ansi.Strip(pv.renderTabs())
+			label := truncate(pv.tabs[0].name, tabNameMax)
+			if want := " 1 " + label + " " + tt.mark + " "; !strings.Contains(out, want) {
+				t.Errorf("tab strip %q doesn't contain %q", out, want)
+			}
+		})
+	}
+}
