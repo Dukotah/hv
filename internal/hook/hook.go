@@ -183,8 +183,9 @@ const (
 // needsInputNotifications are the notification_type values that mean the agent
 // has stopped and the human has to do something. Taken from the installed
 // CLI's own list of notification types: permission_prompt, worker_permission_-
-// prompt, idle_prompt, agent_needs_input, elicitation_dialog,
-// elicitation_url_dialog are the asking ones; the rest of that list
+// prompt, agent_needs_input, elicitation_dialog, elicitation_url_dialog are
+// the asking ones; idle_prompt is not (see idleNotifications); the rest of
+// that list
 // (auth_success, agent_completed, push_notification, plugin_notification,
 // computer_use_enter/exit, quota_auto_resume_*, model_refusal_fallback,
 // auth_storage_failure) are news, not questions.
@@ -196,7 +197,6 @@ const (
 var needsInputNotifications = map[string]string{
 	"permission_prompt":        "the agent is asking permission to use a tool",
 	"worker_permission_prompt": "a worker agent is asking permission to use a tool",
-	"idle_prompt":              "the agent has been idle at its prompt and is waiting for input",
 	"agent_needs_input":        "an agent reports that it needs input",
 	"elicitation_dialog":       "an MCP server is asking the human a question",
 	"elicitation_url_dialog":   "an MCP server is asking the human to open a URL",
@@ -204,7 +204,15 @@ var needsInputNotifications = map[string]string{
 
 // idleNotifications are the notification types that mean work finished without
 // a question attached.
+//
+// idle_prompt is here and not above: Claude Code sends it a minute after
+// EVERY turn ends ("Claude is waiting for your input"), whether or not anything
+// was asked. Read as needs_input it moved each finished agent from "ready for
+// you" to "waiting on you" after sixty seconds and notified for it, which is
+// the false alarm the conservative rule exists to prevent. It says only that
+// the agent is still at rest, which Stop already said.
 var idleNotifications = map[string]string{
+	"idle_prompt":     "the agent is still at its prompt with its turn finished",
 	"agent_completed": "an agent reports that it finished",
 }
 

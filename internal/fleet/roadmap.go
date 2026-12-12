@@ -20,8 +20,10 @@ package fleet
 //     (procs_windows.go) and macOS (sysctl, procs_darwin.go). Other platforms
 //     degrade to the sources that work.
 //   - Session.LastChange is set by the hook source (the event's own time) and
-//     otherwise stamped by the scan loop on a state transition (rank.Tracker);
-//     Merge only moves it forward. A one-shot scan (`hv -json`) has no prior
+//     otherwise stamped by the scan loop on a state transition (rank.Tracker),
+//     which for a pane hv's daemon runs starts from the daemon's own clock
+//     (rank.Recall), so it survives a Console reattach; Merge only moves it
+//     forward. A one-shot scan (`hv -json`) has no prior
 //     scan to compare with, so there it is the hook's time or nothing.
 //   - "pid:<n>" is qualified with the process start time after the merge
 //     (QualifyPIDs), so a reused pid cannot inherit an identity. Where no

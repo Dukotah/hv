@@ -1,0 +1,34 @@
+# harness: claude-code
+# want: working
+# how: measured as above, two seconds into a turn: a spinner line starting with * and the "esc to interrupt" footer, with no menu open.
+---
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.325[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · Claude Ultra[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/hv33cap.zvqg[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mWrite a 400 word story about a lighthouse keeper. Do not use any tools.[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[49m
+
+
+[38;5;174m*[39m [38;5;174mCrystall[38;5;216mizi[38;5;174mng… [38;5;246m(3s · ↓[39m [38;5;246m310 tokens · thought for 1s)[39m
+                      [38;5;246m◐ medium · /effort ·[39m [38;5;211m✘ Auto-update failed · Try [1mclaude doctor[0m[38;5;211m or [1mnpm i -g @…[0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle) · esc to interrupt[39m

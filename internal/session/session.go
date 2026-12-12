@@ -22,6 +22,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/layout"
 	"github.com/Dukotah/hv/internal/pane"
 )
@@ -76,6 +77,11 @@ type PaneInfo struct {
 	Command  []string
 	// Dir is the directory the pane's command was started in.
 	Dir string
+	// HeldState and HeldSince are the agent state hv's daemon last read for
+	// this pane and when the pane entered it, as the daemon has seen it. Only
+	// a daemon-backed Manager knows them; zero means not known.
+	HeldState fleet.State
+	HeldSince time.Time
 }
 
 // Info is one session's state.

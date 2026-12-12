@@ -104,10 +104,12 @@ func TestClassify(t *testing.T) {
 			reasonHas: []string{"hook Notification(permission_prompt)", "permission"},
 		},
 		{
-			name: "Notification idle_prompt is needs_input", event: EventNotification,
+			// Sent a minute after every finished turn; needs_input here made
+			// each finished agent a false "waiting on you".
+			name: "Notification idle_prompt is idle, not needs_input", event: EventNotification,
 			p:         payload{NotificationType: "idle_prompt", Message: "Claude is waiting for your input"},
-			wantState: fleet.StateNeedsInput,
-			reasonHas: []string{"idle_prompt", "waiting"},
+			wantState: fleet.StateIdle,
+			reasonHas: []string{"idle_prompt", "turn finished"},
 		},
 		{
 			name: "Notification agent_needs_input is needs_input", event: EventNotification,

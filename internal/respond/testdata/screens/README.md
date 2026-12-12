@@ -15,3 +15,6 @@ offered, rather than pressing 2 for "No".
 
 The loader (`screens_test.go`) drops the `#` header and the `---` separator, so
 a fixture is the screen exactly as a pane would render it.
+
+`at-menu.txt` is a copy of `internal/fleet/testdata/screens/claude-code-2.1.325-at-menu.txt`,
+measured on Claude Code 2.1.325 with the @-mention menu open (issue #33).

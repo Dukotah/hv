@@ -33,10 +33,23 @@ import (
 const DirEnv = "HV_ROSTER_DIR"
 
 // Entry is one agent: enough to start it again where it was.
+//
+// The fields after Command were added later and are optional: a roster written
+// before them loads with them empty, and restore then does what it did then.
 type Entry struct {
 	Name    string   `json:"name"`
 	Dir     string   `json:"dir"`
 	Command []string `json:"command"`
+	// SessionID is the conversation the agent was in, when hv knew it (see
+	// sessionIDs). Restore resumes that conversation by id rather than the
+	// folder's most recent one.
+	SessionID string `json:"session_id,omitempty"`
+	// PID and Started are the agent process and its start time, so restore
+	// can wait for that process to be gone before starting its successor: a
+	// conversation still held open by the old process is one Claude Code
+	// reopens as a copy.
+	PID     int   `json:"pid,omitempty"`
+	Started int64 `json:"started,omitempty"`
 }
 
 type file struct {
@@ -112,11 +125,11 @@ func FromSessions(list []session.Info) []Entry {
 			if name == "" {
 				name = string(in.ID)
 			}
-			out = append(out, Entry{Name: name, Dir: p.Dir, Command: append([]string(nil), p.Command...)})
+			out = append(out, Entry{Name: name, Dir: p.Dir, Command: append([]string(nil), p.Command...), PID: p.Pid})
 			break
 		}
 	}
-	return out
+	return annotate(out)
 }
 
 // FromDaemon is FromSessions for the list a daemon client is given.
@@ -135,11 +148,11 @@ func FromDaemon(list []daemon.SessionInfo) []Entry {
 			if dir == "" {
 				dir = in.CWD
 			}
-			out = append(out, Entry{Name: name, Dir: dir, Command: append([]string(nil), p.Command...)})
+			out = append(out, Entry{Name: name, Dir: dir, Command: append([]string(nil), p.Command...), PID: p.PID})
 			break
 		}
 	}
-	return out
+	return annotate(out)
 }
 
 // Save records the agents running now.
@@ -228,7 +241,15 @@ func ResumeCommand(e Entry) []string { return Plan(e).Command }
 // Plan is ResumeCommand with the fallback: when the continue arguments could
 // not be checked against the agent's saved conversations, Fallback is the
 // plain relaunch to use if the continued agent exits at once.
-func Plan(e Entry) agents.Resume { return agents.ResumeFor(e.Command, e.Dir) }
+//
+// An entry that knows its conversation resumes that one by id, where the agent
+// can (agents.ResumeSession); the rest continue the folder's latest as before.
+func Plan(e Entry) agents.Resume {
+	if e.SessionID != "" {
+		return agents.ResumeSession(e.Command, e.Dir, e.SessionID)
+	}
+	return agents.ResumeFor(e.Command, e.Dir)
+}
 
 // Starter is what Bring needs from whoever creates sessions: the daemon client
 // for `hv restore`, the session Manager for the Console.
@@ -252,7 +273,11 @@ var FallbackGrace = 3 * time.Second
 // the new agent for FallbackGrace and, if it has already exited, replaces it
 // with the plain command: an agent that comes back fresh beats one that comes
 // back dead.
+//
+// It first waits, up to ExitWait, for the process the entry was recorded from
+// to be gone (see waitGone).
 func Bring(ctx context.Context, e Entry, s Starter) ([]string, error) {
+	waitGone(ctx, e)
 	plan := Plan(e)
 	if err := s.Start(ctx, plan.Command); err != nil {
 		return plan.Command, err

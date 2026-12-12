@@ -296,3 +296,58 @@ func writeFile(t *testing.T, path, body string) {
 func jsonString(s string) string {
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`) + `"`
 }
+
+func TestResumeSession(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
+	t.Setenv("CODEX_HOME", filepath.Join(home, "codex"))
+	dir := filepath.Join(home, "src", "api")
+	const id = "0f8e2c1a-1b4d-43be-a22a-8fbdfed119ec"
+	key := filepath.Join(home, "claude", "projects", ClaudeProjectKey(dir))
+	writeFile(t, filepath.Join(key, id+".jsonl"), "{}\n")
+	writeFile(t, filepath.Join(key, "other.jsonl"), "{}\n")
+
+	skip := "--dangerously-skip-permissions"
+	for _, c := range []struct {
+		name     string
+		cmd      []string
+		id       string
+		want     []string
+		verified bool
+	}{
+		{"by id", []string{"claude", skip}, id, []string{"claude", skip, "--resume", id}, true},
+		{"replaces a continue", []string{"claude", "--continue", skip}, id, []string{"claude", skip, "--resume", id}, true},
+		{"replaces an older id", []string{"claude", "-r", "old-id", skip}, id, []string{"claude", skip, "--resume", id}, true},
+		{"replaces --resume=", []string{"claude", "--resume=old-id"}, id, []string{"claude", "--resume", id}, true},
+		{"a bare --resume keeps the next flag", []string{"claude", "--resume", skip}, id, []string{"claude", skip, "--resume", id}, true},
+		// Not saved for this folder: today's plan, which continues the latest.
+		{"unknown conversation", []string{"claude"}, "not-saved", []string{"claude", "--continue"}, false},
+		{"no id", []string{"claude"}, "", []string{"claude", "--continue"}, false},
+		{"an id that is a flag", []string{"claude"}, "--dangerously-skip-permissions", []string{"claude", "--continue"}, false},
+		{"an id that is a path", []string{"claude"}, "../x", []string{"claude", "--continue"}, false},
+		// Agents with no resume-by-id entry are planned exactly as before.
+		{"codex is untouched", []string{"codex"}, id, ResumeFor([]string{"codex"}, dir).Command, false},
+		{"gemini is untouched", []string{"gemini"}, id, ResumeFor([]string{"gemini"}, dir).Command, false},
+		{"a shell", []string{"bash"}, id, []string{"bash"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := ResumeSession(c.cmd, dir, c.id)
+			if !reflect.DeepEqual(r.Command, c.want) {
+				t.Fatalf("ResumeSession(%v, %q) = %v, want %v", c.cmd, c.id, r.Command, c.want)
+			}
+			if c.verified && (!r.Verified || !r.Continues || r.Fallback != nil) {
+				t.Fatalf("a saved conversation is a checked resume with no fallback: %+v", r)
+			}
+			if !reflect.DeepEqual(r, ResumeFor(c.cmd, dir)) && !c.verified {
+				t.Fatalf("without a usable id the plan must be ResumeFor's: %+v", r)
+			}
+		})
+	}
+}
+
+func TestResumeSessionUncheckedFallsBackWithoutTheOldResume(t *testing.T) {
+	a := Agent{Exe: []string{"x"}, ResumeID: []string{"--resume"}, Resumes: []string{"--resume", "--continue"}, ResumeValue: []string{"--resume"}}
+	if got := a.withoutResume([]string{"x", "--continue", "--resume", "id", "--", "--resume"}); !reflect.DeepEqual(got, []string{"x", "--", "--resume"}) {
+		t.Fatalf("withoutResume = %v", got)
+	}
+}

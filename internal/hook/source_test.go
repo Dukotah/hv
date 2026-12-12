@@ -262,7 +262,7 @@ func TestJoinsOnPIDWhenThereIsNoUUID(t *testing.T) {
 	dir := t.TempDir()
 	seed(t, dir, Entry{
 		SessionID: testSessionUUID, PID: 31337,
-		State: fleet.StateNeedsInput, Reason: "hook Notification(idle_prompt): waiting", Event: EventNotification, At: now,
+		State: fleet.StateNeedsInput, Reason: "hook Notification(permission_prompt): waiting", Event: EventNotification, At: now,
 	})
 	src := &Source{Dir: dir, Now: func() time.Time { return now }, Alive: func(Entry) bool { return true }}
 	hookSessions, _ := src.Scan(context.Background())

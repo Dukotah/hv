@@ -216,6 +216,9 @@ func (p *Peeker) fillNoScreen(out *Peek, sess fleet.Session) {
 func (p *Peeker) fillFromScreen(out *Peek, sess fleet.Session, tail []string) {
 	reg, id := p.Registry, sess.Harness
 	out.Source = SourceScreen
+	// Claude Code's @-mention menu is not a turn; read the screen as the fleet
+	// does (fleet.MaskMentionMenu).
+	tail = fleet.MaskMentionMenu(id, tail)
 
 	state, rule, ok := reg.Classify(id, tail)
 	if !ok {

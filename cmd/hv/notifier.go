@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sync/atomic"
 	"time"
 
 	"github.com/Dukotah/hv/internal/agentapi"
@@ -41,8 +40,8 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		c         *daemon.Client
 		mem       notify.Memory
 		warnedCfg bool
-		warnedOS  atomic.Bool // set from the send goroutines
 		cfg       config.Config
+		health    = &notify.Health{Path: notify.StatusPath(), Log: log, By: "daemon"}
 	)
 	defer func() {
 		if c != nil {
@@ -87,6 +86,7 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 			c = nil
 			continue
 		}
+		srv.RecordPaneStates(paneReadings(agents), time.Now()) // heldstates.go
 
 		var ns []notify.Notification
 		mem, ns = notify.Decide(mem, agentObservations(agents), time.Now(),
@@ -96,20 +96,20 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		if len(ns) == 0 || !wantsDesktop(mode) || srv.NotifyingClient() {
 			continue
 		}
-		go func() {
-			for _, n := range ns {
-				err := notify.Send(ctx, n)
-				switch {
-				case errors.Is(err, notify.ErrUnavailable):
-					if warnedOS.CompareAndSwap(false, true) {
-						log.Info("hv daemon: no desktop notifier on this machine; set notify to bell, or install notify-send")
-					}
-					return
-				case err != nil:
-					log.Debug("hv daemon: notification failed", "err", err)
-				}
-			}
-		}()
+		go deliver(ctx, ns, notify.Send, health)
+	}
+}
+
+// deliver sends ns in order and records each result in h, which logs the
+// first failure at warning level and leaves it where `hv config` reads it.
+// With no notifier on the machine at all, the rest are not tried.
+func deliver(ctx context.Context, ns []notify.Notification, send func(context.Context, notify.Notification) error, h *notify.Health) {
+	for _, n := range ns {
+		err := send(ctx, n)
+		h.Record(err)
+		if errors.Is(err, notify.ErrUnavailable) {
+			return
+		}
 	}
 }
 

@@ -133,6 +133,29 @@ labelled "Windows PowerShell"); under WSL hv reaches the same toast through
 `powershell.exe`. On Linux it uses `notify-send` and on macOS `osascript`; with
 none of these, the Console says so once and rings the bell instead.
 
+**When a notification cannot be shown.** If the notifier fails (PowerShell
+refuses the toast, `notify-send` has no notification daemon to talk to), hv
+does not go quiet about it. The first failure is logged at warning level once
+— in the daemon's log (`daemon.log` in hv's cache directory), whichever of the
+Console or the daemon was sending — and not again until a notification has
+been shown. While the Console is the sender its status line says so, and the
+`,` settings screen shows the last failure under the switches. `hv config`
+prints it on its `notifications:` line:
+
+```text
+notifications: desktop — last send failed: notify: notify-send: exit status 1: … (3m ago, sent by the daemon)
+```
+
+The failure is kept in `notify-failed.json` in hv's cache directory (with the
+instance name in it under `$HV_INSTANCE`); the next notification that is shown
+removes it, and deleting it by hand loses nothing.
+
+**A very short turn may not notify.** The Console and the daemon look at the
+agents every two seconds and notify on a change between two looks. A turn that
+starts and finishes between them — under about two seconds — is never seen
+working, so it produces no "finished" notification. A question that is still
+waiting at the next look is always caught.
+
 ## Commands and flags
 
 This table is what `cmd/hv` dispatches. Anything not listed here does not exist
@@ -147,7 +170,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv -timeout <d>` | budget for one discovery scan in `-once`/`-json` (default `10s`). |
 | `hv open` | list the projects `hv` can see. |
 | `hv open <name>` | attach to the agent in that project, starting one if there is none. An ambiguous name lists the candidates and opens nothing. |
-| `hv config` | print the config file's path and the settings in effect. A file that could not be loaded is marked not in use. |
+| `hv config` | print the config file's path and the settings in effect. A file that could not be loaded is marked not in use. The `notifications:` line says when the last desktop notification could not be shown. |
 | `hv version [-json]` | this build's version, commit, date, Go version and platform, and whether a running daemon is the same build (never starts one). Also `hv --version`, `hv -v`. |
 | `hv help` | the short version of this table. |
 | `hv new [-- cmd ...]` | start a daemon-owned session and attach to it. No command means the agent (`claude`). |
@@ -160,7 +183,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |
-| `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its Claude conversation continued. Asks first: whatever an agent is doing at that moment is interrupted. |
+| `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
 | `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). `R` in the Console does the same. |
 | `hv hooks install` | teach Claude Code to report its state to `hv`. |
 | `hv hooks status` | is it installed, and current? Exit `0` yes, `1` no or stale. |
@@ -220,6 +243,16 @@ Sessions are grouped into four buckets, in significance order:
   a `N WAITING` badge in the status bar. Whoever has waited longest is first:
   measured from when it started waiting (the hook's own time, or the poll that
   saw it change), not from when the agent started.
+
+How long a session has been in its state survives closing the Console. The
+daemon reads the agents it runs every 2 seconds whether a Console is open or
+not, and remembers (in memory only) when each one entered its state; a Console
+opened later starts from that, so an agent that has waited 10 minutes still
+says so and `w` still jumps to the one that has waited longest. This covers the
+first pane of every session hv started. An agent hv did not start, a split
+added beside an agent, and any agent after the daemon itself restarts are
+dated from when the Console (or the restarted daemon) first sees them, unless a
+hook reported when the state began.
 - **finished** — done or idle, ready for a new task (`✓`). Its heading on screen
   reads `READY FOR YOU`, because an agent nobody has asked anything is in it too.
 - **working** — leave them alone. Deliberately faint and unmarked.
@@ -511,7 +544,13 @@ Works:
 - **The grid**: every agent tiled on one screen, each one live and typeable.
 - **Bringing agents back**: after a reboot, a crash or a forced daemon restart,
   the Console says which agents were running and `R` (or `hv restore`) starts
-  them again in the same folders, continuing each Claude conversation.
+  them again in the same folders, continuing each Claude conversation. Where
+  hv's hooks are installed (`hv hooks`) it knows which conversation each Claude
+  agent was in and resumes that one by id (`claude --resume <id>`), so two
+  agents in one folder come back as their own conversations; it also waits for
+  the old agent process to be gone first, so Claude does not reopen the
+  conversation as a copy. Without hooks, or where hv cannot read process ids
+  (macOS), it continues the folder's most recent conversation (`--continue`).
 - `enter` on a **background** session suspends the console and hands the terminal
   to `claude attach`; on an **interactive** session inside tmux it jumps to that
   pane.
@@ -551,8 +590,8 @@ Does not, yet:
   one they fail with `No job matching '<name>'`. An interactive session outside
   tmux is something `hv` can show you and nothing more.
 - **No answering from the Inbox.** You attach to reply to a blocked agent.
-- **No ack/snooze** for notifications, and a turn shorter than the daemon's
-  two-second look can finish without one while no Console is open.
+- **No ack/snooze** for notifications, and a turn shorter than the two-second
+  look (the Console's or the daemon's) can finish without one.
 - **A daemon that is KILLED still takes its panes with it.** `hv upgrade` carries
   them across a deliberate, graceful code reload; a crash, a `kill -9` or a reboot
   does not keep the processes alive. What survives is the roster: `hv restore`

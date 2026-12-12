@@ -21,10 +21,13 @@
 package ui
 
 import (
+	"log/slog"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Dukotah/hv/internal/actions"
 	"github.com/Dukotah/hv/internal/fleet"
+	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/roster"
 	"github.com/Dukotah/hv/internal/session"
 )
@@ -64,6 +67,9 @@ type Options struct {
 	// Lost is the agents that were running when hv last stopped without
 	// shutting them down. The Console offers to bring them back.
 	Lost []roster.Entry
+	// Logger receives what the Console must not print over its own screen (a
+	// desktop notification that failed); nil discards it.
+	Logger *slog.Logger
 }
 
 // Run starts the console and blocks until the user quits.
@@ -74,6 +80,7 @@ type Options struct {
 func Run(opts Options) error {
 	m := newModel(opts)
 	m.notifier.live = true // only the real Console notifies; see notify.go
+	m.notifier.health = &notify.Health{Path: notify.StatusPath(), Log: opts.Logger, By: "console"}
 	_, err := tea.NewProgram(m).Run()
 	return err
 }

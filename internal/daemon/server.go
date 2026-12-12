@@ -219,6 +219,10 @@ type Server struct {
 	// it for the ping response and for refusing a non-forced shutdown; it is a
 	// function rather than a field so the server never holds session state.
 	SessionCount func() int
+
+	// held is when each pane entered its agent state, as the daemon's watcher
+	// has seen it (heldstates.go). In memory only.
+	held heldStates
 }
 
 // NewServer returns a server. It does not bind anything; call [Server.Listen].

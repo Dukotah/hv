@@ -479,8 +479,12 @@ func (m *model) scanCmd() tea.Cmd {
 	sources := m.sources
 	ann := m.annotator
 	tr := m.tracker
+	var mgr session.Manager
+	if m.panes != nil {
+		mgr = m.panes.mgr
+	}
 	return func() tea.Msg {
-		return scanMsg(scanWith(context.Background(), sources, time.Now(), ann, tr))
+		return scanMsg(scanWith(context.Background(), sources, time.Now(), ann, tr, mgr))
 	}
 }
 
@@ -735,6 +739,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.ownersCmd())
 		}
 		return m, tea.Batch(cmds...)
+
+	case notifyHealthMsg:
+		m.noteHealth(msg) // notify.go
+		return m, nil
 
 	case scanMsg:
 		res := scanResult(msg)

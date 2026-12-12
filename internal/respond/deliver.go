@@ -40,7 +40,10 @@ func (p *Peeker) Rest(ctx context.Context, sess fleet.Session) (Rest, error) {
 	if sess.Harness == "" {
 		return Rest{Reason: "no harness manifest identified the agent in this pane, so hv cannot tell whether it is at rest"}, nil
 	}
-	state, rule, matched := p.Registry.Classify(sess.Harness, tail)
+	// The state is read with Claude Code's @-mention menu blanked, as the fleet
+	// reads it (fleet.MaskMentionMenu); the box below is read from the screen
+	// as it is, row for row with Shown.
+	state, rule, matched := p.Registry.Classify(sess.Harness, fleet.MaskMentionMenu(sess.Harness, tail))
 	if !matched {
 		return Rest{Reason: fmt.Sprintf("harness %s read the screen and no rule matched, so hv cannot tell whether the agent is at rest", sess.Harness)}, nil
 	}

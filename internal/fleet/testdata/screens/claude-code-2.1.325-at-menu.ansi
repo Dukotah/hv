@@ -1,0 +1,34 @@
+# harness: claude-code
+# want: idle
+# how: measured: Claude Code 2.1.325 in a 100x30 tmux pane (tmux capture-pane, not under hv), at rest after start, with "@test" typed so the @-mention menu is open above the box. The "* test-runner (agent) – … f…" row is truncated with an ellipsis and starts with *, which the bundled spinner rule read as a turn in progress (issue #33). The home directory in one path was renamed.
+---
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.325[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · Claude Ultra[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/hv33cap.3EPo[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [38;5;246m  + .claude/agents/test-runner.md[39m
+  [38;5;246m  * test-runner (agent) – Runs the project's test suite after a change, reads every f…[39m
+  [38;5;246m  + /tmp/hv33cap.3EPo/.claude/agents/test-runner.md[39m
+  [38;5;246m  + /home/someone/.claude/skills/.trash/[39m
+  [38;5;246m  + /home/someone/.claude/skills/.trash/1796487279047-617813-5d16716706c1522a1c8bb70a0b6c3cf0-…/[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ @test
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

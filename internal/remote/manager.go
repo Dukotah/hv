@@ -748,6 +748,9 @@ func paneInfo(in daemon.PaneInfo, geom layout.Info) session.PaneInfo {
 		ExitedAt: in.ExitedAt,
 		Command:  in.Command,
 		Dir:      in.CWD,
+		// Absent from an older daemon, which leaves them zero: not known.
+		HeldState: in.HeldState,
+		HeldSince: in.HeldSince,
 	}
 }
 
