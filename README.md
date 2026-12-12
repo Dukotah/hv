@@ -107,8 +107,11 @@ ranked inbox; `hv status`, `hv peek`, `hv send` and `hv wait` (all with
 and talk to them, and `hv mcp` exposes the same as an MCP server. See
 [docs/AGENT-API.md](docs/AGENT-API.md).
 
-Agent-authored pull requests are welcome. Point your agent at
-[AGENTS.md](AGENTS.md) and an issue labelled `agent-friendly`.
+Agent-authored pull requests are welcome, and two shipped in v0.1.3. The
+[challenge board](https://github.com/Dukotah/hv/issues/57) lists every open
+task by size; each one has a goal, where to start in the code, acceptance
+criteria and the commands that prove it. Point your agent at
+[AGENTS.md](AGENTS.md) and pick one.
 
 ## Documentation
 

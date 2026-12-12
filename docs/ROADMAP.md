@@ -62,7 +62,9 @@ field pair (`heldState`/`heldSince`).
 - Real pane geometry from the layout tree (#12).
 - Repaint on output, with the 33ms tick kept as a floor (#14).
 - Drag a divider to resize a split (#13).
-- Answering from the Inbox without attaching.
+- Answering from the Inbox without attaching (#39).
+- A restored agent comes back at the size it had (#38), and the zoom flag is
+  carried, not inferred (#52).
 
 ### Later, as reports come in
 
@@ -71,7 +73,18 @@ field pair (`heldState`/`heldSince`).
 - macOS: a first report from a real Mac, and linking a hook to its process
   (#23, #27).
 - Notifications for agents hv did not start, with no Console open (#28).
-- Tests for `cmd/hv` (#25).
+- Tests for `cmd/hv` and `internal/platform` (#25, #49).
+- The Inbox: ack and snooze (#40), time in state for every pane (#44), a
+  notification for a very short turn (#45).
+- Scripting: `hv send -queue` (#53), the folder-trust dialog (#37), a
+  hook-reported Stop before the screen (#47), shell completions (#51).
+- The daemon: write deadlines (#41), event coalescing (#42).
+- Windows: winget and Scoop (#50), `hv upgrade` (#55).
+- Reserved keys per agent (#46), scrollback search (#48), a comparison page
+  (#54).
+
+Every open task is on the
+[challenge board](https://github.com/Dukotah/hv/issues/57).
 
 ## Next
 
