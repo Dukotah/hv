@@ -13,7 +13,8 @@ import (
 // file's header names the harness, the reading it must get, and the CLI
 // version it was measured on. They are the first screen a freshly installed
 // agent shows with no account, which is where an agent hv cannot read sits
-// "unknown" while it is really waiting on the person.
+// "unknown" while it is really waiting on the person. The claude-code-2.1.325
+// ones are later screens, captured with tmux, for issue #33 (mention_menu.go).
 func TestRealFirstScreensAreRead(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("testdata", "screens", "*.txt"))
 	if err != nil || len(files) == 0 {

@@ -1,0 +1,34 @@
+# harness: claude-code
+# want: idle
+# how: measured as above, with "@test" typed while a turn ran. Claude Code draws the menu over the spinner line and drops "esc to interrupt" from the footer, so nothing on this screen shows the turn: it reads as the same screen as the menu at rest. The box holds "@test", a draft, so nothing is delivered into it.
+---
+
+ ▐▛███▛█   Claude Code v2.1.325
+▝▜██████▀  Opus 5.5 · Claude Ultra
+ ▝▝   ▝▝   /tmp/hv33cap.3EPo
+
+
+❯ Write a 400 word story about a lighthouse keeper. Do not use any tools.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    + .claude/agents/test-runner.md
+    * test-runner (agent) – Runs the project's test suite after a change, reads every f…
+    + /tmp/hv33cap.3EPo/.claude/agents/test-runner.md
+    + /home/someone/.claude/skills/.trash/
+    + /home/someone/.claude/skills/.trash/1796487279047-617813-5d16716706c1522a1c8bb70a0b6c3cf0-…/
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ @test
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

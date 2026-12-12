@@ -167,6 +167,8 @@ func (s *HarnessSource) classify(ctx context.Context, id string, sess Session) (
 	if !ok || len(tail) == 0 {
 		return StateUnknown, fmt.Sprintf("%s [%s]", noScreenReason, id)
 	}
+	// Claude Code's @-mention menu is not a turn (mention_menu.go).
+	tail = MaskMentionMenu(id, tail)
 
 	state, rule, ok := s.Registry.Classify(id, tail)
 	if !ok {
