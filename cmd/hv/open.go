@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Dukotah/hv/internal/config"
+	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/projects"
 	"github.com/Dukotah/hv/internal/ui"
 )
@@ -172,6 +173,7 @@ func runConfig(args []string) int {
 	fmt.Printf("config file:   %s (%s)\n", path, state)
 	fmt.Printf("new panes run: %s\n", strings.Join(cfg.PaneCommand(), " "))
 	printAgents(os.Stdout, cfg)
+	fmt.Printf("notifications: %s\n", notifySummary(cfg, notify.StatusPath()))
 	fmt.Println("project roots:")
 	for _, r := range cfg.Roots() {
 		fmt.Printf("  %s\n", r)
@@ -180,6 +182,27 @@ func runConfig(args []string) int {
 	fmt.Printf("\nto change either, put this in the file and edit it:\n%s\n", example)
 	fmt.Printf("\nor per shell: %s, %s\n", config.ProjectsEnv, config.CommandEnv)
 	return 0
+}
+
+// notifySummary is `hv config`'s notifications line: the mode in effect and,
+// when desktop notifications are on and the last one could not be shown, why.
+// The daemon and the Console leave that in the status file at statusPath.
+func notifySummary(cfg config.Config, statusPath string) string {
+	mode, ok := cfg.NotifyMode()
+	out := mode
+	if !ok {
+		out += " (the configured value is not one of off, bell, desktop, both)"
+	}
+	if wantsDesktop(mode) {
+		if st, failed := notify.ReadStatus(statusPath); failed {
+			by := ""
+			if st.By != "" {
+				by = ", sent by the " + st.By
+			}
+			out += fmt.Sprintf(" — last send failed: %s (%s%s)", st.Error, ago(st.At), by)
+		}
+	}
+	return out
 }
 
 // usage is `hv help`. The one-line summaries are the product's surface, so they

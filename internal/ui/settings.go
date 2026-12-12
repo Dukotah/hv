@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Dukotah/hv/internal/config"
+	"github.com/Dukotah/hv/internal/notify"
 )
 
 // The settings screen: `,` in the Console.
@@ -70,6 +71,12 @@ func (m *model) openSettings() {
 	m.mode = modeSettings
 	m.setIdx = 0
 	m.status = ""
+	// The daemon sends while no Console is open: show its last failure too.
+	if m.notifier.failed == "" && m.notifier.health != nil && m.notifier.health.Path != "" {
+		if st, ok := notify.ReadStatus(m.notifier.health.Path); ok {
+			m.notifier.failed = st.Error
+		}
+	}
 }
 
 // toggleSetting flips one switch, saves it, and applies it to this Console.
@@ -139,6 +146,9 @@ func (m *model) renderSettings(width, height int) string {
 	out = append(out, "")
 	for _, l := range wrapPlain(settings[m.setIdx].help, min(width, 78)) {
 		out = append(out, styDim.Render(l))
+	}
+	if m.notifier.failed != "" && notifyHas(m.effectiveConfig(), true) {
+		out = append(out, "", styText.Render(truncate("! last desktop notification failed: "+m.notifier.failed, width)))
 	}
 	out = append(out, "", styDim.Render(truncate("new agents run: "+strings.Join(defaultPaneCommand, " "), width)))
 	if path, err := config.Path(); err == nil {
