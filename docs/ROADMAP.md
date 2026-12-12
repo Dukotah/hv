@@ -36,6 +36,40 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
 - **Peek / respond / queue** (`internal/respond`) as a tested library: read
   what an agent is blocked on, answer it, hold a message for a busy agent.
 
+## Release plan
+
+What the next tagged versions are for. A release is tagged only after a
+playtest with real Claude Code agents on Windows; CI on Linux, Windows and
+macOS must be green.
+
+### v0.1.3 — the Console tells the truth
+
+Small fixes to things the Console says that are not so. No protocol changes.
+
+- Help lists `R` and `X`, a failed exit is not shown with a tick, and
+  `hv config` says when it rejected a broken file (#35).
+- The config file is saved through `atomicio` (#26).
+- Waiting and idle timers survive a Console reattach (#32).
+- Claude's `@`-mention menu is not read as "working" (#33).
+- A notification that could not be shown is reported, not dropped (#34).
+- Restore does not bring up Claude's "This is a copy" notice (#31).
+
+### v0.2.0 — the pane view
+
+- Real pane geometry from the layout tree (#12).
+- Repaint on output, with the 33ms tick kept as a floor (#14).
+- Drag a divider to resize a split (#13).
+- Answering from the Inbox without attaching.
+
+### Later, as reports come in
+
+- Other agents: real-CLI verification, idle rules and state hooks (#4, #5,
+  #6, #24).
+- macOS: a first report from a real Mac, and linking a hook to its process
+  (#23, #27).
+- Notifications for agents hv did not start, with no Console open (#28).
+- Tests for `cmd/hv` (#25).
+
 ## Next
 
 Known gaps, roughly in the order they hurt.
@@ -58,7 +92,9 @@ Known gaps, roughly in the order they hurt.
   is Claude Code's.
 - **Client preferences over the wire.** Layout constraints and per-pane
   scrollback size have no protocol field yet.
-- **macOS.** It builds; nobody has run it, and there is no process discovery.
+- **macOS on a real machine.** It builds, has process discovery, and its tests
+  gate CI, but nobody has reported running it on a Mac (#23), and a hook is
+  not yet linked to its agent process there (#27).
 
 ## Ideas
 

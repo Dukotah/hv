@@ -11,6 +11,18 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Console's help lists `R` (restore) and `X` (forget). (#35, thanks
+  @Numxhaux)
+- A tab for an agent that exited with an error shows `✗`, not the `✓` of
+  finished work; an exit with no known status shows `?`. (#35)
+- `hv config` says when it rejected a broken config file and fell back to the
+  defaults, instead of calling the file "in use". (#35)
+- The config file is saved through `atomicio`: a random temporary name, synced
+  before the rename, so a crash or two saves at once cannot leave a
+  half-written file. (#26, thanks @SatriaBagusNurhadianto)
+
 ## [0.1.2] - 2026-12-10
 
 Fixes from a playtest with real Claude Code agents on Windows.
