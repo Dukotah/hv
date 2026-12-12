@@ -87,6 +87,7 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 			c = nil
 			continue
 		}
+		srv.RecordPaneStates(paneReadings(agents), time.Now()) // heldstates.go
 
 		var ns []notify.Notification
 		mem, ns = notify.Decide(mem, agentObservations(agents), time.Now(),

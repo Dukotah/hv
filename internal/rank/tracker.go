@@ -14,7 +14,8 @@ import (
 //
 // It persists nothing. A Tracker that has never seen a session cannot know
 // how long it has been in its state, and says the honest lower bound: since
-// it first saw it (or since the hook says, when a hook decided the state).
+// it first saw it (or since the hook says, when a hook decided the state, or
+// since hv's daemon says, when Recall ran first: see held.go).
 //
 // Inbox stays pure: a Tracker runs BEFORE it, over the merged fleet, and Inbox
 // only reads the stamps.

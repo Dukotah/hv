@@ -7,6 +7,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/rank"
+	"github.com/Dukotah/hv/internal/session"
 )
 
 // scanTimeout bounds one poll. A source that hangs must not freeze the console,
@@ -52,14 +53,20 @@ type annotator interface {
 func defaultAnnotator() annotator { return &fleet.Tmux{} }
 
 func scanOnce(ctx context.Context, sources []fleet.Source, now time.Time, ann annotator) scanResult {
-	return scanWith(ctx, sources, now, ann, nil)
+	return scanWith(ctx, sources, now, ann, nil, nil)
 }
 
 // scanWith is scanOnce with the Console's memory between polls: tr stamps
 // each session's LastChange on a state transition (see rank.Tracker), which
 // is what orders "waiting on you" by who has waited longest. A nil tr ranks
 // on whatever times the sources reported, as a one-shot scan must.
-func scanWith(ctx context.Context, sources []fleet.Source, now time.Time, ann annotator, tr *rank.Tracker) (res scanResult) {
+//
+// mgr, when it is a daemon-backed Manager, also brings the daemon's memory:
+// when each pane it runs entered its state (heldStates), which is what a
+// Console that has just opened cannot know for itself. nil, or a Manager that
+// knows nothing (an in-process one, an older daemon), leaves the Tracker to
+// start its clocks when it first sees each session, as before.
+func scanWith(ctx context.Context, sources []fleet.Source, now time.Time, ann annotator, tr *rank.Tracker, mgr session.Manager) (res scanResult) {
 	res.At = now
 	defer func() {
 		if r := recover(); r != nil {
@@ -103,6 +110,8 @@ func scanWith(ctx context.Context, sources []fleet.Source, now time.Time, ann an
 		}
 	}
 
+	// Before Stamp, which takes it as the source's own time on first sight.
+	merged = rank.Recall(merged, heldStates(ctx, mgr))
 	// After QualifyPIDs, so the clock is keyed by the identity the Console
 	// pins and a reused pid starts a clock of its own.
 	merged = tr.Stamp(merged, now)
@@ -113,6 +122,37 @@ func scanWith(ctx context.Context, sources []fleet.Source, now time.Time, ann an
 	}
 	res.Err = joinErrs(errs)
 	return res
+}
+
+// heldStates is what hv's daemon holds about the panes it runs: the state it
+// last read for each and when the pane entered it, keyed by the pane's process
+// id, which is how a fleet session found in the process table is matched to
+// its pane (paneScreen in cmd/hv matches the same way). A Manager that fails,
+// or knows nothing, gives nothing: the Console then dates each session from
+// when it first sees it.
+func heldStates(ctx context.Context, mgr session.Manager) map[int]rank.Held {
+	if mgr == nil {
+		return nil
+	}
+	lctx, cancel := context.WithTimeout(ctx, scanTimeout)
+	defer cancel()
+	list, err := mgr.List(lctx)
+	if err != nil {
+		return nil
+	}
+	var out map[int]rank.Held
+	for _, in := range list {
+		for _, p := range in.Panes {
+			if p.Pid <= 0 || p.Exited || p.HeldSince.IsZero() {
+				continue
+			}
+			if out == nil {
+				out = map[int]rank.Held{}
+			}
+			out[p.Pid] = rank.Held{State: p.HeldState, Since: p.HeldSince}
+		}
+	}
+	return out
 }
 
 // scanSource isolates one source: its panic or error is attributed to it by name
