@@ -1,7 +1,12 @@
 package ui
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -96,5 +101,88 @@ func TestNotifyFlip(t *testing.T) {
 		if c.Notify != tc.want {
 			t.Errorf("flip(%q, desktop=%v) = %q, want %q", tc.from, tc.desktop, c.Notify, tc.want)
 		}
+	}
+}
+
+// collectNotifyMsgs runs a command and any batch it returns, and returns the
+// messages that are not batches, as the program would deliver them.
+func collectNotifyMsgs(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	if b, ok := msg.(tea.BatchMsg); ok {
+		var out []tea.Msg
+		for _, c := range b {
+			out = append(out, collectNotifyMsgs(c)...)
+		}
+		return out
+	}
+	if msg == nil {
+		return nil
+	}
+	return []tea.Msg{msg}
+}
+
+// TestConsoleReportsAFailedNotification: when the Console is the sender and
+// the notifier fails, the status line says so once (not on every attempt),
+// the failure is logged at warning level once, and the settings screen shows
+// it until a send works again.
+func TestConsoleReportsAFailedNotification(t *testing.T) {
+	t.Setenv(config.NotifyEnv, config.NotifyDesktop)
+	m := newModel(Options{})
+	var (
+		buf     bytes.Buffer
+		failing = true
+	)
+	m.notifier.health = &notify.Health{By: "console",
+		Log: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	m.notifier.send = func(context.Context, notify.Notification) error {
+		if failing {
+			return errors.New("notify: notify-send: exit status 1: no bus")
+		}
+		return nil
+	}
+
+	// Each round, a different agent goes from working to waiting.
+	t0 := time.Unix(1_700_000_000, 0)
+	round := 0
+	poll := func() {
+		round++
+		id := fmt.Sprintf("a%d", round)
+		m.items = []rank.Item{notifyItem(id, rank.BucketWorking)}
+		_ = m.notifyScan(t0.Add(time.Duration(2*round) * time.Second))
+		m.items = []rank.Item{notifyItem(id, rank.BucketBlocked)}
+		for _, msg := range collectNotifyMsgs(m.notifyScan(t0.Add(time.Duration(2*round+1) * time.Second))) {
+			m.Update(msg)
+		}
+	}
+
+	poll()
+	if !strings.Contains(m.status, "desktop notification failed: notify: notify-send: exit status 1: no bus") {
+		t.Fatalf("status = %q, want the failure", m.status)
+	}
+	m.status = ""
+	poll()
+	poll()
+	if m.status != "" {
+		t.Fatalf("a repeated failure was announced again: %q", m.status)
+	}
+	if n := strings.Count(buf.String(), "level=WARN"); n != 1 {
+		t.Fatalf("%d warnings for three failed sends, want 1:\n%s", n, buf.String())
+	}
+
+	m.openSettings()
+	if view := m.renderSettings(120, 30); !strings.Contains(view, "last desktop notification failed: notify: notify-send") {
+		t.Fatalf("settings screen does not show the failure:\n%s", view)
+	}
+
+	failing = false
+	poll()
+	if m.notifier.failed != "" {
+		t.Fatalf("failure still shown after a send worked: %q", m.notifier.failed)
+	}
+	if view := m.renderSettings(120, 30); strings.Contains(view, "failed") {
+		t.Fatalf("settings screen still shows a failure:\n%s", view)
 	}
 }

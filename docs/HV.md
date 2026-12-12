@@ -133,6 +133,29 @@ labelled "Windows PowerShell"); under WSL hv reaches the same toast through
 `powershell.exe`. On Linux it uses `notify-send` and on macOS `osascript`; with
 none of these, the Console says so once and rings the bell instead.
 
+**When a notification cannot be shown.** If the notifier fails (PowerShell
+refuses the toast, `notify-send` has no notification daemon to talk to), hv
+does not go quiet about it. The first failure is logged at warning level once
+— in the daemon's log (`daemon.log` in hv's cache directory), whichever of the
+Console or the daemon was sending — and not again until a notification has
+been shown. While the Console is the sender its status line says so, and the
+`,` settings screen shows the last failure under the switches. `hv config`
+prints it on its `notifications:` line:
+
+```text
+notifications: desktop — last send failed: notify: notify-send: exit status 1: … (3m ago, sent by the daemon)
+```
+
+The failure is kept in `notify-failed.json` in hv's cache directory (with the
+instance name in it under `$HV_INSTANCE`); the next notification that is shown
+removes it, and deleting it by hand loses nothing.
+
+**A very short turn may not notify.** The Console and the daemon look at the
+agents every two seconds and notify on a change between two looks. A turn that
+starts and finishes between them — under about two seconds — is never seen
+working, so it produces no "finished" notification. A question that is still
+waiting at the next look is always caught.
+
 ## Commands and flags
 
 This table is what `cmd/hv` dispatches. Anything not listed here does not exist
@@ -147,7 +170,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv -timeout <d>` | budget for one discovery scan in `-once`/`-json` (default `10s`). |
 | `hv open` | list the projects `hv` can see. |
 | `hv open <name>` | attach to the agent in that project, starting one if there is none. An ambiguous name lists the candidates and opens nothing. |
-| `hv config` | print the config file's path and the settings in effect. A file that could not be loaded is marked not in use. |
+| `hv config` | print the config file's path and the settings in effect. A file that could not be loaded is marked not in use. The `notifications:` line says when the last desktop notification could not be shown. |
 | `hv version [-json]` | this build's version, commit, date, Go version and platform, and whether a running daemon is the same build (never starts one). Also `hv --version`, `hv -v`. |
 | `hv help` | the short version of this table. |
 | `hv new [-- cmd ...]` | start a daemon-owned session and attach to it. No command means the agent (`claude`). |
@@ -557,8 +580,8 @@ Does not, yet:
   one they fail with `No job matching '<name>'`. An interactive session outside
   tmux is something `hv` can show you and nothing more.
 - **No answering from the Inbox.** You attach to reply to a blocked agent.
-- **No ack/snooze** for notifications, and a turn shorter than the daemon's
-  two-second look can finish without one while no Console is open.
+- **No ack/snooze** for notifications, and a turn shorter than the two-second
+  look (the Console's or the daemon's) can finish without one.
 - **A daemon that is KILLED still takes its panes with it.** `hv upgrade` carries
   them across a deliberate, graceful code reload; a crash, a `kill -9` or a reboot
   does not keep the processes alive. What survives is the roster: `hv restore`

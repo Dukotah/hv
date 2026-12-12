@@ -32,6 +32,27 @@ type consoleNotifier struct {
 	// send delivers a desktop notification; a field so tests can capture
 	// it instead of putting a toast on the desktop of whoever runs them.
 	send func(context.Context, notify.Notification) error
+	// health logs a failed send once and records it for `hv config`; Run
+	// gives it the status file, a test's model keeps it in memory.
+	health *notify.Health
+	// failed is the last failed send's error, shown on the settings screen;
+	// "" once one succeeds.
+	failed string
+}
+
+// notifyHealthMsg says desktop notifications started failing (err) or work
+// again (nil). It is sent only when that changes.
+type notifyHealthMsg struct{ err error }
+
+// noteHealth shows a change in whether desktop notifications work.
+func (m *model) noteHealth(msg notifyHealthMsg) {
+	if msg.err == nil {
+		m.notifier.failed = ""
+		return
+	}
+	// One line: a notifier's error carries its output, which can span several.
+	m.notifier.failed = strings.Join(strings.Fields(msg.err.Error()), " ")
+	m.status = "desktop notification failed: " + m.notifier.failed
 }
 
 // notifyScan runs after each poll: it compares the fleet with the last one and
@@ -68,11 +89,19 @@ func (m *model) notifyScan(at time.Time) tea.Cmd {
 		if send == nil {
 			send = notify.Send
 		}
+		if n.health == nil {
+			n.health = &notify.Health{By: "console"}
+		}
+		h := n.health
 		cmds = append(cmds, func() tea.Msg {
+			var out tea.Msg
 			for _, x := range ns {
-				_ = send(context.Background(), x)
+				err := send(context.Background(), x)
+				if h.Record(err) {
+					out = notifyHealthMsg{err: err}
+				}
 			}
-			return nil
+			return out
 		})
 	}
 	return tea.Batch(cmds...)

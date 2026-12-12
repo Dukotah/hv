@@ -736,6 +736,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 
+	case notifyHealthMsg:
+		m.noteHealth(msg) // notify.go
+		return m, nil
+
 	case scanMsg:
 		res := scanResult(msg)
 		m.scanErr = res.Err

@@ -145,11 +145,15 @@ func main() {
 			// straight over the frame.
 			logger, _, closeLog := consoleLogger()
 			defer closeLog()
+			uiOpts.Logger = logger
 			rm := remote.New(c, remote.Options{Name: clientName(), Logger: logger})
 			defer func() { _ = rm.Close(); _ = c.Close() }()
 			screens, uiOpts.Manager, uiOpts.Client = rm, rm, clientName()
 		} else {
 			fmt.Fprintf(os.Stderr, "hv: no daemon (%v); agents started here will stop when this window closes\n", err)
+			logger, _, closeLog := consoleLogger()
+			defer closeLog()
+			uiOpts.Logger = logger
 			local := session.New()
 			defer shutdownManager(local)
 			screens, uiOpts.Manager = local, local
