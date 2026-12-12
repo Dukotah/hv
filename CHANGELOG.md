@@ -11,8 +11,45 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-12
+
+The Console tells the truth. Fixes from the v0.1.2 playtest, two of them from
+outside contributors, checked in a second playtest with real Claude Code
+agents on Windows.
+
 ### Fixed
 
+- With hv's hooks installed, a finished Claude Code agent no longer moves from
+  "ready for you" to "waiting on you" a minute after its turn ends, and no
+  longer notifies for it. Claude Code sends an `idle_prompt` notification
+  after every turn, asked or not, and hv read it as a question.
+- Restore brings each Claude Code agent back to its own conversation (#31).
+  `hv restore`, `hv restart` and `R` used to continue the folder's most recent
+  conversation, and could start before the old process had exited: two agents
+  in one folder came back as the same conversation, and Claude sometimes said
+  the conversation may be open elsewhere. With hooks installed, the roster now
+  records each agent's conversation and resumes it with `claude --resume <id>`,
+  after waiting up to 10s for the old process to exit. Without hooks, or on
+  macOS, restore continues the folder's latest conversation as before. Roster
+  files from earlier versions still load.
+- Waiting and idle times no longer reset to 0s when the Console is closed and
+  reopened (#32). The daemon remembers, in memory, when each agent it runs
+  entered its state and sends it with the session list (new optional
+  `heldState`/`heldSince` pane fields; older daemons and Consoles still work
+  together). This covers the first pane of every session hv started; agents hv
+  did not start, split panes, and anything after a daemon restart are timed
+  from when they are first seen, unless a hook says otherwise.
+- Claude Code's `@` mention menu no longer reads as "working" (#33). Its agent
+  rows look like a spinner line to the bundled screen rules, so hv blanks the
+  open menu's rows before those rules read the screen. While the menu is open
+  Claude Code hides its spinner, so a turn running under it also reads idle;
+  the `@` being typed counts as a draft, so nothing is delivered into it.
+- A desktop notification that could not be shown is reported instead of
+  dropped (#34). The first failure is logged at warning level once, the
+  Console's status line and settings screen show it, and `hv config` has a new
+  `notifications:` line naming the last failed send. `docs/HV.md` now says that
+  a turn shorter than the two-second check may produce no "finished"
+  notification.
 - The Console's help lists `R` (restore) and `X` (forget). (#35, thanks
   @Numxhaux)
 - A tab for an agent that exited with an error shows `✗`, not the `✓` of
@@ -169,7 +206,8 @@ The first public release.
   three platforms, govulncheck, and a cross-compile of every release target.
 - LICENSE (MIT), CONTRIBUTING, SECURITY and issue templates.
 
-[Unreleased]: https://github.com/Dukotah/hv/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/Dukotah/hv/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/Dukotah/hv/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Dukotah/hv/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Dukotah/hv/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Dukotah/hv/releases/tag/v0.1.0

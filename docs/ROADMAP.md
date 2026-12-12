@@ -42,9 +42,10 @@ What the next tagged versions are for. A release is tagged only after a
 playtest with real Claude Code agents on Windows; CI on Linux, Windows and
 macOS must be green.
 
-### v0.1.3 — the Console tells the truth
+### v0.1.3 — the Console tells the truth (released 2026-12-12)
 
-Small fixes to things the Console says that are not so. No protocol changes.
+Small fixes to things the Console says that are not so. One additive protocol
+field pair (`heldState`/`heldSince`).
 
 - Help lists `R` and `X`, a failed exit is not shown with a tick, and
   `hv config` says when it rejected a broken file (#35).
@@ -53,6 +54,8 @@ Small fixes to things the Console says that are not so. No protocol changes.
 - Claude's `@`-mention menu is not read as "working" (#33).
 - A notification that could not be shown is reported, not dropped (#34).
 - Restore does not bring up Claude's "This is a copy" notice (#31).
+- A finished agent is not moved to "waiting on you" by Claude's `idle_prompt`
+  notification (found in the release playtest).
 
 ### v0.2.0 — the pane view
 
