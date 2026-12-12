@@ -76,6 +76,19 @@ type Agent struct {
 	// back to a fresh start if the agent exits at once.
 	History func(dir string) (has, known bool)
 
+	// ResumeID are the arguments that reopen ONE conversation by its id; the
+	// id goes straight after them (`claude --resume <id>`). Restore uses them
+	// when it knows which conversation the agent was in, so two agents in one
+	// folder come back as their own conversations rather than both as the
+	// folder's latest. Empty: hv never resumes this agent by id.
+	ResumeID []string
+	// ResumeValue are the entries of Resumes that take a value (`--resume
+	// <id>`), so the old value goes with the flag when a resume is replaced.
+	ResumeValue []string
+	// SessionHistory reports whether the conversation id is saved for dir.
+	// known=false means hv cannot tell.
+	SessionHistory func(dir, id string) (has, known bool)
+
 	// Source says where the flags above come from, for the support matrix.
 	Source string
 }
@@ -100,7 +113,10 @@ var builtins = []Agent{
 		Continue:        []string{"--continue"},
 		Resumes:         []string{"--continue", "-c", "--resume", "-r", "--resume="},
 		History:         claudeHistory,
-		Source:          "claude --help; harness manifest claude-code ([resume] continue, keep_risky). Measured on this machine.",
+		ResumeID:        []string{"--resume"},
+		ResumeValue:     []string{"--resume", "-r"},
+		SessionHistory:  claudeSessionHistory,
+		Source:          "claude --help (-r/--resume [value]: resume a conversation by session ID); harness manifest claude-code ([resume] continue, keep_risky). Measured on this machine.",
 	},
 	{
 		Name: "codex", Display: "Codex CLI", Harness: "codex",
@@ -469,6 +485,85 @@ func ResumeFor(cmd []string, dir string) Resume {
 		r.Fallback = slices.Clone(cmd)
 	}
 	return r
+}
+
+// ResumeSession plans how to bring back cmd, last run in dir, when the
+// conversation it was in is known: the agent's resume-by-id arguments with
+// that id, replacing any resume or continue the command already had (a command
+// restored once before says `--continue` or names an older conversation).
+//
+// Everything else is ResumeFor: an empty or odd-looking id, an agent with no
+// resume-by-id form, or a conversation hv can see is not saved for dir (asking
+// to resume it would open the pane already dead).
+func ResumeSession(cmd []string, dir, id string) Resume {
+	a, ok := ForCommand(cmd)
+	if !ok || len(a.ResumeID) == 0 || !plausibleSessionID(id) {
+		return ResumeFor(cmd, dir)
+	}
+	verified := false
+	if a.SessionHistory != nil {
+		has, known := a.SessionHistory(dir, id)
+		if known && !has {
+			return ResumeFor(cmd, dir)
+		}
+		verified = known && has
+	}
+	base := a.withoutResume(cmd)
+	next := append(slices.Clone(base), a.ResumeID...)
+	next = append(next, id)
+	r := Resume{Command: next, Continues: true, Verified: verified}
+	if !verified {
+		r.Fallback = base
+	}
+	return r
+}
+
+// plausibleSessionID accepts the ids agents use (UUIDs, short hex, slugs) and
+// nothing that could be read as a flag or carry a path.
+func plausibleSessionID(id string) bool {
+	if id == "" || len(id) > 128 || id[0] == '-' {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// withoutResume is cmd with the arguments that reopen a conversation taken
+// out, the value of a flag in ResumeValue included. A value is one that does
+// not start with "-": `--resume` alone opens a picker.
+func (a Agent) withoutResume(cmd []string) []string {
+	if len(cmd) == 0 {
+		return nil
+	}
+	out := []string{cmd[0]}
+	for i := 1; i < len(cmd); i++ {
+		arg := cmd[i]
+		if arg == "--" {
+			return append(out, cmd[i:]...)
+		}
+		drop := false
+		for _, r := range a.Resumes {
+			if !strings.HasPrefix(r, "-") {
+				continue // a subcommand; not one ResumeID is used with
+			}
+			if strings.HasSuffix(r, "=") && strings.HasPrefix(arg, r) || arg == r {
+				drop = true
+				break
+			}
+		}
+		if !drop {
+			out = append(out, arg)
+			continue
+		}
+		if slices.Contains(a.ResumeValue, arg) && i+1 < len(cmd) && !strings.HasPrefix(cmd[i+1], "-") {
+			i++
+		}
+	}
+	return out
 }
 
 // carried is the part of the original arguments a continue subcommand takes:
