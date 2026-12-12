@@ -29,6 +29,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Dukotah/hv/internal/atomicio"
 )
 
 // Env names the variables that override the file.
@@ -174,11 +176,10 @@ func Save(c Config) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(raw, '\n'), 0o644); err != nil {
-		return fmt.Errorf("config: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	// atomicio writes a sibling temp file, fsyncs it and renames it over the
+	// target, so a crash or a failed write leaves the old config intact and
+	// no .tmp file behind.
+	if err := atomicio.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
 	return nil
