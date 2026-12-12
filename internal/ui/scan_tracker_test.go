@@ -27,7 +27,7 @@ func TestScanLoopStampsTransitions(t *testing.T) {
 	}}
 	tr := rank.NewTracker()
 	scan := func(sec int) []rank.Item {
-		return scanWith(context.Background(), []fleet.Source{src}, t0.Add(time.Duration(sec)*time.Second), nil, tr).Items
+		return scanWith(context.Background(), []fleet.Source{src}, t0.Add(time.Duration(sec)*time.Second), nil, tr, nil).Items
 	}
 	scan(0)
 	src.sessions[0].State = fleet.StateNeedsInput // a starts waiting at 2s

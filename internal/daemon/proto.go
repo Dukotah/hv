@@ -283,6 +283,16 @@ type PaneInfo struct {
 	ExitedAt time.Time `json:"exitedAt,omitzero"`
 	// Command is what the pane runs, for a client that lists panes.
 	Command []string `json:"command,omitempty"`
+	// HeldState and HeldSince are the agent state the daemon's own watcher
+	// last read for this pane and when, as far as the daemon has seen, the
+	// pane entered it (see [Server.RecordPaneStates]). The daemon outlives
+	// every Console, so this is what lets a new Console say "waiting 10m"
+	// instead of starting the clock at zero. Set only for a pane the watcher
+	// read recently (today: an agent session's first pane); absent otherwise.
+	// Additive: an older daemon sends neither, which reads as "not known",
+	// and an older client ignores both.
+	HeldState fleet.State `json:"heldState,omitempty"`
+	HeldSince time.Time   `json:"heldSince,omitzero"`
 }
 
 // SessionLayout is what [SessionInfo].Layout carries: the layout nodes behind a

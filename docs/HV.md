@@ -243,6 +243,16 @@ Sessions are grouped into four buckets, in significance order:
   a `N WAITING` badge in the status bar. Whoever has waited longest is first:
   measured from when it started waiting (the hook's own time, or the poll that
   saw it change), not from when the agent started.
+
+How long a session has been in its state survives closing the Console. The
+daemon reads the agents it runs every 2 seconds whether a Console is open or
+not, and remembers (in memory only) when each one entered its state; a Console
+opened later starts from that, so an agent that has waited 10 minutes still
+says so and `w` still jumps to the one that has waited longest. This covers the
+first pane of every session hv started. An agent hv did not start, a split
+added beside an agent, and any agent after the daemon itself restarts are
+dated from when the Console (or the restarted daemon) first sees them, unless a
+hook reported when the state began.
 - **finished** — done or idle, ready for a new task (`✓`). Its heading on screen
   reads `READY FOR YOU`, because an agent nobody has asked anything is in it too.
 - **working** — leave them alone. Deliberately faint and unmarked.

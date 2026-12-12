@@ -297,6 +297,7 @@ func (h *managerHandlers) sessionList(ctx context.Context, _ *Conn, payload json
 	for _, in := range infos {
 		out.Sessions = append(out.Sessions, sessionInfoProto(in))
 	}
+	h.srv.fillHeld(out.Sessions, time.Now())
 	return out, nil
 }
 

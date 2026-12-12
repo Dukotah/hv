@@ -479,8 +479,12 @@ func (m *model) scanCmd() tea.Cmd {
 	sources := m.sources
 	ann := m.annotator
 	tr := m.tracker
+	var mgr session.Manager
+	if m.panes != nil {
+		mgr = m.panes.mgr
+	}
 	return func() tea.Msg {
-		return scanMsg(scanWith(context.Background(), sources, time.Now(), ann, tr))
+		return scanMsg(scanWith(context.Background(), sources, time.Now(), ann, tr, mgr))
 	}
 }
 
