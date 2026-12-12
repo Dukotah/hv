@@ -28,16 +28,41 @@ func claudeHistory(dir string) (bool, bool) {
 	if dir == "" {
 		return false, true
 	}
-	root := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR"))
-	if root == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return false, false
-		}
-		root = filepath.Join(home, ".claude")
+	root, ok := claudeRoot()
+	if !ok {
+		return false, false
 	}
 	hits, _ := filepath.Glob(filepath.Join(root, "projects", ClaudeProjectKey(dir), "*.jsonl"))
 	return len(hits) > 0, true
+}
+
+// claudeSessionHistory: one conversation is
+// <config>/projects/<ClaudeProjectKey(dir)>/<id>.jsonl. A conversation that
+// was never written to (an agent nobody typed into) has no file, and
+// `claude --resume <id>` refuses it.
+func claudeSessionHistory(dir, id string) (bool, bool) {
+	if dir == "" || id == "" {
+		return false, true
+	}
+	root, ok := claudeRoot()
+	if !ok {
+		return false, false
+	}
+	st, err := os.Stat(filepath.Join(root, "projects", ClaudeProjectKey(dir), id+".jsonl"))
+	return err == nil && st.Mode().IsRegular(), true
+}
+
+// claudeRoot is Claude Code's config directory: CLAUDE_CONFIG_DIR, else
+// ~/.claude.
+func claudeRoot() (string, bool) {
+	if root := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR")); root != "" {
+		return root, true
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", false
+	}
+	return filepath.Join(home, ".claude"), true
 }
 
 // codexScanLimit bounds how many rollouts codexHistory opens: the newest ones,

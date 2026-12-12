@@ -58,6 +58,26 @@ func agentProcess() (pid int, startTicks int64) {
 	return 0, 0
 }
 
+// ProcessStart is pid's boot-relative start time, the same value an Entry's
+// StartTicks holds. ok is false when the process is gone or cannot be read
+// (always off Linux and Windows). A pid with a different start time than one
+// recorded earlier is a different process that reused the number.
+func ProcessStart(pid int) (ticks int64, ok bool) {
+	if pid <= 0 {
+		return 0, false
+	}
+	return procStartTicks(pid)
+}
+
+// ParentPID is pid's parent, where the platform can say.
+func ParentPID(pid int) (int, bool) {
+	if pid <= 0 {
+		return 0, false
+	}
+	ppid, _, ok := procStat(pid)
+	return ppid, ok && ppid > 0 && ppid != pid
+}
+
 func isAgentComm(comm string) bool {
 	comm = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(comm)), ".exe")
 	for _, n := range agentAncestorNames {

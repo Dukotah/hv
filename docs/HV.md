@@ -160,7 +160,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |
-| `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its Claude conversation continued. Asks first: whatever an agent is doing at that moment is interrupted. |
+| `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
 | `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). `R` in the Console does the same. |
 | `hv hooks install` | teach Claude Code to report its state to `hv`. |
 | `hv hooks status` | is it installed, and current? Exit `0` yes, `1` no or stale. |
@@ -511,7 +511,13 @@ Works:
 - **The grid**: every agent tiled on one screen, each one live and typeable.
 - **Bringing agents back**: after a reboot, a crash or a forced daemon restart,
   the Console says which agents were running and `R` (or `hv restore`) starts
-  them again in the same folders, continuing each Claude conversation.
+  them again in the same folders, continuing each Claude conversation. Where
+  hv's hooks are installed (`hv hooks`) it knows which conversation each Claude
+  agent was in and resumes that one by id (`claude --resume <id>`), so two
+  agents in one folder come back as their own conversations; it also waits for
+  the old agent process to be gone first, so Claude does not reopen the
+  conversation as a copy. Without hooks, or where hv cannot read process ids
+  (macOS), it continues the folder's most recent conversation (`--continue`).
 - `enter` on a **background** session suspends the console and hands the terminal
   to `claude attach`; on an **interactive** session inside tmux it jumps to that
   pane.
