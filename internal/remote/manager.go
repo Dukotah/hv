@@ -716,6 +716,7 @@ func sessionInfo(in daemon.SessionInfo) session.Info {
 		Name:      in.Name,
 		Workspace: in.Workspace,
 		Focused:   session.PaneID(in.Focused),
+		Zoomed:    session.PaneID(in.Zoomed),
 		Attached:  in.Attached,
 		Created:   in.CreatedAt,
 	}

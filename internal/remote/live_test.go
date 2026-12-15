@@ -241,6 +241,10 @@ func TestALiveSplitTilesAndFocusesThroughTheProtocol(t *testing.T) {
 	if err := rig.m.Zoom(ctx, info.ID, second, true); err != nil {
 		t.Fatalf("Zoom: %v", err)
 	}
+	sessions, err := rig.m.List(ctx)
+	if err != nil || len(sessions) != 1 || sessions[0].ID != info.ID || sessions[0].Zoomed != second {
+		t.Fatalf("zoomed session list = %+v (err %v)", sessions, err)
+	}
 	got, err = rig.m.Get(ctx, info.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -252,6 +256,9 @@ func TestALiveSplitTilesAndFocusesThroughTheProtocol(t *testing.T) {
 	}
 	if err := rig.m.Zoom(ctx, info.ID, second, false); err != nil {
 		t.Fatalf("Unzoom: %v", err)
+	}
+	if restored, err := rig.m.Get(ctx, info.ID); err != nil || restored.Zoomed != "" {
+		t.Fatalf("unzoomed session = %+v (err %v)", restored, err)
 	}
 
 	// The second pane's own output reaches its own mirror, so the two mirrors

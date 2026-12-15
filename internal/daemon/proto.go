@@ -319,6 +319,8 @@ type SessionInfo struct {
 	Workspace string `json:"workspace,omitempty"`
 	// Focused is the pane keystrokes go to.
 	Focused string `json:"focused,omitempty"`
+	// Zoomed identifies a pane explicitly zoomed in the active workspace.
+	Zoomed string `json:"zoomed,omitempty"`
 	// Layout is an opaque, 2c-owned serialised layout tree. This lane
 	// deliberately does not specify its contents: it is carried as raw JSON so
 	// 2c can define it without a protocol change.
