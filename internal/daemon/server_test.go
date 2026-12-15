@@ -72,6 +72,18 @@ func dialTest(t *testing.T, ep Endpoint) *Client {
 	return c
 }
 
+func TestHandshakeReportsKeepAwake(t *testing.T) {
+	_, ep := newTestServer(t, func(s *Server) {
+		s.opts.KeepAwake = func() KeepAwakeStatus {
+			return KeepAwakeStatus{Mode: "agents", Held: true, Wanted: true, Line: "keep-awake: held"}
+		}
+	})
+	status := dialTest(t, ep).Hello().KeepAwake
+	if status == nil || !status.Held || !status.Wanted || status.Mode != "agents" || status.Line != "keep-awake: held" {
+		t.Fatalf("keep-awake: %+v", status)
+	}
+}
+
 func TestHandshakeAndPing(t *testing.T) {
 	srv, ep := newTestServer(t, nil)
 	srv.SessionCount = func() int { return 4 }

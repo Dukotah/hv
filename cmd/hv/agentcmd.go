@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Dukotah/hv/internal/agentapi"
+	"github.com/Dukotah/hv/internal/awake"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/hook"
@@ -156,11 +157,18 @@ func signalContext() (context.Context, func()) {
 // hv status
 // ---------------------------------------------------------------------------
 
+func keepAwakeStatus(s awake.Status) daemon.KeepAwakeStatus {
+	return daemon.KeepAwakeStatus{
+		Mode: string(s.Mode), Held: s.Held, Wanted: s.Wanted, Degraded: s.Degraded, Line: s.Line(),
+	}
+}
+
 // statusDoc is `hv status -json`.
 type statusDoc struct {
-	Schema int              `json:"schema"`
-	Daemon bool             `json:"daemon"`
-	Agents []agentapi.Agent `json:"agents"`
+	Schema    int                     `json:"schema"`
+	Daemon    bool                    `json:"daemon"`
+	Agents    []agentapi.Agent        `json:"agents"`
+	KeepAwake *daemon.KeepAwakeStatus `json:"keepAwake,omitempty"`
 }
 
 // runStatus implements `hv status [-json] [name|id...]`.
@@ -175,8 +183,7 @@ func runStatus(args []string) int {
 	defer cancel()
 
 	doc := statusDoc{Schema: agentapi.Schema, Agents: []agentapi.Agent{}}
-	api, release, err := openAPI(ctx)
-	defer release()
+	client, err := dialDaemon(ctx)
 	if err != nil {
 		if errors.Is(err, daemon.ErrNotRunning) && len(refs) == 0 {
 			if *asJSON {
@@ -188,8 +195,11 @@ func runStatus(args []string) int {
 		}
 		return exitFor(noDaemon(err, "no such agent"))
 	}
+	defer client.Close()
+	api := newAPI(client)
 	doc.Daemon = true
 	if len(refs) == 0 {
+		doc.KeepAwake = client.Hello().KeepAwake
 		if doc.Agents, err = api.List(ctx); err != nil {
 			return exitFor(err)
 		}
@@ -212,12 +222,25 @@ func runStatus(args []string) int {
 		printAgent(os.Stdout, doc.Agents[0])
 		return exitOK
 	}
-	if len(doc.Agents) == 0 {
-		fmt.Println("no agents")
-		return exitOK
+	if len(refs) == 0 {
+		printFleetStatus(os.Stdout, doc)
+	} else {
+		printAgentStatus(os.Stdout, doc.Agents)
 	}
-	printAgentStatus(os.Stdout, doc.Agents)
 	return exitOK
+}
+
+func printFleetStatus(w io.Writer, doc statusDoc) {
+	if len(doc.Agents) == 0 {
+		fmt.Fprintln(w, "no agents")
+	} else {
+		printAgentStatus(w, doc.Agents)
+	}
+	if doc.KeepAwake == nil {
+		fmt.Fprintln(w, "keep-awake: unknown (daemon did not report status)")
+	} else {
+		fmt.Fprintln(w, doc.KeepAwake.Line)
+	}
 }
 
 func printAgentStatus(w io.Writer, list []agentapi.Agent) {
