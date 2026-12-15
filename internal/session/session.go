@@ -91,6 +91,7 @@ type Info struct {
 	Workspace string
 	Panes     []PaneInfo
 	Focused   PaneID
+	Zoomed    PaneID // Explicitly zoomed pane in the active workspace, or empty.
 	Attached  int
 	Created   time.Time
 }
