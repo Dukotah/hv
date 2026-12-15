@@ -45,5 +45,3 @@ package awake
 //     - No config plumbing: 5b owns config.toml, and keep-awake's mode is one
 //       of the keys it should carry. [ParseMode] is deliberately strict so a
 //       typo there is reported, not defaulted.
-//     - Status is not yet wired into `hv status`; [Status.Line] is the line it
-//       should print.

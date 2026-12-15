@@ -507,6 +507,12 @@ halfway through. `hv keep-awake` holds sleep off:
 | `on` | hold for as long as `hv` runs. |
 | `agents` | hold only while an agent is actually working. |
 
+Run `hv status` without names to see the daemon's keep-awake line below
+the fleet. `NOT held` warns that a requested hold has been lost. An older
+daemon reports no state, so the client displays `unknown`. The snapshot only
+covers this daemon. A separate `hv keep-awake` invocation owns its own hold
+and releases it when it exits. Reading status never requests a hold.
+
 The mechanism is per platform: `SetThreadExecutionState` on Windows,
 `systemd-inhibit` on Linux, `caffeinate` on macOS.
 

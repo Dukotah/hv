@@ -617,12 +617,18 @@ func runDaemon(args []string) int {
 		}
 	}
 
+	// A status client must observe this daemon's manager, not a new one
+	// created in the short-lived client. Leave the default policy off.
+	power := awake.NewManager(awake.New(awake.Config{}))
+	defer power.Close()
+
 	// Manager is what makes this a pane server rather than a bare protocol
 	// endpoint: NewServer registers the session handlers from it. Omitting it
 	// yields a daemon that answers hello and ping and serves no panes at all.
 	// Upgrader is what makes `hv upgrade` possible; without it that verb
 	// refuses honestly rather than appearing to work.
 	srv := daemon.NewServer(daemon.ServerOptions{
+		KeepAwake: func() daemon.KeepAwakeStatus { return keepAwakeStatus(power.Status()) },
 		Transport: daemon.DefaultTransport(),
 		Endpoint:  endpoint,
 		Logger:    log,

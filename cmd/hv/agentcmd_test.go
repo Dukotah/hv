@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Dukotah/hv/internal/agentapi"
+	"github.com/Dukotah/hv/internal/awake"
 	"github.com/Dukotah/hv/internal/daemon"
 )
 
@@ -92,5 +96,63 @@ func TestUsageCommandsNeedArgs(t *testing.T) {
 	}
 	if got := runWait([]string{"-for", "finished"}); got != exitUsage {
 		t.Errorf("wait with an unknown condition = %d, want %d", got, exitUsage)
+	}
+}
+
+func TestFleetStatusShowsMissingHold(t *testing.T) {
+	fake := awake.NewFake()
+	mgr := awake.NewManager(fake)
+	defer mgr.Close()
+	if err := mgr.SetMode(awake.ModeOn); err != nil {
+		t.Fatal(err)
+	}
+	if err := fake.Release(); err != nil {
+		t.Fatal(err)
+	} // The mechanism lost its hold.
+	state := keepAwakeStatus(mgr.Status())
+	doc := statusDoc{Schema: agentapi.Schema, Daemon: true, Agents: []agentapi.Agent{{Name: "builder"}}, KeepAwake: &state}
+	var out bytes.Buffer
+	printFleetStatus(&out, doc)
+	if !strings.Contains(out.String(), "builder") || !strings.HasSuffix(out.String(), mgr.Status().Line()+"\n") || !strings.Contains(out.String(), "NOT held") {
+		t.Fatalf("fleet status: %q", out.String())
+	}
+	out.Reset()
+	if err := writeJSON(&out, doc); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		KeepAwake struct {
+			Mode   string `json:"mode"`
+			Held   *bool  `json:"held"`
+			Wanted bool   `json:"wanted"`
+		} `json:"keepAwake"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	status := got.KeepAwake
+	if status.Mode != "on" || !status.Wanted || status.Held == nil || *status.Held {
+		t.Fatalf("status: %s", out.String())
+	}
+	if fake.Acquires() != 1 {
+		t.Fatal("reading status reacquired a hold")
+	}
+}
+
+func TestFleetStatusWithoutAgents(t *testing.T) {
+	state := keepAwakeStatus(awake.Status{Mode: awake.ModeOff})
+	doc := statusDoc{Schema: agentapi.Schema, Daemon: true, Agents: []agentapi.Agent{}, KeepAwake: &state}
+	var out bytes.Buffer
+	printFleetStatus(&out, doc)
+	if out.String() != "no agents\nkeep-awake: off\n" {
+		t.Fatalf("empty fleet: %q", out.String())
+	}
+	doc.KeepAwake = nil
+	out.Reset()
+	if err := writeJSON(&out, doc); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "keepAwake") {
+		t.Fatalf("invented keep-awake data: %s", out.String())
 	}
 }
