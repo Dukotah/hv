@@ -393,6 +393,10 @@ key, except where a row says it repeats.
 | `]` | how to paste: use your terminal's own paste key (it arrives as one bracketed paste) |
 | `esc` / `q` | back to the pane |
 
+The zoom key follows the active workspace. If another client zooms a pane,
+press the prefix and `z` once to restore the split. Older daemons only
+report zoom changes made by your own client.
+
 Copy mode stays put between keys, because scrolling is repetitive:
 
 | Key | Action |

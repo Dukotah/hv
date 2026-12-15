@@ -58,19 +58,33 @@ func TestTheProvisionalPathIsTheOneRealSessionsUse(t *testing.T) {
 	}
 }
 
-// TestZoomUnzoomsOnAManagerThatReportsNoGeometry is the defect the previous
-// agent filed as unverified and left in the code.
-//
-// zoomState infers zoom from "one visible slot out of several panes". On the
-// provisional path that state is unreachable: provisionalRects gives every pane
-// in Info.Panes a rectangle whether the Manager zoomed one or not, so the slot
-// count never changes and the inference always answers "not zoomed". Every
-// prefix-z therefore sends zoom=true.
-//
-// Since Mux reports no geometry, that is not an edge case, it is the shipped
-// behaviour: prefix-z is a one-way door. The user zooms a pane, presses the same
-// key to get their other panes back, and nothing happens — with the key still
-// listed in help and the status bar reporting success.
+func TestZoomFollowsAnotherClientWithoutGeometry(t *testing.T) {
+	m := newFakeManager(t, 3, 80, 25)
+	pv := openPlainView(t, m, 80, 25)
+	pv.render()
+
+	// This view has never requested zoom. Only the session knows about it.
+	if err := m.Zoom(context.Background(), m.id, m.panes[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(context.Background())
+	pv.render()
+	if len(pv.slots) != 1 || pv.slots[0].id != m.panes[0].ID {
+		t.Fatal("provisional layout did not show the zoomed pane")
+	}
+	pv.key(keyPress(input.DefaultPrefix))
+	_, cmd := pv.key(keyPress("z"))
+	runCmd(t, cmd)
+	pv.sync(context.Background())
+	pv.render()
+	if len(pv.slots) != 3 {
+		t.Fatalf("unzoom left %d visible panes", len(pv.slots))
+	}
+	if len(m.zooms) != 2 || m.zooms[1] {
+		t.Fatalf("prefix-z should unzoom the other client's pane, got %v", m.zooms)
+	}
+}
+
 func TestZoomUnzoomsOnAManagerThatReportsNoGeometry(t *testing.T) {
 	m := newFakeManager(t, 3, 80, 25)
 	pv := openPlainView(t, m, 80, 25)
@@ -95,9 +109,6 @@ func TestZoomUnzoomsOnAManagerThatReportsNoGeometry(t *testing.T) {
 	}
 }
 
-// TestZoomKeepsToggledAfterAThirdAndFourthPress: a toggle that is remembered
-// rather than observed has to stay in step over more than one round trip, or the
-// key works once and then inverts.
 func TestZoomKeepsToggledAfterAThirdAndFourthPress(t *testing.T) {
 	m := newFakeManager(t, 3, 80, 25)
 	pv := openPlainView(t, m, 80, 25)
@@ -120,11 +131,7 @@ func TestZoomKeepsToggledAfterAThirdAndFourthPress(t *testing.T) {
 	}
 }
 
-// TestGeometryStillOverridesARememberedZoom: the remembered intent is a
-// fallback, not a second source of truth. When the Manager DOES report geometry,
-// what is on screen wins — otherwise a zoom performed by another client (or
-// undone by one) leaves this view's key inverted.
-func TestGeometryStillOverridesARememberedZoom(t *testing.T) {
+func TestZoomFollowsAnotherClientWithGeometry(t *testing.T) {
 	m := newFakeManager(t, 3, 80, 25)
 	pv := openView(t, m, 80, 25) // real geometry
 	pv.render()

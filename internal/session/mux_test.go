@@ -478,6 +478,9 @@ func TestFocusAndZoomDelegateToLayout(t *testing.T) {
 	if err := m.Zoom(ctx, s.ID, a, true); err != nil {
 		t.Fatal(err)
 	}
+	if info, err := m.Get(ctx, s.ID); err != nil || info.Zoomed != a {
+		t.Fatalf("zoomed pane = %q, want %q (err %v)", info.Zoomed, a, err)
+	}
 	rects, _ := m.Rects(s.ID)
 	if len(rects) != 1 {
 		t.Fatalf("zoom shows %d panes, want 1", len(rects))
@@ -487,6 +490,9 @@ func TestFocusAndZoomDelegateToLayout(t *testing.T) {
 	}
 	if err := m.Zoom(ctx, s.ID, a, false); err != nil {
 		t.Fatal(err)
+	}
+	if info, err := m.Get(ctx, s.ID); err != nil || info.Zoomed != "" {
+		t.Fatalf("unzoomed session reports %q (err %v)", info.Zoomed, err)
 	}
 	if rects, _ = m.Rects(s.ID); len(rects) != 2 {
 		t.Fatalf("unzoom shows %d panes, want 2", len(rects))

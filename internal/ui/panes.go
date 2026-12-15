@@ -122,18 +122,6 @@ type paneView struct {
 	status string
 	note   string // sticky layout provenance note ("provisional layout")
 
-	// guessed is true when the slot table came from provisionalRects rather
-	// than from a Manager-reported geometry. It is the difference between "the
-	// screen tells me what the layout is" and "I made the layout up", and
-	// zoomState needs it: a guessed tiling gives every pane a rectangle whether
-	// one is zoomed or not, so the slot count says nothing about zoom.
-	guessed bool
-
-	// zoomWant is the zoom this view last ASKED the Manager for. It is only
-	// consulted when the geometry cannot say (see zoomState), and it is this
-	// view's own intent, never a claim about the session.
-	zoomWant bool
-
 	// The grid: every agent on one screen. See grid.go.
 	grid       bool
 	gridList   []session.Info // every session, in tab order
@@ -182,7 +170,6 @@ func (pv *paneView) open(id session.ID) {
 		pv.err = nil
 		pv.status = ""
 		pv.note = ""
-		pv.zoomWant = false
 		pv.copy = nil
 	}
 	pv.sid = id
@@ -391,6 +378,9 @@ func (pv *paneView) rects(info session.Info, outer pane.Region) (map[session.Pan
 func provisionalRects(info session.Info, outer pane.Region) map[session.PaneID]pane.Region {
 	ids := make([]session.PaneID, 0, len(info.Panes))
 	for _, p := range info.Panes {
+		if p.ID == info.Zoomed && p.ID != "" {
+			return map[session.PaneID]pane.Region{p.ID: outer}
+		}
 		ids = append(ids, p.ID)
 	}
 	if len(ids) == 0 {
@@ -492,7 +482,7 @@ func (pv *paneView) backendOf(sid session.ID, id session.PaneID) (be pane.PaneBa
 // rectangle, so any of them forces a full repaint — the title because it is the
 // border's caption, and captions are only drawn on a full pass.
 func sameShape(a, b session.Info) bool {
-	if a.Focused != b.Focused || len(a.Panes) != len(b.Panes) {
+	if a.Focused != b.Focused || a.Zoomed != b.Zoomed || len(a.Panes) != len(b.Panes) {
 		return false
 	}
 	for i := range a.Panes {
@@ -516,7 +506,6 @@ func (pv *paneView) buildSlots() bool {
 	outer := pv.outer()
 	rs, note := pv.rects(pv.info, outer)
 	pv.note = note
-	pv.guessed = note != ""
 
 	slots := make([]paneSlot, 0, len(pv.info.Panes))
 	for _, pi := range pv.info.Panes {

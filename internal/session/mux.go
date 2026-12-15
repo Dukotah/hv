@@ -909,12 +909,14 @@ func (s *sess) infoLocked() Info {
 		}
 		panes = append(panes, s.paneInfoLocked(ps))
 	}
+	zoomed, _ := ws.Tree.Zoomed()
 	return Info{
 		ID:        s.id,
 		Name:      s.name,
 		Workspace: ws.Name,
 		Panes:     panes,
 		Focused:   ws.Focus(),
+		Zoomed:    zoomed,
 		Attached:  len(s.clients),
 		Created:   s.created,
 	}

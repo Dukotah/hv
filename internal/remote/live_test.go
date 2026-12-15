@@ -241,6 +241,10 @@ func TestALiveSplitTilesAndFocusesThroughTheProtocol(t *testing.T) {
 	if err := rig.m.Zoom(ctx, info.ID, second, true); err != nil {
 		t.Fatalf("Zoom: %v", err)
 	}
+	sessions, err := rig.m.List(ctx)
+	if err != nil || len(sessions) != 1 || sessions[0].ID != info.ID || sessions[0].Zoomed != second {
+		t.Fatalf("zoomed session list = %+v (err %v)", sessions, err)
+	}
 	got, err = rig.m.Get(ctx, info.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -252,6 +256,9 @@ func TestALiveSplitTilesAndFocusesThroughTheProtocol(t *testing.T) {
 	}
 	if err := rig.m.Zoom(ctx, info.ID, second, false); err != nil {
 		t.Fatalf("Unzoom: %v", err)
+	}
+	if restored, err := rig.m.Get(ctx, info.ID); err != nil || restored.Zoomed != "" {
+		t.Fatalf("unzoomed session = %+v (err %v)", restored, err)
 	}
 
 	// The second pane's own output reaches its own mirror, so the two mirrors
@@ -406,5 +413,31 @@ func TestALivePaneThatExitsKeepsItsFinalScreen(t *testing.T) {
 	}
 	if got.Panes[0].ExitCode != 7 {
 		t.Errorf("remote ExitCode = %d; want 7 (the real shell exited 7)", got.Panes[0].ExitCode)
+	}
+}
+
+// One pane has identical geometry in both states. The reader never sent
+// pane.zoom, so the session list is the only source of the zoomed pane ID.
+func TestZoomIsVisibleToAnotherClient(t *testing.T) {
+	rig := newTwoClientRig(t)
+	writer, _ := rig.client("writer")
+	reader, _ := rig.client("reader")
+	ctx := context.Background()
+	info, err := writer.Create(ctx, session.CreateSpec{
+		Name: "shared", Cols: 80, Rows: 24,
+		First: &session.PaneSpec{Command: []string{"/bin/sh", "-c", "sleep 30"}},
+	})
+	if err != nil || len(info.Panes) != 1 {
+		t.Fatalf("create = %+v, err %v", info, err)
+	}
+	id := info.Panes[0].ID
+	for _, want := range []session.PaneID{id, ""} {
+		if err := writer.Zoom(ctx, info.ID, id, want != ""); err != nil {
+			t.Fatal(err)
+		}
+		all, err := reader.List(ctx)
+		if err != nil || len(all) != 1 || all[0].Zoomed != want {
+			t.Fatalf("want zoomed %q, list = %+v (err %v)", want, all, err)
+		}
 	}
 }
