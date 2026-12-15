@@ -415,3 +415,29 @@ func TestALivePaneThatExitsKeepsItsFinalScreen(t *testing.T) {
 		t.Errorf("remote ExitCode = %d; want 7 (the real shell exited 7)", got.Panes[0].ExitCode)
 	}
 }
+
+// One pane has identical geometry in both states. The reader never sent
+// pane.zoom, so the session list is the only source of the zoomed pane ID.
+func TestZoomIsVisibleToAnotherClient(t *testing.T) {
+	rig := newTwoClientRig(t)
+	writer, _ := rig.client("writer")
+	reader, _ := rig.client("reader")
+	ctx := context.Background()
+	info, err := writer.Create(ctx, session.CreateSpec{
+		Name: "shared", Cols: 80, Rows: 24,
+		First: &session.PaneSpec{Command: []string{"/bin/sh", "-c", "sleep 30"}},
+	})
+	if err != nil || len(info.Panes) != 1 {
+		t.Fatalf("create = %+v, err %v", info, err)
+	}
+	id := info.Panes[0].ID
+	for _, want := range []session.PaneID{id, ""} {
+		if err := writer.Zoom(ctx, info.ID, id, want != ""); err != nil {
+			t.Fatal(err)
+		}
+		all, err := reader.List(ctx)
+		if err != nil || len(all) != 1 || all[0].Zoomed != want {
+			t.Fatalf("want zoomed %q, list = %+v (err %v)", want, all, err)
+		}
+	}
+}

@@ -32,8 +32,7 @@ package ui
 // Known gaps in the pane view, tracked in docs/ROADMAP.md: session.Mux
 // implements neither PaneGeometry nor PaneLayout, so real sessions are drawn
 // with the provisional tiling (provisionalRects); repaint is a paneFPS tick
-// rather than a Subscribe wakeup; zoom is inferred (zoomState) because
-// session.Info carries no zoom flag; there is no drag-to-resize on a divider.
+// rather than a Subscribe wakeup. There is no drag-to-resize on a divider.
 //
 // Testing posture: mapKey (keys to intents), focus.go, fuzzy.go and scan.go are
 // pure; model.go holds state and emits tea.Cmds; view.go only turns state into

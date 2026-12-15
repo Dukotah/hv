@@ -894,7 +894,7 @@ func sessionInfoProto(in session.Info) SessionInfo {
 		CreatedAt: in.Created,
 		Attached:  in.Attached,
 		Focused:   string(in.Focused),
-		Zoomed:    string(in.Zoomed),
+		Zoomed:    new(string(in.Zoomed)),
 	}
 	var nodes []layout.Info
 	for _, p := range in.Panes {

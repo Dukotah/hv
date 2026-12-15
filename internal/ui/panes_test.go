@@ -129,6 +129,7 @@ func (m *fakeManager) fake(id session.PaneID) *pane.Fake {
 func (m *fakeManager) info() session.Info {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	zoomed, _ := m.tree.Zoomed()
 	focus := m.tree.Focus()
 	if m.forceFocus != "" {
 		focus = m.forceFocus
@@ -137,6 +138,7 @@ func (m *fakeManager) info() session.Info {
 		ID: m.id, Name: m.name,
 		Panes:   append([]session.PaneInfo(nil), m.panes...),
 		Focused: focus,
+		Zoomed:  zoomed,
 	}
 }
 

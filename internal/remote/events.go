@@ -155,7 +155,7 @@ func (m *Manager) ensureAttached(ctx context.Context, id session.ID) error {
 	if err != nil {
 		return m.callErr(err, id, "")
 	}
-	info := sessionInfo(res.Session)
+	info := m.sessionInfo(res.Session)
 	m.mu.Lock()
 	if m.closed {
 		// Close already took the attachments it knew about; this one landed
