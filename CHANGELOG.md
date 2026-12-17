@@ -11,6 +11,13 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+### Added
+
+- `hv completion powershell|bash|zsh|fish` prints a shell completion script:
+  subcommands complete, and agent names complete for `attach`, `kill`,
+  `status`, `peek`, `send` and `wait` from `hv ls` (which never starts a
+  daemon). Install notes are in README.md and docs/HV.md.
+
 ## [0.1.3] - 2026-12-12
 
 The Console tells the truth. Fixes from the v0.1.2 playtest, two of them from

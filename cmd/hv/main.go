@@ -97,6 +97,8 @@ func main() {
 			os.Exit(runWait(os.Args[2:]))
 		case "mcp":
 			os.Exit(runMCP(os.Args[2:]))
+		case "completion":
+			os.Exit(runCompletion(os.Args[2:]))
 		case "help", "-h", "--help", "-help":
 			usage(os.Stdout)
 			os.Exit(0)
