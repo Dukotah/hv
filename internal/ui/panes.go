@@ -124,15 +124,11 @@ type paneView struct {
 
 	// guessed is true when the slot table came from provisionalRects rather
 	// than from a Manager-reported geometry. It is the difference between "the
-	// screen tells me what the layout is" and "I made the layout up", and
-	// zoomState needs it: a guessed tiling gives every pane a rectangle whether
-	// one is zoomed or not, so the slot count says nothing about zoom.
+	// screen tells me what the layout is" and "I made the layout up": a guessed
+	// tiling gives every pane a rectangle whether one is zoomed or not, so the
+	// slot table says nothing about zoom. Zoom is read from Info.Zoomed for
+	// exactly that reason.
 	guessed bool
-
-	// zoomWant is the zoom this view last ASKED the Manager for. It is only
-	// consulted when the geometry cannot say (see zoomState), and it is this
-	// view's own intent, never a claim about the session.
-	zoomWant bool
 
 	// The grid: every agent on one screen. See grid.go.
 	grid       bool
@@ -182,7 +178,6 @@ func (pv *paneView) open(id session.ID) {
 		pv.err = nil
 		pv.status = ""
 		pv.note = ""
-		pv.zoomWant = false
 		pv.copy = nil
 	}
 	pv.sid = id
@@ -492,7 +487,7 @@ func (pv *paneView) backendOf(sid session.ID, id session.PaneID) (be pane.PaneBa
 // rectangle, so any of them forces a full repaint — the title because it is the
 // border's caption, and captions are only drawn on a full pass.
 func sameShape(a, b session.Info) bool {
-	if a.Focused != b.Focused || len(a.Panes) != len(b.Panes) {
+	if a.Focused != b.Focused || a.Zoomed != b.Zoomed || len(a.Panes) != len(b.Panes) {
 		return false
 	}
 	for i := range a.Panes {

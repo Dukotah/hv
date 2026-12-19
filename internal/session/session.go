@@ -91,8 +91,14 @@ type Info struct {
 	Workspace string
 	Panes     []PaneInfo
 	Focused   PaneID
-	Attached  int
-	Created   time.Time
+	// Zoomed is the pane zoomed to fill its workspace, or empty when no pane
+	// is. The layout tree knows, so a client never has to infer zoom from
+	// what is on screen: an inference from a guessed tiling is wrong in a way
+	// the user cannot see, which is exactly the bug the ui lane hit before
+	// this field existed.
+	Zoomed   PaneID
+	Attached int
+	Created  time.Time
 }
 
 // EventKind is what happened.

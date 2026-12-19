@@ -277,6 +277,73 @@ func TestALiveSplitTilesAndFocusesThroughTheProtocol(t *testing.T) {
 	})
 }
 
+// TestALiveZoomReachesAClientInSessionInfo is the acceptance test for
+// session.Info.Zoomed: a zoom sent down the socket must come back up it as the
+// zoomed pane's id, through session.list, in a client that never saw the PTY.
+// An older daemon simply sends no "zoomed" field, which decodes as empty:
+// additive, both ways.
+func TestALiveZoomReachesAClientInSessionInfo(t *testing.T) {
+	rig := newLiveRig(t)
+	ctx := context.Background()
+
+	info, err := rig.m.Create(ctx, session.CreateSpec{
+		Name: "zoom", Cols: 80, Rows: 24,
+		First: &session.PaneSpec{Command: []string{"/bin/sh", "-c", "sleep 30"}},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	secondInfo, err := rig.m.NewPane(ctx, info.ID, session.PaneSpec{
+		Command: []string{"/bin/sh", "-c", "sleep 30"},
+		Target:  info.Panes[0].ID,
+		Split:   layout.Columns,
+	})
+	if err != nil {
+		t.Fatalf("NewPane: %v", err)
+	}
+	second := secondInfo.ID
+
+	listed, err := rig.m.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(listed) != 1 {
+		t.Fatalf("List = %d sessions, want 1", len(listed))
+	}
+	if listed[0].Zoomed != "" {
+		t.Fatalf("nothing zoomed yet, but List says Zoomed = %q", listed[0].Zoomed)
+	}
+
+	if err := rig.m.Zoom(ctx, info.ID, second, true); err != nil {
+		t.Fatalf("Zoom: %v", err)
+	}
+	listed, err = rig.m.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if listed[0].Zoomed != second {
+		t.Fatalf("Zoomed = %q, want %q — the zoom did not cross the wire", listed[0].Zoomed, second)
+	}
+	got, err := rig.m.Get(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.Zoomed != second {
+		t.Fatalf("Get says Zoomed = %q, want %q", got.Zoomed, second)
+	}
+
+	if err := rig.m.Zoom(ctx, info.ID, second, false); err != nil {
+		t.Fatalf("Unzoom: %v", err)
+	}
+	listed, err = rig.m.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if listed[0].Zoomed != "" {
+		t.Fatalf("unzoomed, but Zoomed = %q", listed[0].Zoomed)
+	}
+}
+
 // TestALiveResizeIsTheDaemonsToApply pins the rule that this client does NOT
 // second-guess the smallest-attached-viewport minimum. It registers a viewport
 // and asserts the daemon applied it; the minimum across clients is the

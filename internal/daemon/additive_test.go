@@ -97,3 +97,32 @@ func TestExitedAtIsAdditive(t *testing.T) {
 		t.Fatalf("a running pane carries exitedAt: %s", b)
 	}
 }
+
+// TestZoomedIsAdditive: SessionInfo.Zoomed carries which pane is zoomed, if
+// any. An old daemon sends nothing and a new client reads "not zoomed"; a new
+// daemon's field is invisible to an old client.
+func TestZoomedIsAdditive(t *testing.T) {
+	// New daemon -> old client: the old shape decodes and drops the field.
+	type oldSessionInfo struct {
+		ID      string `json:"id"`
+		Focused string `json:"focused,omitempty"`
+	}
+	b, err := json.Marshal(SessionInfo{ID: "s1", Focused: "p1", Zoomed: "p2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old oldSessionInfo
+	if err := json.Unmarshal(b, &old); err != nil || old.Focused != "p1" {
+		t.Fatalf("an old client cannot read a new SessionInfo: %+v, %v", old, err)
+	}
+
+	// Old daemon -> new client: absent reads as empty, never as a pane id.
+	b, err = json.Marshal(oldSessionInfo{ID: "s1", Focused: "p1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var neu SessionInfo
+	if err := json.Unmarshal(b, &neu); err != nil || neu.Zoomed != "" {
+		t.Fatalf("an old SessionInfo reads as zoomed: %+v, %v", neu, err)
+	}
+}

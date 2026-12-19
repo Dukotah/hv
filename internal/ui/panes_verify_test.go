@@ -61,16 +61,13 @@ func TestTheProvisionalPathIsTheOneRealSessionsUse(t *testing.T) {
 // TestZoomUnzoomsOnAManagerThatReportsNoGeometry is the defect the previous
 // agent filed as unverified and left in the code.
 //
-// zoomState infers zoom from "one visible slot out of several panes". On the
-// provisional path that state is unreachable: provisionalRects gives every pane
-// in Info.Panes a rectangle whether the Manager zoomed one or not, so the slot
-// count never changes and the inference always answers "not zoomed". Every
-// prefix-z therefore sends zoom=true.
-//
-// Since Mux reports no geometry, that is not an edge case, it is the shipped
-// behaviour: prefix-z is a one-way door. The user zooms a pane, presses the same
-// key to get their other panes back, and nothing happens — with the key still
-// listed in help and the status bar reporting success.
+// The fix is session.Info.Zoomed: the layout tree knows which pane is zoomed,
+// so the view reads the tree's answer through Info instead of inferring zoom
+// from the visible slot count. The inference it replaced was unreachable on
+// the provisional path — provisionalRects gives every pane in Info.Panes a
+// rectangle whether the Manager zoomed one or not, so the count never changed
+// and the inference always answered "not zoomed". Every prefix-z sent
+// zoom=true: a one-way door.
 func TestZoomUnzoomsOnAManagerThatReportsNoGeometry(t *testing.T) {
 	m := newFakeManager(t, 3, 80, 25)
 	pv := openPlainView(t, m, 80, 25)
@@ -120,11 +117,11 @@ func TestZoomKeepsToggledAfterAThirdAndFourthPress(t *testing.T) {
 	}
 }
 
-// TestGeometryStillOverridesARememberedZoom: the remembered intent is a
-// fallback, not a second source of truth. When the Manager DOES report geometry,
-// what is on screen wins — otherwise a zoom performed by another client (or
-// undone by one) leaves this view's key inverted.
-func TestGeometryStillOverridesARememberedZoom(t *testing.T) {
+// TestZoomFollowsZoomAnotherClientMade: Info.Zoomed is the tree's answer, not
+// this view's memory, so a zoom performed by a second client unzooms on this
+// one's next prefix-z rather than being re-applied — the inversion a
+// remembered-intent toggle produced whenever it fell out of step.
+func TestZoomFollowsZoomAnotherClientMade(t *testing.T) {
 	m := newFakeManager(t, 3, 80, 25)
 	pv := openView(t, m, 80, 25) // real geometry
 	pv.render()

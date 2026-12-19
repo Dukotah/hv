@@ -133,10 +133,12 @@ func (m *fakeManager) info() session.Info {
 	if m.forceFocus != "" {
 		focus = m.forceFocus
 	}
+	zoomed, _ := m.tree.Zoomed()
 	return session.Info{
 		ID: m.id, Name: m.name,
 		Panes:   append([]session.PaneInfo(nil), m.panes...),
 		Focused: focus,
+		Zoomed:  zoomed,
 	}
 }
 

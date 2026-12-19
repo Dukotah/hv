@@ -727,3 +727,58 @@ func TestContextCancellationIsHonoured(t *testing.T) {
 		t.Fatalf("list with cancelled ctx = %v", err)
 	}
 }
+
+// TestInfoCarriesTheZoomedPane: zoom is a fact about the layout tree, so Info
+// must carry it verbatim — which pane, or none — through zoom and unzoom.
+// A client that had to infer it from geometry gets it wrong whenever the
+// tiling is guessed, which is every real session today.
+func TestInfoCarriesTheZoomedPane(t *testing.T) {
+	t.Parallel()
+	m, _ := newFakeMux(t)
+	ctx := context.Background()
+	s, err := m.Create(ctx, CreateSpec{Cols: 100, Rows: 40, First: &PaneSpec{Command: []string{"agent"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.NewPane(ctx, s.ID, PaneSpec{Command: []string{"agent"}, Split: layout.Columns})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := m.Get(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Zoomed != "" {
+		t.Fatalf("nothing zoomed yet, but Zoomed = %q", got.Zoomed)
+	}
+
+	if err := m.Zoom(ctx, s.ID, second.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err = m.Get(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Zoomed != second.ID {
+		t.Fatalf("Zoomed = %q, want %q", got.Zoomed, second.ID)
+	}
+	list, err := m.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Zoomed != second.ID {
+		t.Fatalf("List zoom = %+v, want %q on the one session", list, second.ID)
+	}
+
+	if err := m.Zoom(ctx, s.ID, second.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	got, err = m.Get(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Zoomed != "" {
+		t.Fatalf("unzoomed, but Zoomed = %q", got.Zoomed)
+	}
+}
