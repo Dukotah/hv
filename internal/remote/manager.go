@@ -272,7 +272,7 @@ func (m *Manager) Create(ctx context.Context, spec session.CreateSpec) (session.
 	if err != nil {
 		return session.Info{}, m.callErr(err, "", "")
 	}
-	info := sessionInfo(si)
+	info := m.sessionInfo(si)
 	m.remember(info)
 	return info, nil
 }
@@ -299,7 +299,7 @@ func (m *Manager) List(ctx context.Context) ([]session.Info, error) {
 	}
 	out := make([]session.Info, 0, len(sis))
 	for _, si := range sis {
-		out = append(out, sessionInfo(si))
+		out = append(out, m.sessionInfo(si))
 	}
 	m.rememberAll(out)
 	return out, nil
@@ -323,7 +323,7 @@ func (m *Manager) Get(ctx context.Context, id session.ID) (session.Info, error) 
 	}
 	var out []session.Info
 	for _, si := range sis {
-		out = append(out, sessionInfo(si))
+		out = append(out, m.sessionInfo(si))
 	}
 	m.rememberAll(out)
 	for _, info := range out {
@@ -480,6 +480,16 @@ func (m *Manager) Zoom(ctx context.Context, id session.ID, p session.PaneID, zoo
 	if err := m.c.Call(ctx, daemon.VerbPaneZoom, &req, &out); err != nil {
 		return m.callErr(err, id, p)
 	}
+	// Older daemons only report zoom in the acknowledgement.
+	m.mu.Lock()
+	if info, ok := m.known[id]; ok {
+		info.Zoomed = ""
+		if out.Zoomed {
+			info.Zoomed = p
+		}
+		m.known[id] = info
+	}
+	m.mu.Unlock()
 	return nil
 }
 
@@ -710,7 +720,7 @@ func (m *Manager) paneSizeLocked(id session.ID, p session.PaneID) (cols, rows in
 // and a client that assumed they line up would tile a remote session subtly
 // wrong the first time a pane was closed. A pane with no node keeps a zero
 // layout.Info: an absent node is not a reason to invent one.
-func sessionInfo(in daemon.SessionInfo) session.Info {
+func (m *Manager) sessionInfo(in daemon.SessionInfo) session.Info {
 	out := session.Info{
 		ID:        session.ID(in.ID),
 		Name:      in.Name,
@@ -718,6 +728,18 @@ func sessionInfo(in daemon.SessionInfo) session.Info {
 		Focused:   session.PaneID(in.Focused),
 		Attached:  in.Attached,
 		Created:   in.CreatedAt,
+	}
+	if in.Zoomed != nil {
+		out.Zoomed = session.PaneID(*in.Zoomed)
+	} else if last, err := m.cachedGet(out.ID); err == nil && last.Workspace == out.Workspace && last.Zoomed != "" {
+		// A legacy list cannot tell us about another client. Preserve an
+		// acknowledged zoom only while the same pane still exists.
+		for _, p := range in.Panes {
+			if session.PaneID(p.ID) == last.Zoomed {
+				out.Zoomed = last.Zoomed
+				break
+			}
+		}
 	}
 	nodes := map[layout.ID]layout.Info{}
 	if len(in.Layout) > 0 {

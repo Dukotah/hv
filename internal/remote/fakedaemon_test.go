@@ -414,3 +414,28 @@ func dialFake(t *testing.T, ep daemon.Endpoint) (*daemon.Client, error) {
 	}
 	return nil, last
 }
+
+// Older daemons acknowledge pane.zoom but omit zoomed from the session list.
+func TestZoomWithLegacySessionList(t *testing.T) {
+	fx := newFixture(t, 40, 6)
+	ctx := context.Background()
+	fx.f.handle(daemon.VerbPaneZoom, func(raw json.RawMessage) (any, *daemon.Error) {
+		var req daemon.PaneZoomRequest
+		if err := json.Unmarshal(raw, &req); err != nil {
+			t.Error(err)
+		}
+		return &daemon.PaneZoomResponse{Zoomed: req.Zoom}, nil
+	})
+	if _, err := fx.m.Get(ctx, testSession); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		if err := fx.m.Zoom(ctx, testSession, testPane, want); err != nil {
+			t.Fatal(err)
+		}
+		info, err := fx.m.Get(ctx, testSession)
+		if err != nil || (info.Zoomed == testPane) != want {
+			t.Fatalf("zoom %v: got %q, err %v", want, info.Zoomed, err)
+		}
+	}
+}
