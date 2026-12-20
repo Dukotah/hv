@@ -149,15 +149,16 @@ func TestTheDirectKeysInHelpAreReal(t *testing.T) {
 	}
 }
 
-// Symptom: ctrl+] ctrl+arrow is in the help as "resize", but nothing handles
-// it: the key reached nothing and said nothing.
-func TestTheResizeKeysSayTheyAreNotSupported(t *testing.T) {
+// Symptom: ctrl+] ctrl+arrow was in the help as "resize", but nothing handled
+// it: the key reached nothing and said nothing. The keys work now (#13); when
+// they cannot, because the daemon sends no layout, they still say why.
+func TestTheResizeKeysSayWhyTheyCannot(t *testing.T) {
 	mgr := newFakeManager(t, 2, 100, 25)
 	pv := openView(t, mgr, 100, 25)
 	pv.render()
 	pv.key(keyPress("ctrl+]"))
 	pv.key(keyPress("ctrl+left"))
-	if !strings.Contains(pv.status, "not supported yet") {
+	if !strings.Contains(pv.status, "restart it on this version") {
 		t.Fatalf("resize key status %q", pv.status)
 	}
 }

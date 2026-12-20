@@ -61,7 +61,13 @@ type fakeManager struct {
 	paneSpecs []session.PaneSpec
 	killed    []session.ID
 	resizes   []resizeCall
+	ratios    []ratioCall
 	listSeen  int
+}
+
+type ratioCall struct {
+	split layout.ID
+	ratio float64
 }
 
 type resizeCall struct {
@@ -217,6 +223,13 @@ func (m *fakeManager) Zoom(_ context.Context, _ session.ID, p session.PaneID, zo
 	m.tree.Unzoom()
 	return nil
 }
+func (m *fakeManager) SetRatio(_ context.Context, _ session.ID, split layout.ID, ratio float64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ratios = append(m.ratios, ratioCall{split, ratio})
+	return m.tree.SetRatio(split, ratio)
+}
+
 func (m *fakeManager) Snapshot(context.Context, session.ID, session.PaneID, int) ([]byte, error) {
 	return nil, nil
 }

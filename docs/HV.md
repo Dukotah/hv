@@ -421,6 +421,13 @@ The zoom key follows the active workspace. If another client zooms a pane,
 press the prefix and `z` once to restore the split. Older daemons only
 report zoom changes made by your own client.
 
+To resize a split, drag the border between two panes with the mouse, or use
+the prefix and `ctrl+arrow`, which moves the focused pane's divider that way
+(two columns or one row a press). While you drag, only the screen changes; the
+agents are resized once, when you let go. Both need a daemon from v0.2.0 or
+later, because older ones do not send the layout or accept a new ratio; the
+status line says so instead of doing nothing.
+
 Copy mode stays put between keys, because scrolling is repetitive:
 
 | Key | Action |

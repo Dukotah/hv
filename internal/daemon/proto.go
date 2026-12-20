@@ -102,6 +102,9 @@ const (
 	VerbPaneFocus Verb = "pane.focus"
 	// VerbPaneZoom zooms one pane to fill its workspace, or unzooms.
 	VerbPaneZoom Verb = "pane.zoom"
+	// VerbSplitRatio moves a divider: it sets one split's share of its
+	// container. Only a daemon that advertises [FeatureSplitRatio] knows it.
+	VerbSplitRatio Verb = "split.ratio"
 
 	// VerbAttach subscribes this connection to a session's events.
 	VerbAttach Verb = "attach"
@@ -231,6 +234,10 @@ type HelloResponse struct {
 // FeaturePaneInput is typed key and mouse input for a pane ([VerbPaneInput]).
 // A daemon without it cannot be typed into from a remote client.
 const FeaturePaneInput = "pane.input"
+
+// FeatureSplitRatio is moving a divider ([VerbSplitRatio]). A daemon without it
+// can show a split but not resize one.
+const FeatureSplitRatio = "split.ratio"
 
 // Has reports whether the daemon advertised a feature.
 func (h HelloResponse) Has(feature string) bool {
@@ -487,6 +494,19 @@ type PaneZoomRequest struct {
 	Zoom      bool   `json:"zoom,omitempty"`
 }
 
+// SplitRatioRequest sets a split's ratio in the session's active workspace.
+// SplitID is a split node's id from the tree in [SessionLayout].Tree; Ratio is
+// the first child's share, strictly between 0 and 1.
+type SplitRatioRequest struct {
+	SessionID string  `json:"sessionId"`
+	SplitID   string  `json:"splitId"`
+	Ratio     float64 `json:"ratio"`
+}
+
+// SplitRatioResponse confirms. Like [PaneZoomResponse] it carries no geometry:
+// the change arrives as [EventLayout] and the client re-reads the session.
+type SplitRatioResponse struct{}
+
 // PaneZoomResponse confirms. Geometry is deliberately not returned: the layout
 // change arrives as [EventLayout] and the client re-reads the session, which is
 // the one path that cannot drift from the daemon's tree.
@@ -666,6 +686,7 @@ var Verbs = map[Verb]VerbSpec{
 	VerbPaneClose:     {func() any { return new(PaneCloseRequest) }, func() any { return new(PaneCloseResponse) }},
 	VerbPaneFocus:     {func() any { return new(PaneFocusRequest) }, func() any { return new(PaneFocusResponse) }},
 	VerbPaneZoom:      {func() any { return new(PaneZoomRequest) }, func() any { return new(PaneZoomResponse) }},
+	VerbSplitRatio:    {func() any { return new(SplitRatioRequest) }, func() any { return new(SplitRatioResponse) }},
 	VerbAttach:        {func() any { return new(AttachRequest) }, func() any { return new(AttachResponse) }},
 	VerbDetach:        {func() any { return new(DetachRequest) }, func() any { return new(DetachResponse) }},
 	VerbSnapshotFetch: {func() any { return new(SnapshotFetchRequest) }, func() any { return new(SnapshotFetchResponse) }},

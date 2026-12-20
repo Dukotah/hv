@@ -123,6 +123,10 @@ type paneView struct {
 	status string
 	note   string // sticky layout provenance note ("provisional layout")
 
+	// drag is a divider being dragged with the mouse (divider.go), nil
+	// otherwise. While it is set the view paints from its private tree.
+	drag *dividerDrag
+
 	// The grid: every agent on one screen. See grid.go.
 	grid       bool
 	gridList   []session.Info // every session, in tab order
@@ -172,6 +176,7 @@ func (pv *paneView) open(id session.ID) {
 		pv.status = ""
 		pv.note = ""
 		pv.copy = nil
+		pv.drag = nil
 	}
 	pv.sid = id
 	pv.help = false
@@ -341,6 +346,9 @@ func (pv *paneView) outer() pane.Region {
 // rects asks for the pane rectangles, preferring whatever the Manager can tell
 // us and degrading to a provisional tiling rather than to a blank screen.
 func (pv *paneView) rects(info session.Info, outer pane.Region) (map[session.PaneID]pane.Region, string) {
+	if pv.drag != nil {
+		return pv.drag.tree.Geometry(outer), ""
+	}
 	if pv.mgr != nil {
 		if g, ok := pv.mgr.(PaneGeometry); ok {
 			if rs, err := g.Geometry(pv.sid, outer); err == nil && len(rs) > 0 {

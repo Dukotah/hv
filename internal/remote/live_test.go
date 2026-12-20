@@ -228,6 +228,30 @@ func TestALiveSplitTilesAndFocusesThroughTheProtocol(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Info.Layout over the protocol does not decode: %v (%q)", err, got.Layout)
 	}
+	// Moving the divider over the protocol (#13) resizes the panes on the far
+	// side, and the new ratio comes back in the tree.
+	widthBefore := got.Panes[0].Cols
+	if err := rig.m.SetRatio(ctx, info.ID, tr.Root(), 0.7); err != nil {
+		t.Fatalf("SetRatio: %v", err)
+	}
+	moved, err := rig.m.Get(ctx, info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mt, err := layout.DecodeTree(moved.Layout, layout.DefaultConstraints); err != nil {
+		t.Fatal(err)
+	} else if ri, _ := mt.Info(mt.Root()); ri.Ratio < 0.69 || ri.Ratio > 0.71 {
+		t.Errorf("ratio after SetRatio(0.7) = %v", ri.Ratio)
+	}
+	if moved.Panes[0].Cols <= widthBefore {
+		t.Errorf("first pane is %d columns after growing it; was %d", moved.Panes[0].Cols, widthBefore)
+	}
+	if err := rig.m.SetRatio(ctx, info.ID, tr.Root(), 0.5); err != nil {
+		t.Fatalf("SetRatio back: %v", err)
+	}
+	if err := rig.m.SetRatio(ctx, info.ID, "no-such-split", 0.5); err == nil {
+		t.Error("SetRatio on a split that does not exist succeeded")
+	}
 	if want, err := rig.mux.Rects(info.ID); err != nil {
 		t.Fatal(err)
 	} else {

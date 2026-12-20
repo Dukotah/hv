@@ -693,6 +693,42 @@ func (m *Mux) Zoom(ctx context.Context, id ID, p PaneID, zoom bool) error {
 	return nil
 }
 
+// RatioSetter is the optional ability to move a divider: set a split's share of
+// its container in the session's active workspace. It is not on [Manager],
+// whose method set is frozen, so a caller type-asserts it, as the daemon and
+// the pane view do. Both the Mux and the daemon client implement it.
+type RatioSetter interface {
+	SetRatio(ctx context.Context, id ID, split layout.ID, ratio float64) error
+}
+
+var _ RatioSetter = (*Mux)(nil)
+
+// SetRatio implements [RatioSetter]. ratio is the first child's share and must
+// lie strictly between 0 and 1; minimum pane sizes are enforced when the tree
+// is tiled, so a ratio a small container cannot honour is kept, not refused.
+// Every pane is resized to its new rectangle before this returns, and
+// subscribers get one EventLayout.
+func (m *Mux) SetRatio(ctx context.Context, id ID, split layout.ID, ratio float64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !(ratio > 0 && ratio < 1) { // also refuses NaN
+		return fmt.Errorf("session: ratio %v is not between 0 and 1", ratio)
+	}
+	s, err := m.session(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.set.Active().Tree.SetRatio(split, ratio); err != nil {
+		return fmt.Errorf("session: ratio: %w", err)
+	}
+	s.applyGeometryLocked()
+	s.publishLocked(Event{Kind: EventLayout, Session: s.id})
+	return nil
+}
+
 // Snapshot implements [Manager]. A pane that has exited answers with the
 // snapshot taken when it died, so a client can still see why.
 func (m *Mux) Snapshot(ctx context.Context, id ID, p PaneID, scrollbackLines int) ([]byte, error) {
