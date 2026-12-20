@@ -236,6 +236,7 @@ Setup and scripting:
   hv keep-awake [mode]  stop the machine sleeping while agents work
   hv -once | -json      print the agent list once and exit
   hv version [-json]    this build, and the running daemon's
+  hv completion <shell> print a completion script (powershell, bash, zsh, fish)
 
 Driving agents from a script or another agent (docs/AGENT-API.md):
 

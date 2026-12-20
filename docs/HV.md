@@ -60,6 +60,29 @@ GOOS=windows GOARCH=amd64 go build -o /mnt/c/Users/<you>/bin/hv-awake.exe ./cmd/
 export HV_AWAKE_HELPER=/mnt/c/Users/<you>/bin/hv-awake.exe
 ```
 
+### Shell completion
+
+`hv completion <shell>` prints a completion script: subcommands complete, and
+so do agent names for `attach`, `kill`, `status`, `peek`, `send` and `wait`
+(asked from `hv ls`, which never starts a daemon). Install it once per shell:
+
+```sh
+# bash: load it now, or install it for every shell
+source <(hv completion bash)
+hv completion bash > ~/.local/share/bash-completion/completions/hv
+
+# zsh: write it into fpath as _hv; its #compdef line registers it
+hv completion zsh > "${fpath[1]}/_hv"
+
+# fish
+hv completion fish > ~/.config/fish/completions/hv.fish
+```
+
+```powershell
+# PowerShell: append to your profile ($PROFILE), or load it in this session
+hv completion powershell | Out-String | Invoke-Expression
+```
+
 ## Projects and configuration
 
 `o` in the Console — or `hv open` from a shell — lists every git repository under
@@ -196,6 +219,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv keep-awake -helper <path>` | the Windows-side helper (also `$HV_AWAKE_HELPER`). |
 | `hv keep-awake -allow-linux-under-wsl` | take a Linux hold under WSL anyway, knowing it cannot stop Windows sleeping. |
 | `hv agent-hook ...` | invoked **by** Claude Code. Not for humans; always exits `0`. |
+| `hv completion <shell>` | print a completion script for `powershell`, `bash`, `zsh` or `fish` (see [Shell completion](#shell-completion)). |
 
 `hv new`, `hv attach`, `hv ls` and `hv kill` all talk to the daemon, and `hv new`
 **starts one if none is running** (detached, its own process group, logging to

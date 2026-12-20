@@ -45,6 +45,24 @@ go install github.com/Dukotah/hv/cmd/hv@latest
 You also need an agent CLI on your `PATH` (`claude` by default; see
 [Supported agents](docs/AGENTS-SUPPORTED.md)).
 
+Shell completion (subcommands, and agent names for `attach`, `kill`, `status`,
+`peek`, `send` and `wait`):
+
+```sh
+# bash
+source <(hv completion bash)                      # this shell
+hv completion bash > ~/.local/share/bash-completion/completions/hv   # every shell
+
+# zsh (a file in fpath, autoloaded by its #compdef line)
+hv completion zsh > "${fpath[1]}/_hv"
+
+# fish
+hv completion fish > ~/.config/fish/completions/hv.fish
+
+# PowerShell: add to $PROFILE, then restart the shell
+hv completion powershell | Out-String | Invoke-Expression
+```
+
 ## Use
 
 ```sh
