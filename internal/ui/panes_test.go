@@ -38,6 +38,10 @@ type fakeManager struct {
 	getErr    error
 	noBackend map[session.PaneID]bool
 	geomErr   error
+	// snapshots makes Snapshot encode the pane's Fake, so a test can put a
+	// screen in front of code that reads one; off, it returns nothing, as it
+	// always has for the tests that predate it.
+	snapshots bool
 
 	// Fault injection for the adversarial tests next door. forceFocus makes
 	// Get report focus on a pane that is not in the pane list, which a real
@@ -237,8 +241,19 @@ func (m *fakeManager) SetRatio(_ context.Context, _ session.ID, split layout.ID,
 	return m.tree.SetRatio(split, ratio)
 }
 
-func (m *fakeManager) Snapshot(context.Context, session.ID, session.PaneID, int) ([]byte, error) {
-	return nil, nil
+func (m *fakeManager) Snapshot(_ context.Context, _ session.ID, p session.PaneID, _ int) ([]byte, error) {
+	m.mu.Lock()
+	be, ok := m.backends[p]
+	on := m.snapshots
+	m.mu.Unlock()
+	if !on || !ok {
+		return nil, nil
+	}
+	s, err := be.Snapshot()
+	if err != nil {
+		return nil, err
+	}
+	return pane.EncodeSnapshot(s)
 }
 func (m *fakeManager) Backend(_ session.ID, p session.PaneID) (pane.PaneBackend, bool) {
 	m.mu.Lock()
