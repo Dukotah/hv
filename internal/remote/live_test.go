@@ -20,6 +20,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/layout"
+	"github.com/Dukotah/hv/internal/pane"
 	"github.com/Dukotah/hv/internal/session"
 )
 
@@ -220,6 +221,47 @@ func TestALiveSplitTilesAndFocusesThroughTheProtocol(t *testing.T) {
 	}
 	if parents[0] == "" || parents[0] != parents[1] {
 		t.Errorf("split panes have parents %v; two siblings share one parent", parents)
+	}
+	// The whole tree crosses the socket too (#12), and it is the daemon's own:
+	// decoded here, it tiles exactly as the Mux on the far side does.
+	tr, err := layout.DecodeTree(got.Layout, layout.DefaultConstraints)
+	if err != nil {
+		t.Fatalf("Info.Layout over the protocol does not decode: %v (%q)", err, got.Layout)
+	}
+	// Moving the divider over the protocol (#13) resizes the panes on the far
+	// side, and the new ratio comes back in the tree.
+	widthBefore := got.Panes[0].Cols
+	if err := rig.m.SetRatio(ctx, info.ID, tr.Root(), 0.7); err != nil {
+		t.Fatalf("SetRatio: %v", err)
+	}
+	moved, err := rig.m.Get(ctx, info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mt, err := layout.DecodeTree(moved.Layout, layout.DefaultConstraints); err != nil {
+		t.Fatal(err)
+	} else if ri, _ := mt.Info(mt.Root()); ri.Ratio < 0.69 || ri.Ratio > 0.71 {
+		t.Errorf("ratio after SetRatio(0.7) = %v", ri.Ratio)
+	}
+	if moved.Panes[0].Cols <= widthBefore {
+		t.Errorf("first pane is %d columns after growing it; was %d", moved.Panes[0].Cols, widthBefore)
+	}
+	if err := rig.m.SetRatio(ctx, info.ID, tr.Root(), 0.5); err != nil {
+		t.Fatalf("SetRatio back: %v", err)
+	}
+	if err := rig.m.SetRatio(ctx, info.ID, "no-such-split", 0.5); err == nil {
+		t.Error("SetRatio on a split that does not exist succeeded")
+	}
+	if want, err := rig.mux.Rects(info.ID); err != nil {
+		t.Fatal(err)
+	} else {
+		cols, rows, _ := rig.mux.Viewport(info.ID)
+		decoded := tr.Geometry(pane.Region{Width: cols, Height: rows})
+		for id, r := range want {
+			if decoded[id] != r {
+				t.Errorf("pane %s: tree from the wire says %+v, the daemon tiles %+v", id, decoded[id], r)
+			}
+		}
 	}
 	// Columns must have narrowed the panes, which is the layout actually
 	// tiling rather than the client guessing.

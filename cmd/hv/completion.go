@@ -122,10 +122,20 @@ complete -c hv -n '__fish_seen_subcommand_from %s' -a '(hv ls 2>/dev/null | awk 
 complete -c hv -n '__fish_seen_subcommand_from completion' -a 'powershell bash zsh fish'
 `
 
+// The PowerShell completer works out WHICH word is being completed from the
+// cursor, not from how many words there are: after "hv attach " the word being
+// completed is the third, empty one, and counting the two typed words would
+// offer subcommands there. Only the first argument of an agent command gets
+// agent names; a message after the name gets nothing.
 const powershellCompletion = `Register-ArgumentCompleter -Native -CommandName hv -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    $results = if ($commandAst.CommandElements.Count -le 2) {
+    $before = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -le $cursorPosition })
+    $position = $before.Count
+    if ($wordToComplete -ne '') { $position-- }
+    $results = if ($position -le 1) {
         @(%s)
+    } elseif ($position -gt 2) {
+        @()
     } else {
         switch ($commandAst.CommandElements[1].Value) {
             { $_ -in @(%s) } {

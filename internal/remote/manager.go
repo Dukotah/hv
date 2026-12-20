@@ -470,6 +470,30 @@ func (m *Manager) Focus(ctx context.Context, id session.ID, p session.PaneID) er
 	return nil
 }
 
+// ErrNoSplitRatio is returned by SetRatio when the running daemon predates
+// split resizing. It is not a failure to retry: the daemon has to be restarted
+// on a newer hv first.
+var ErrNoSplitRatio = errors.New("the running hv daemon is older than split resizing; restart it on this version to resize splits")
+
+var _ session.RatioSetter = (*Manager)(nil)
+
+// SetRatio implements [session.RatioSetter] over the protocol. An older daemon
+// is told nothing it does not know: the feature is checked first.
+func (m *Manager) SetRatio(ctx context.Context, id session.ID, split layout.ID, ratio float64) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	if !m.c.Hello().Has(daemon.FeatureSplitRatio) {
+		return ErrNoSplitRatio
+	}
+	req := daemon.SplitRatioRequest{SessionID: string(id), SplitID: string(split), Ratio: ratio}
+	var out daemon.SplitRatioResponse
+	if err := m.c.Call(ctx, daemon.VerbSplitRatio, &req, &out); err != nil {
+		return m.callErr(err, id, "")
+	}
+	return nil
+}
+
 // Zoom zooms a pane to fill its workspace, or unzooms.
 func (m *Manager) Zoom(ctx context.Context, id session.ID, p session.PaneID, zoom bool) error {
 	if err := m.guard(ctx); err != nil {
@@ -747,6 +771,9 @@ func (m *Manager) sessionInfo(in daemon.SessionInfo) session.Info {
 		if err := daemon.UnmarshalPayload(in.Layout, &sl); err == nil {
 			for _, n := range sl.Nodes {
 				nodes[n.ID] = n
+			}
+			if len(sl.Tree) > 0 {
+				out.Layout = append([]byte(nil), sl.Tree...)
 			}
 		}
 	}

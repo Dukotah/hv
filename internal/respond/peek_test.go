@@ -335,6 +335,36 @@ func TestParseOptionsDropsChromeAndStopsAtTheLimit(t *testing.T) {
 	}
 }
 
+// TestParseOptionsFollowsAWrappedLabel is Claude Code's permission menu at 80
+// columns, where option 2's label wraps. The wrapped line used to end the run,
+// so option 3 ("No") could not be chosen from the Inbox or `hv send`.
+func TestParseOptionsFollowsAWrappedLabel(t *testing.T) {
+	got := ParseOptions([]string{
+		" Do you want to create hello.txt?",
+		" ❯ 1. Yes",
+		"   2. Yes, allow all edits during this session in this folder and remember",
+		"      it (shift+tab)",
+		"   3. No, and tell Claude what to do differently (esc)",
+		"",
+		" Esc to cancel",
+	})
+	if len(got) != 3 {
+		t.Fatalf("ParseOptions = %+v, want 3 options", got)
+	}
+	if got[2].Number != 3 || !strings.HasPrefix(got[2].Label, "No") {
+		t.Errorf("option 3 = %+v", got[2])
+	}
+	if !strings.HasSuffix(got[1].Label, "remember it (shift+tab)") {
+		t.Errorf("option 2's wrapped label = %q", got[1].Label)
+	}
+	// A line at the number's own indentation is not a continuation: the run
+	// ends there, as before.
+	got = ParseOptions([]string{"  1. quoted", "  prose", "  1. keep", "  2. going"})
+	if len(got) != 2 || got[0].Label != "keep" {
+		t.Errorf("ParseOptions = %+v, want the last run", got)
+	}
+}
+
 func itoa(n int) string {
 	if n < 10 {
 		return string(rune('0' + n))

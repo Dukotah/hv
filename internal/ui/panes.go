@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"sort"
@@ -122,6 +123,18 @@ type paneView struct {
 	status string
 	note   string // sticky layout provenance note ("provisional layout")
 
+	// sentSize is the viewport this view last reported with resizeCmd, so a
+	// change of shape (split, close, zoom) can be told to the Manager.
+	sentSize [2]int
+
+	// drag is a divider being dragged with the mouse (divider.go), nil
+	// otherwise. While it is set the view paints from its private tree.
+	drag *dividerDrag
+
+	// watch turns session events into "this pane has output" (wake.go), so a
+	// frame asks only those panes for Damage. Nil without a Manager.
+	watch *paneWatch
+
 	// The grid: every agent on one screen. See grid.go.
 	grid       bool
 	gridList   []session.Info // every session, in tab order
@@ -134,13 +147,35 @@ func newPaneView(mgr session.Manager, client string) *paneView {
 		client = "console"
 	}
 	km := input.MustDefaultKeymap()
-	return &paneView{
+	pv := &paneView{
 		mgr:    mgr,
 		client: client,
 		keymap: km,
 		disp:   input.NewDispatcher(km, nil),
 		scr:    newScreen(0, 0),
 		full:   true,
+	}
+	if mgr != nil {
+		pv.watch = newPaneWatch()
+	}
+	return pv
+}
+
+// watchVisible subscribes the watch to exactly the sessions on screen.
+func (pv *paneView) watchVisible() {
+	if pv.watch == nil {
+		return
+	}
+	if pv.grid {
+		ids := make([]session.ID, 0, len(pv.gridList))
+		for _, in := range pv.gridList {
+			ids = append(ids, in.ID)
+		}
+		pv.watch.watch(pv.mgr, ids)
+		return
+	}
+	if pv.sid != "" {
+		pv.watch.watch(pv.mgr, []session.ID{pv.sid})
 	}
 }
 
@@ -171,6 +206,7 @@ func (pv *paneView) open(id session.ID) {
 		pv.status = ""
 		pv.note = ""
 		pv.copy = nil
+		pv.drag = nil
 	}
 	pv.sid = id
 	pv.help = false
@@ -340,6 +376,9 @@ func (pv *paneView) outer() pane.Region {
 // rects asks for the pane rectangles, preferring whatever the Manager can tell
 // us and degrading to a provisional tiling rather than to a blank screen.
 func (pv *paneView) rects(info session.Info, outer pane.Region) (map[session.PaneID]pane.Region, string) {
+	if pv.drag != nil {
+		return pv.drag.tree.Geometry(outer), ""
+	}
 	if pv.mgr != nil {
 		if g, ok := pv.mgr.(PaneGeometry); ok {
 			if rs, err := g.Geometry(pv.sid, outer); err == nil && len(rs) > 0 {
@@ -356,6 +395,9 @@ func (pv *paneView) rects(info session.Info, outer pane.Region) (map[session.Pan
 			}
 		}
 	}
+	if t := treeOf(info); t != nil {
+		return t.Geometry(outer), ""
+	}
 	if len(info.Panes) <= 1 {
 		// One pane is the whole container under every tiling, so there is
 		// nothing provisional about it.
@@ -367,9 +409,46 @@ func (pv *paneView) rects(info session.Info, outer pane.Region) (map[session.Pan
 	return provisionalRects(info, outer), "provisional layout"
 }
 
-// provisionalRects is the honest fallback for a Manager that reports no
-// geometry: a real layout.Tree built from the pane list in the order the Manager
-// gave it, split alternately, and asked for its geometry.
+// treeOf decodes the layout tree the Manager sent with info (session.Info.Layout),
+// or returns nil when there is none to trust.
+//
+// This is how a real session gets its real rectangles: the Mux encodes its
+// active workspace's tree into Info, the daemon carries it, and the view asks
+// the decoded tree for Geometry. The arithmetic is layout's, as rule 3 above
+// requires; the view only chooses the container.
+//
+// A tree whose leaves are not exactly info's panes is refused rather than
+// drawn. The two are read under one lock in the Mux, so a mismatch means
+// something between here and there is wrong, and a layout with a pane missing
+// or a stranger in it would put one agent's screen in another's rectangle.
+func treeOf(info session.Info) *layout.Tree {
+	if len(info.Layout) == 0 || len(info.Panes) == 0 {
+		return nil
+	}
+	t, err := layout.DecodeTree(info.Layout, layout.DefaultConstraints)
+	if err != nil || t.Empty() {
+		return nil
+	}
+	leaves := t.Leaves()
+	if len(leaves) != len(info.Panes) {
+		return nil
+	}
+	want := make(map[session.PaneID]bool, len(info.Panes))
+	for _, p := range info.Panes {
+		want[p.ID] = true
+	}
+	for _, id := range leaves {
+		if !want[id] {
+			return nil
+		}
+	}
+	return t
+}
+
+// provisionalRects is the fallback for a daemon older than session.Info.Layout,
+// which reports the panes but not the tree: a real layout.Tree built from the
+// pane list in the order the Manager gave it, split alternately, and asked for
+// its geometry.
 //
 // The arithmetic is still layout's, so the result tiles the container exactly
 // and no two panes overlap. What is provisional is the TREE, not the rectangles:
@@ -425,6 +504,7 @@ func borderInset(outer pane.Region) pane.Region {
 func (pv *paneView) sync(ctx context.Context) {
 	if pv.mgr != nil && pv.grid {
 		pv.syncGrid(ctx)
+		pv.watchVisible()
 		return
 	}
 	if pv.mgr == nil || pv.sid == "" {
@@ -441,6 +521,7 @@ func (pv *paneView) sync(ctx context.Context) {
 	}
 	pv.info = info
 	pv.primed = true
+	pv.watchVisible()
 }
 
 // managerGet and managerBackend are the two Manager calls this file makes that
@@ -482,7 +563,8 @@ func (pv *paneView) backendOf(sid session.ID, id session.PaneID) (be pane.PaneBa
 // rectangle, so any of them forces a full repaint — the title because it is the
 // border's caption, and captions are only drawn on a full pass.
 func sameShape(a, b session.Info) bool {
-	if a.Focused != b.Focused || a.Zoomed != b.Zoomed || len(a.Panes) != len(b.Panes) {
+	if a.Focused != b.Focused || a.Zoomed != b.Zoomed || len(a.Panes) != len(b.Panes) ||
+		!bytes.Equal(a.Layout, b.Layout) {
 		return false
 	}
 	for i := range a.Panes {
@@ -580,6 +662,9 @@ func (pv *paneView) repaint() {
 	if full {
 		pv.scr.clear()
 	}
+	// Taken on every pass, full or not, so marks never pile up behind a run
+	// of full repaints (which drain Damage themselves).
+	frame := pv.watch.frame()
 	for i := range pv.slots {
 		s := &pv.slots[i]
 		if full {
@@ -593,6 +678,10 @@ func (pv *paneView) repaint() {
 		case full:
 			pv.drainDamage(s)
 			pv.paintRegion(*s, pane.Region{Width: s.content.Width, Height: s.content.Height})
+		case !frame.needs(s.sid, s.info.ID):
+			// s.info.ID, not s.id: a grid tile's id names the tile, and the
+			// output events name the pane inside it.
+			// No output since the last frame: not even a Damage call.
 		default:
 			for _, d := range s.be.Damage() {
 				pv.paintRegion(*s, d)
@@ -988,6 +1077,9 @@ func (pv *paneView) renderStatus() string {
 	var bits []string
 	if len(pv.slots) > 1 {
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
+	} else if !pv.grid && pv.info.Zoomed != "" && len(pv.info.Panes) > 1 {
+		// Otherwise nothing on screen says the other panes still exist.
+		bits = append(bits, fmt.Sprintf("zoomed: 1 of %d panes", len(pv.info.Panes)))
 	}
 	// The focused pane's death, on the one row that is always on screen. Its
 	// border caption says the same thing, but a caption is truncated to the

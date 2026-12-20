@@ -357,12 +357,14 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 	case input.ActRestart:
 		return paneStay, pv.restartFocused(pv.drawSize(pv.w, pv.h))
 
-	case input.ActResizeLeft, input.ActResizeDown, input.ActResizeUp, input.ActResizeRight:
-		// session.Manager has no call that moves a divider, so these keys
-		// reached nothing and said nothing. Until it has one, say so.
-		pv.status = "resizing a split is not supported yet: " + pv.prefixHint("z") + " zooms this pane"
-		pv.scr.dirty = true
-		return paneStay, nil
+	case input.ActResizeLeft:
+		return paneStay, pv.resizeKey(layout.Left)
+	case input.ActResizeDown:
+		return paneStay, pv.resizeKey(layout.Down)
+	case input.ActResizeUp:
+		return paneStay, pv.resizeKey(layout.Up)
+	case input.ActResizeRight:
+		return paneStay, pv.resizeKey(layout.Right)
 
 	case input.ActZoom:
 		if pv.grid {
@@ -508,6 +510,19 @@ func spansOverlap(a, aLen, b, bLen int) bool { return a < b+bLen && b < a+aLen }
 func (pv *paneView) mouse(msg tea.MouseMsg) (paneAction, tea.Cmd) {
 	ev, ok := paneMouseEvent(msg)
 	if !ok {
+		return paneStay, nil
+	}
+	if pv.drag != nil {
+		// The drag owns the mouse until the button comes up. Anything else
+		// arriving first means the release was lost (it happened outside the
+		// window), so the drag ends where it is.
+		if ev.Action == pane.MouseMotion {
+			pv.dragTo(ev.X, ev.Y)
+			return paneStay, nil
+		}
+		return paneStay, pv.dropDivider()
+	}
+	if ev.Action == pane.MousePress && ev.Button == pane.MouseLeft && pv.startDrag(ev.X, ev.Y) {
 		return paneStay, nil
 	}
 	if pv.isTabRow(ev) {

@@ -94,6 +94,12 @@ type Info struct {
 	Zoomed    PaneID // Explicitly zoomed pane in the active workspace, or empty.
 	Attached  int
 	Created   time.Time
+	// Layout is the active workspace's tree as [layout.Tree.EncodeTree] wrote
+	// it: splits, orientations and ratios, which Panes (leaves only) cannot
+	// carry. A renderer decodes it with [layout.DecodeTree] and asks it for
+	// rectangles, so the arithmetic stays layout's. Nil when the Manager does
+	// not know it, as with a daemon older than this field.
+	Layout []byte
 }
 
 // EventKind is what happened.

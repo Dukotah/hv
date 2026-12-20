@@ -234,6 +234,7 @@ func RegisterManagerHandlers(s *Server, mgr session.Manager) {
 	s.Replace(VerbPaneClose, h.paneClose)
 	s.Replace(VerbPaneFocus, h.paneFocus)
 	s.Replace(VerbPaneZoom, h.paneZoom)
+	s.Replace(VerbSplitRatio, h.splitRatio)
 	s.Replace(VerbAttach, h.attach)
 	s.Replace(VerbDetach, h.detach)
 	s.Replace(VerbSnapshotFetch, h.snapshotFetch)
@@ -533,6 +534,28 @@ func (h *managerHandlers) paneZoom(ctx context.Context, _ *Conn, payload json.Ra
 		return nil, h.fail(ctx, err, id, pid)
 	}
 	return &PaneZoomResponse{Zoomed: req.Zoom}, nil
+}
+
+func (h *managerHandlers) splitRatio(ctx context.Context, _ *Conn, payload json.RawMessage) (any, error) {
+	var req SplitRatioRequest
+	if err := decodeRequest(payload, &req); err != nil {
+		return nil, err
+	}
+	if req.SessionID == "" || req.SplitID == "" {
+		return nil, &Error{Code: CodeBadRequest, Message: "split.ratio needs a sessionId and a splitId"}
+	}
+	if !(req.Ratio > 0 && req.Ratio < 1) {
+		return nil, &Error{Code: CodeBadRequest, Message: "split.ratio needs a ratio between 0 and 1"}
+	}
+	rs, ok := h.mgr.(session.RatioSetter)
+	if !ok {
+		return nil, &Error{Code: CodeBadRequest, Message: "this daemon's session manager cannot resize a split"}
+	}
+	id := session.ID(req.SessionID)
+	if err := rs.SetRatio(ctx, id, layout.ID(req.SplitID), req.Ratio); err != nil {
+		return nil, h.fail(ctx, err, id, "")
+	}
+	return &SplitRatioResponse{}, nil
 }
 
 func (h *managerHandlers) snapshotFetch(ctx context.Context, _ *Conn, payload json.RawMessage) (any, error) {
@@ -901,8 +924,8 @@ func sessionInfoProto(in session.Info) SessionInfo {
 		out.Panes = append(out.Panes, paneInfoProto(in.ID, p))
 		nodes = append(nodes, p.Geometry)
 	}
-	if len(nodes) > 0 {
-		if raw, err := json.Marshal(&SessionLayout{Nodes: nodes}); err == nil {
+	if len(nodes) > 0 || len(in.Layout) > 0 {
+		if raw, err := json.Marshal(&SessionLayout{Nodes: nodes, Tree: in.Layout}); err == nil {
 			out.Layout = raw
 		}
 	}

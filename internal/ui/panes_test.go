@@ -38,6 +38,10 @@ type fakeManager struct {
 	getErr    error
 	noBackend map[session.PaneID]bool
 	geomErr   error
+	// snapshots makes Snapshot encode the pane's Fake, so a test can put a
+	// screen in front of code that reads one; off, it returns nothing, as it
+	// always has for the tests that predate it.
+	snapshots bool
 
 	// Fault injection for the adversarial tests next door. forceFocus makes
 	// Get report focus on a pane that is not in the pane list, which a real
@@ -48,6 +52,15 @@ type fakeManager struct {
 	panicGet     bool
 	panicBackend bool
 
+	// sendLayout makes Info carry the encoded tree, as session.Mux and a
+	// current daemon do. Off by default so the older suites keep modelling a
+	// Manager that sends none.
+	sendLayout bool
+
+	// events, when set, is the stream Subscribe returns (wake_test.go).
+	events     chan session.Event
+	subscribes int
+
 	// Recorded calls.
 	focused   []session.PaneID
 	closed    []session.PaneID
@@ -56,7 +69,13 @@ type fakeManager struct {
 	paneSpecs []session.PaneSpec
 	killed    []session.ID
 	resizes   []resizeCall
+	ratios    []ratioCall
 	listSeen  int
+}
+
+type ratioCall struct {
+	split layout.ID
+	ratio float64
 }
 
 type resizeCall struct {
@@ -123,6 +142,9 @@ func newFakeManager(t *testing.T, n, cols, rows int) *fakeManager {
 }
 
 func (m *fakeManager) fake(id session.PaneID) *pane.Fake {
+	if c, ok := m.backends[id].(*countingBackend); ok {
+		return c.PaneBackend.(*pane.Fake)
+	}
 	return m.backends[id].(*pane.Fake)
 }
 
@@ -134,12 +156,16 @@ func (m *fakeManager) info() session.Info {
 	if m.forceFocus != "" {
 		focus = m.forceFocus
 	}
-	return session.Info{
+	info := session.Info{
 		ID: m.id, Name: m.name,
 		Panes:   append([]session.PaneInfo(nil), m.panes...),
 		Focused: focus,
 		Zoomed:  zoomed,
 	}
+	if m.sendLayout {
+		info.Layout, _ = m.tree.EncodeTree()
+	}
+	return info
 }
 
 func (m *fakeManager) Create(context.Context, session.CreateSpec) (session.Info, error) {
@@ -208,8 +234,26 @@ func (m *fakeManager) Zoom(_ context.Context, _ session.ID, p session.PaneID, zo
 	m.tree.Unzoom()
 	return nil
 }
-func (m *fakeManager) Snapshot(context.Context, session.ID, session.PaneID, int) ([]byte, error) {
-	return nil, nil
+func (m *fakeManager) SetRatio(_ context.Context, _ session.ID, split layout.ID, ratio float64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ratios = append(m.ratios, ratioCall{split, ratio})
+	return m.tree.SetRatio(split, ratio)
+}
+
+func (m *fakeManager) Snapshot(_ context.Context, _ session.ID, p session.PaneID, _ int) ([]byte, error) {
+	m.mu.Lock()
+	be, ok := m.backends[p]
+	on := m.snapshots
+	m.mu.Unlock()
+	if !on || !ok {
+		return nil, nil
+	}
+	s, err := be.Snapshot()
+	if err != nil {
+		return nil, err
+	}
+	return pane.EncodeSnapshot(s)
 }
 func (m *fakeManager) Backend(_ session.ID, p session.PaneID) (pane.PaneBackend, bool) {
 	m.mu.Lock()
@@ -223,9 +267,18 @@ func (m *fakeManager) Backend(_ session.ID, p session.PaneID) (pane.PaneBackend,
 	be, ok := m.backends[p]
 	return be, ok
 }
+
+// Subscribe fails unless a test set events, so the view polls every pane as
+// it always did and the older suites, which write to pane.Fake directly
+// without announcing it, keep their meaning.
 func (m *fakeManager) Subscribe(context.Context, session.ID) (<-chan session.Event, func(), error) {
-	ch := make(chan session.Event)
-	return ch, func() {}, nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.events == nil {
+		return nil, nil, errors.New("fakeManager: no event stream")
+	}
+	m.subscribes++
+	return m.events, func() {}, nil
 }
 func (m *fakeManager) Close() error { return nil }
 
