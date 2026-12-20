@@ -910,6 +910,9 @@ func (s *sess) infoLocked() Info {
 		panes = append(panes, s.paneInfoLocked(ps))
 	}
 	zoomed, _ := ws.Tree.Zoomed()
+	// An encode error leaves Layout nil, which a renderer reads as "not
+	// known" and tiles provisionally: a worse picture, never a wrong one.
+	tree, _ := ws.Tree.EncodeTree()
 	return Info{
 		ID:        s.id,
 		Name:      s.name,
@@ -919,6 +922,7 @@ func (s *sess) infoLocked() Info {
 		Zoomed:    zoomed,
 		Attached:  len(s.clients),
 		Created:   s.created,
+		Layout:    tree,
 	}
 }
 

@@ -17,10 +17,11 @@ import (
 // This file is the verification pass over the pane view, and its subject is the
 // path the product actually runs on.
 //
-// session.Mux implements NEITHER PaneGeometry nor PaneLayout, so every real hv
-// session renders through provisionalRects. fakeManager does implement
-// PaneGeometry, which means the whole existing suite exercises the path no user
-// has. plainManager below closes that gap.
+// session.Mux implements NEITHER PaneGeometry nor PaneLayout. A current one
+// sends its tree in session.Info.Layout (see geometry_test.go); a daemon older
+// than that field sends no tree, and its sessions render through
+// provisionalRects. fakeManager does implement PaneGeometry, so plainManager
+// below models the Manager that offers no geometry interface at all.
 
 // plainManager is a Manager with no geometry to offer: session.Mux as it is
 // today.

@@ -748,6 +748,9 @@ func (m *Manager) sessionInfo(in daemon.SessionInfo) session.Info {
 			for _, n := range sl.Nodes {
 				nodes[n.ID] = n
 			}
+			if len(sl.Tree) > 0 {
+				out.Layout = append([]byte(nil), sl.Tree...)
+			}
 		}
 	}
 	for _, p := range in.Panes {

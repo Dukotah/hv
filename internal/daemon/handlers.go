@@ -901,8 +901,8 @@ func sessionInfoProto(in session.Info) SessionInfo {
 		out.Panes = append(out.Panes, paneInfoProto(in.ID, p))
 		nodes = append(nodes, p.Geometry)
 	}
-	if len(nodes) > 0 {
-		if raw, err := json.Marshal(&SessionLayout{Nodes: nodes}); err == nil {
+	if len(nodes) > 0 || len(in.Layout) > 0 {
+		if raw, err := json.Marshal(&SessionLayout{Nodes: nodes, Tree: in.Layout}); err == nil {
 			out.Layout = raw
 		}
 	}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"sort"
@@ -356,6 +357,9 @@ func (pv *paneView) rects(info session.Info, outer pane.Region) (map[session.Pan
 			}
 		}
 	}
+	if t := treeOf(info); t != nil {
+		return t.Geometry(outer), ""
+	}
 	if len(info.Panes) <= 1 {
 		// One pane is the whole container under every tiling, so there is
 		// nothing provisional about it.
@@ -367,9 +371,46 @@ func (pv *paneView) rects(info session.Info, outer pane.Region) (map[session.Pan
 	return provisionalRects(info, outer), "provisional layout"
 }
 
-// provisionalRects is the honest fallback for a Manager that reports no
-// geometry: a real layout.Tree built from the pane list in the order the Manager
-// gave it, split alternately, and asked for its geometry.
+// treeOf decodes the layout tree the Manager sent with info (session.Info.Layout),
+// or returns nil when there is none to trust.
+//
+// This is how a real session gets its real rectangles: the Mux encodes its
+// active workspace's tree into Info, the daemon carries it, and the view asks
+// the decoded tree for Geometry. The arithmetic is layout's, as rule 3 above
+// requires; the view only chooses the container.
+//
+// A tree whose leaves are not exactly info's panes is refused rather than
+// drawn. The two are read under one lock in the Mux, so a mismatch means
+// something between here and there is wrong, and a layout with a pane missing
+// or a stranger in it would put one agent's screen in another's rectangle.
+func treeOf(info session.Info) *layout.Tree {
+	if len(info.Layout) == 0 || len(info.Panes) == 0 {
+		return nil
+	}
+	t, err := layout.DecodeTree(info.Layout, layout.DefaultConstraints)
+	if err != nil || t.Empty() {
+		return nil
+	}
+	leaves := t.Leaves()
+	if len(leaves) != len(info.Panes) {
+		return nil
+	}
+	want := make(map[session.PaneID]bool, len(info.Panes))
+	for _, p := range info.Panes {
+		want[p.ID] = true
+	}
+	for _, id := range leaves {
+		if !want[id] {
+			return nil
+		}
+	}
+	return t
+}
+
+// provisionalRects is the fallback for a daemon older than session.Info.Layout,
+// which reports the panes but not the tree: a real layout.Tree built from the
+// pane list in the order the Manager gave it, split alternately, and asked for
+// its geometry.
 //
 // The arithmetic is still layout's, so the result tiles the container exactly
 // and no two panes overlap. What is provisional is the TREE, not the rectangles:
@@ -482,7 +523,8 @@ func (pv *paneView) backendOf(sid session.ID, id session.PaneID) (be pane.PaneBa
 // rectangle, so any of them forces a full repaint — the title because it is the
 // border's caption, and captions are only drawn on a full pass.
 func sameShape(a, b session.Info) bool {
-	if a.Focused != b.Focused || a.Zoomed != b.Zoomed || len(a.Panes) != len(b.Panes) {
+	if a.Focused != b.Focused || a.Zoomed != b.Zoomed || len(a.Panes) != len(b.Panes) ||
+		!bytes.Equal(a.Layout, b.Layout) {
 		return false
 	}
 	for i := range a.Panes {

@@ -303,6 +303,12 @@ type PaneInfo struct {
 // shape the daemon writes today, exported so a client can decode it.
 type SessionLayout struct {
 	Nodes []layout.Info `json:"nodes,omitempty"`
+	// Tree is the active workspace's whole tree, as layout.Tree.EncodeTree
+	// writes it. Nodes lists leaves only, so a client could not place panes
+	// from it; Tree carries the splits and ratios too. Optional and additive:
+	// an older daemon omits it and its clients fall back to a provisional
+	// tiling, and an older client ignores it.
+	Tree json.RawMessage `json:"tree,omitempty"`
 }
 
 // SessionInfo describes one session.

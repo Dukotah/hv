@@ -48,6 +48,11 @@ type fakeManager struct {
 	panicGet     bool
 	panicBackend bool
 
+	// sendLayout makes Info carry the encoded tree, as session.Mux and a
+	// current daemon do. Off by default so the older suites keep modelling a
+	// Manager that sends none.
+	sendLayout bool
+
 	// Recorded calls.
 	focused   []session.PaneID
 	closed    []session.PaneID
@@ -134,12 +139,16 @@ func (m *fakeManager) info() session.Info {
 	if m.forceFocus != "" {
 		focus = m.forceFocus
 	}
-	return session.Info{
+	info := session.Info{
 		ID: m.id, Name: m.name,
 		Panes:   append([]session.PaneInfo(nil), m.panes...),
 		Focused: focus,
 		Zoomed:  zoomed,
 	}
+	if m.sendLayout {
+		info.Layout, _ = m.tree.EncodeTree()
+	}
+	return info
 }
 
 func (m *fakeManager) Create(context.Context, session.CreateSpec) (session.Info, error) {

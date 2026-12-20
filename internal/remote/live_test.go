@@ -20,6 +20,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/layout"
+	"github.com/Dukotah/hv/internal/pane"
 	"github.com/Dukotah/hv/internal/session"
 )
 
@@ -220,6 +221,23 @@ func TestALiveSplitTilesAndFocusesThroughTheProtocol(t *testing.T) {
 	}
 	if parents[0] == "" || parents[0] != parents[1] {
 		t.Errorf("split panes have parents %v; two siblings share one parent", parents)
+	}
+	// The whole tree crosses the socket too (#12), and it is the daemon's own:
+	// decoded here, it tiles exactly as the Mux on the far side does.
+	tr, err := layout.DecodeTree(got.Layout, layout.DefaultConstraints)
+	if err != nil {
+		t.Fatalf("Info.Layout over the protocol does not decode: %v (%q)", err, got.Layout)
+	}
+	if want, err := rig.mux.Rects(info.ID); err != nil {
+		t.Fatal(err)
+	} else {
+		cols, rows, _ := rig.mux.Viewport(info.ID)
+		decoded := tr.Geometry(pane.Region{Width: cols, Height: rows})
+		for id, r := range want {
+			if decoded[id] != r {
+				t.Errorf("pane %s: tree from the wire says %+v, the daemon tiles %+v", id, decoded[id], r)
+			}
+		}
 	}
 	// Columns must have narrowed the panes, which is the layout actually
 	// tiling rather than the client guessing.
