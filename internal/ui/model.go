@@ -610,8 +610,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.panes.sync(context.Background())
 			// An agent started or ended, so the tiles moved: tell each one its
 			// new size.
-			if m.panes.gridStale() {
-				return m, tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd())
+			if resize := m.resizeIfReshaped(); resize != nil {
+				return m, tea.Batch(resize, m.paneTickCmd())
 			}
 		}
 		return m, m.paneTickCmd()
@@ -643,6 +643,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// A mutation invalidates the shape: re-read now rather than waiting
 			// out paneSyncEvery, so the screen agrees with what the user did.
 			m.panes.sync(context.Background())
+			return m, m.resizeIfReshaped()
 		}
 		return m, nil
 
@@ -826,6 +827,29 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // resizeCmd reports this client's viewport to the Manager, off the render path.
+// resizeIfReshaped reports the viewport again when the layout's shape changed
+// what it should be: a split, a close or a zoom changes how many borders the
+// view draws across and down, and so the size the agents must be told (see
+// drawSize). Without this an agent kept the size it had before the split, and
+// its right-most column was drawn under the new border until the next attach.
+func (m *model) resizeIfReshaped() tea.Cmd {
+	pv := m.panes
+	if pv == nil || pv.mgr == nil || m.mode != modePanes || pv.w < 1 || pv.h < 1 {
+		return nil
+	}
+	if pv.grid {
+		if pv.gridStale() {
+			return m.resizeCmd(m.width, m.height)
+		}
+		return nil
+	}
+	pv.buildSlots() // the slot table from the Info sync just read
+	if cols, rows := pv.drawSize(m.width, m.height); [2]int{cols, rows} == pv.sentSize {
+		return nil
+	}
+	return m.resizeCmd(m.width, m.height)
+}
+
 func (m *model) resizeCmd(w, h int) tea.Cmd {
 	if m.panes == nil {
 		return nil
@@ -838,6 +862,7 @@ func (m *model) resizeCmd(w, h int) tea.Cmd {
 		return pv.gridResizeCmd()
 	}
 	cols, rows := pv.drawSize(w, h)
+	pv.sentSize = [2]int{cols, rows}
 	return func() (msg tea.Msg) {
 		defer func() {
 			if r := recover(); r != nil {

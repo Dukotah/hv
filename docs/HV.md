@@ -634,7 +634,8 @@ Does not, yet:
   attach|logs|stop|respawn` work on background sessions only; on an interactive
   one they fail with `No job matching '<name>'`. An interactive session outside
   tmux is something `hv` can show you and nothing more.
-- **No answering from the Inbox.** You attach to reply to a blocked agent.
+- **Answering from the Inbox is numbered menus only.** `p` and a number picks
+  an option; approve/deny keys and typed replies still mean opening the agent.
 - **No ack/snooze** for notifications, and a turn shorter than the two-second
   look (the Console's or the daemon's) can finish without one.
 - **A daemon that is KILLED still takes its panes with it.** `hv upgrade` carries

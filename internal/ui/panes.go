@@ -123,6 +123,10 @@ type paneView struct {
 	status string
 	note   string // sticky layout provenance note ("provisional layout")
 
+	// sentSize is the viewport this view last reported with resizeCmd, so a
+	// change of shape (split, close, zoom) can be told to the Manager.
+	sentSize [2]int
+
 	// drag is a divider being dragged with the mouse (divider.go), nil
 	// otherwise. While it is set the view paints from its private tree.
 	drag *dividerDrag
@@ -674,7 +678,9 @@ func (pv *paneView) repaint() {
 		case full:
 			pv.drainDamage(s)
 			pv.paintRegion(*s, pane.Region{Width: s.content.Width, Height: s.content.Height})
-		case !frame.needs(s.sid, s.id):
+		case !frame.needs(s.sid, s.info.ID):
+			// s.info.ID, not s.id: a grid tile's id names the tile, and the
+			// output events name the pane inside it.
 			// No output since the last frame: not even a Damage call.
 		default:
 			for _, d := range s.be.Damage() {
@@ -1071,6 +1077,9 @@ func (pv *paneView) renderStatus() string {
 	var bits []string
 	if len(pv.slots) > 1 {
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
+	} else if !pv.grid && pv.info.Zoomed != "" && len(pv.info.Panes) > 1 {
+		// Otherwise nothing on screen says the other panes still exist.
+		bits = append(bits, fmt.Sprintf("zoomed: 1 of %d panes", len(pv.info.Panes)))
 	}
 	// The focused pane's death, on the one row that is always on screen. Its
 	// border caption says the same thing, but a caption is truncated to the
