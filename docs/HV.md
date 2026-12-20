@@ -272,6 +272,7 @@ under your hand never moves what `enter` is pointing at.
 | `k` / `↑` / `ctrl+p` | move up |
 | `1-9` | jump to that row |
 | `enter` | open the agent |
+| `p` then `1-9` | answer a waiting agent's menu with that option |
 | `w` / `alt+w` | the agent waiting on you longest |
 | `n` | new agent here (pane, else background) |
 | `o` | pick a project, open its agent |
@@ -289,6 +290,14 @@ under your hand never moves what `enter` is pointing at.
 | `ctrl+r` | look for agents again |
 | `?` | this help |
 | `q` / `ctrl+c` | quit |
+
+With the cursor on an agent that is waiting on you in a pane hv runs, the
+detail pane lists the options hv read off its menu. `p` and then an option's
+number types that answer, the key the agent's harness manifest names for it,
+without opening the agent. hv types nothing, and the status line says why,
+when it read no options it can type, when the number is not one the menu
+offers, when the agent is not in an hv pane, or when the menu changed since it
+was read. An answer is sent once and never retried.
 
 `?` inside the app is generated from the keymap itself. This table is a mirror of
 it, and `TestDocsKeyTableMatchesTheKeymap` in `internal/ui` fails if the two

@@ -11,6 +11,14 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+### Added
+
+- Answer a waiting agent from the Inbox (#39). With the cursor on an agent
+  blocked on a menu in an hv pane, the detail pane lists its options, and `p`
+  then the option's number answers it without opening the agent. hv types
+  nothing, and says why, when it could not read the options, the option is not
+  offered, or the agent is not one hv can type into.
+
 ## [0.1.3] - 2026-12-12
 
 The Console tells the truth. Fixes from the v0.1.2 playtest, two of them from

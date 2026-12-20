@@ -42,11 +42,14 @@ const (
 	// modeSettings is the settings screen (`,`). Like modePanes it has no bit
 	// in the table: it reads its few keys itself (settings.go).
 	modeSettings
+	// modeAnswer is the one key after `p`: the option's number to type into a
+	// waiting agent, or anything else to type nothing (answer.go).
+	modeAnswer
 )
 
 // modeSet is which modes a binding is live in. Bitmask over mode, so a binding
 // declares its scope instead of being buried under a case label.
-type modeSet uint8
+type modeSet uint16
 
 const (
 	inList   modeSet = 1 << modeList
@@ -56,9 +59,10 @@ const (
 	// inProjects is spelled out rather than shifted in line with the others
 	// because modePanes sits between: it has no bit here on purpose.
 	inProjects modeSet = 1 << modeProjects
+	inAnswer   modeSet = 1 << modeAnswer
 
 	inText = inFilter | inPrompt | inProjects
-	inAll  = inList | inFilter | inPrompt | inHelp | inProjects
+	inAll  = inList | inFilter | inPrompt | inHelp | inProjects | inAnswer
 )
 
 func (s modeSet) has(m mode) bool { return s&(1<<m) != 0 }
@@ -89,6 +93,8 @@ const (
 	actRefresh  action = "refresh"     // force a re-scan now
 	actMark     action = "mark"        // jump to numeric mark, see keyCmd.Mark
 	actClear    action = "clearfilter" // drop an active filter
+	actAnswer   action = "answer"      // answer the focused waiting agent's menu
+	actPick     action = "answer.pick" // the option number, after actAnswer
 
 	// Text-box intents, shared by modeFilter and modePrompt.
 	actTextRune      action = "text.rune"
@@ -97,8 +103,8 @@ const (
 	actTextCancel    action = "text.cancel"
 )
 
-// keyCmd is the mapped intent. Mark is set only for actMark; Text only for
-// actTextRune.
+// keyCmd is the mapped intent. Mark is set only for actMark and actPick; Text
+// only for actTextRune.
 type keyCmd struct {
 	Action action
 	Mark   int
@@ -114,7 +120,7 @@ type binding struct {
 	keys  []string
 	modes modeSet
 	act   action
-	mark  bool   // the 1-9 jump marks: Mark is filled from the digit pressed
+	mark  bool   // a 1-9 key: Mark is filled from the digit pressed
 	label string // overrides the generated key column in help
 	desc  string
 }
@@ -158,6 +164,11 @@ var bindings = []binding{
 		label: "1-9", desc: "jump to that row"},
 	{keys: []string{"enter", "right"}, modes: inList, act: actActivate,
 		desc: "open the agent"},
+	// Two keys rather than one, because 1-9 above are row jumps: a digit alone
+	// must never be able to answer an approval prompt. See answer.go.
+	{keys: []string{"p"}, modes: inList, act: actAnswer,
+		label: "p 1-9", desc: "answer a waiting agent's menu with that option"},
+	{keys: digitKeys(), modes: inAnswer, act: actPick, mark: true},
 	// The one question hv exists to answer, as one key: take me to whoever
 	// needs me. alt+w does the same from inside an agent (tabs.go).
 	{keys: []string{"w", "alt+w"}, modes: inList, act: actWaiting,
@@ -206,7 +217,7 @@ func mapKey(key, text string, m mode) keyCmd {
 				continue
 			}
 			if b.mark {
-				return keyCmd{Action: actMark, Mark: int(key[0] - '0')}
+				return keyCmd{Action: b.act, Mark: int(key[0] - '0')}
 			}
 			return keyCmd{Action: b.act}
 		}

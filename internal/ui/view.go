@@ -540,6 +540,7 @@ func (m *model) renderPreview(width, height int) string {
 		}
 	}
 	head = append(head, "")
+	head = append(head, m.answerLines(it, width)...)
 
 	var bodyLines []string
 	_, mine := m.ownedSession(s)
@@ -659,6 +660,9 @@ func (m *model) footerRightFit(width int) (string, lipgloss.Style) {
 		// The label is a method because the box means different things in the
 		// two modes and must say which (newsession.go, decision 1).
 		return m.promptLabel() + m.prompt + "█", styTitle
+	case m.mode == modeAnswer:
+		// Before a scan error: this names the agent the next key types into.
+		return m.answerPrompt(), styTitle
 	case m.scanErr != nil:
 		return m.scanErr.Error(), styErr
 	case m.status != "":

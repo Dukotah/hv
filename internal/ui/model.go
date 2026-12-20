@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"tuios.dev/harness"
 
 	"github.com/Dukotah/hv/internal/actions"
 	"github.com/Dukotah/hv/internal/config"
@@ -106,6 +107,14 @@ type model struct {
 	logID   string
 	logText string
 	logErr  error
+
+	// Answering from the Inbox (answer.go). peek is the focused waiting
+	// agent's prompt as last read; answer is the reading `p` was pressed on,
+	// which the option number is checked against. registry nil means the
+	// bundled manifests.
+	peek     *answerPeek
+	answer   *answerPeek
+	registry *harness.Registry
 
 	status    string // transient message (last action result)
 	scanErr   error  // sticky until a clean poll
@@ -775,6 +784,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionMsg:
 		return m, m.applyAction(msg)
 
+	case peekMsg:
+		m.applyPeek(msg)
+		return m, nil
+
+	case answeredMsg:
+		return m, m.applyAnswered(msg)
+
 	case tea.KeyPressMsg:
 		// Panes first, and unconditionally. In the pane view every key except
 		// the prefix belongs to the agent; letting mapKey see one would hand hv
@@ -854,16 +870,17 @@ func (m *model) syncLogs(force bool) tea.Cmd {
 	it, ok := focusedItem(m.visible(), m.focusID)
 	if !ok {
 		m.logID, m.logText, m.logErr = "", "", nil
+		m.peek = nil
 		return nil
 	}
 	if it.Session.ID == m.logID {
 		if !force {
 			return nil
 		}
-		return m.logsCmd(it.Session)
+		return tea.Batch(m.logsCmd(it.Session), m.peekCmd(it))
 	}
 	m.logID, m.logText, m.logErr = it.Session.ID, "", nil
-	return m.logsCmd(it.Session)
+	return tea.Batch(m.logsCmd(it.Session), m.peekCmd(it))
 }
 
 func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -897,6 +914,9 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeProjects {
 		return m.handleProjectsKey(cmd)
+	}
+	if m.mode == modeAnswer {
+		return m, m.answerKey(cmd)
 	}
 	items := m.visible()
 	// The status line is where the key hint lives, and a status used to stay
@@ -943,6 +963,9 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case actActivate:
 		return m, m.activate()
+
+	case actAnswer:
+		return m, m.startAnswer(items)
 
 	case actNew:
 		m.mode, m.prompt = modePrompt, ""
