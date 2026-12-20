@@ -53,6 +53,10 @@ type fakeManager struct {
 	// Manager that sends none.
 	sendLayout bool
 
+	// events, when set, is the stream Subscribe returns (wake_test.go).
+	events     chan session.Event
+	subscribes int
+
 	// Recorded calls.
 	focused   []session.PaneID
 	closed    []session.PaneID
@@ -134,6 +138,9 @@ func newFakeManager(t *testing.T, n, cols, rows int) *fakeManager {
 }
 
 func (m *fakeManager) fake(id session.PaneID) *pane.Fake {
+	if c, ok := m.backends[id].(*countingBackend); ok {
+		return c.PaneBackend.(*pane.Fake)
+	}
 	return m.backends[id].(*pane.Fake)
 }
 
@@ -245,9 +252,18 @@ func (m *fakeManager) Backend(_ session.ID, p session.PaneID) (pane.PaneBackend,
 	be, ok := m.backends[p]
 	return be, ok
 }
+
+// Subscribe fails unless a test set events, so the view polls every pane as
+// it always did and the older suites, which write to pane.Fake directly
+// without announcing it, keep their meaning.
 func (m *fakeManager) Subscribe(context.Context, session.ID) (<-chan session.Event, func(), error) {
-	ch := make(chan session.Event)
-	return ch, func() {}, nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.events == nil {
+		return nil, nil, errors.New("fakeManager: no event stream")
+	}
+	m.subscribes++
+	return m.events, func() {}, nil
 }
 func (m *fakeManager) Close() error { return nil }
 

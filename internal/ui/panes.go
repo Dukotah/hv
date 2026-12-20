@@ -127,6 +127,10 @@ type paneView struct {
 	// otherwise. While it is set the view paints from its private tree.
 	drag *dividerDrag
 
+	// watch turns session events into "this pane has output" (wake.go), so a
+	// frame asks only those panes for Damage. Nil without a Manager.
+	watch *paneWatch
+
 	// The grid: every agent on one screen. See grid.go.
 	grid       bool
 	gridList   []session.Info // every session, in tab order
@@ -139,13 +143,35 @@ func newPaneView(mgr session.Manager, client string) *paneView {
 		client = "console"
 	}
 	km := input.MustDefaultKeymap()
-	return &paneView{
+	pv := &paneView{
 		mgr:    mgr,
 		client: client,
 		keymap: km,
 		disp:   input.NewDispatcher(km, nil),
 		scr:    newScreen(0, 0),
 		full:   true,
+	}
+	if mgr != nil {
+		pv.watch = newPaneWatch()
+	}
+	return pv
+}
+
+// watchVisible subscribes the watch to exactly the sessions on screen.
+func (pv *paneView) watchVisible() {
+	if pv.watch == nil {
+		return
+	}
+	if pv.grid {
+		ids := make([]session.ID, 0, len(pv.gridList))
+		for _, in := range pv.gridList {
+			ids = append(ids, in.ID)
+		}
+		pv.watch.watch(pv.mgr, ids)
+		return
+	}
+	if pv.sid != "" {
+		pv.watch.watch(pv.mgr, []session.ID{pv.sid})
 	}
 }
 
@@ -474,6 +500,7 @@ func borderInset(outer pane.Region) pane.Region {
 func (pv *paneView) sync(ctx context.Context) {
 	if pv.mgr != nil && pv.grid {
 		pv.syncGrid(ctx)
+		pv.watchVisible()
 		return
 	}
 	if pv.mgr == nil || pv.sid == "" {
@@ -490,6 +517,7 @@ func (pv *paneView) sync(ctx context.Context) {
 	}
 	pv.info = info
 	pv.primed = true
+	pv.watchVisible()
 }
 
 // managerGet and managerBackend are the two Manager calls this file makes that
@@ -630,6 +658,9 @@ func (pv *paneView) repaint() {
 	if full {
 		pv.scr.clear()
 	}
+	// Taken on every pass, full or not, so marks never pile up behind a run
+	// of full repaints (which drain Damage themselves).
+	frame := pv.watch.frame()
 	for i := range pv.slots {
 		s := &pv.slots[i]
 		if full {
@@ -643,6 +674,8 @@ func (pv *paneView) repaint() {
 		case full:
 			pv.drainDamage(s)
 			pv.paintRegion(*s, pane.Region{Width: s.content.Width, Height: s.content.Height})
+		case !frame.needs(s.sid, s.id):
+			// No output since the last frame: not even a Damage call.
 		default:
 			for _, d := range s.be.Damage() {
 				pv.paintRegion(*s, d)

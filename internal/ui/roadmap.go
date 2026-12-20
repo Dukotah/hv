@@ -33,8 +33,10 @@ package ui
 // session.Info.Layout (treeOf). provisionalRects remains only for a daemon
 // older than that field, and the status bar says "provisional" when it is used.
 //
-// Known gaps in the pane view, tracked in docs/ROADMAP.md: repaint is a paneFPS
-// tick rather than a Subscribe wakeup. There is no drag-to-resize on a divider.
+// Repaint: a frame is drawn when a visible session reports output, and only
+// the panes that printed are asked for Damage (wake.go). The paneFPS tick
+// remains as a floor and drives the periodic sync. Dividers move by mouse drag
+// or the resize keys (divider.go).
 //
 // Testing posture: mapKey (keys to intents), focus.go, fuzzy.go and scan.go are
 // pure; model.go holds state and emits tea.Cmds; view.go only turns state into

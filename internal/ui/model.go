@@ -25,16 +25,14 @@ import (
 // single read on the daemon's log file.
 const logLines = 200
 
-// paneFPS is how often the pane view looks for new output.
+// paneFPS is the pane view's floor: how often it repaints and counts towards a
+// sync when nothing wakes it sooner.
 //
-// Why a tick rather than session.Manager.Subscribe: EventPaneOutput's Data is
-// documented as valid only while the receiver is handling it, because the
-// Manager may reuse the buffer. Carrying that slice into a tea.Msg would be a
-// use-after-reuse, and copying every byte of every pane's output only to throw
-// it away (the renderer paints from the grid, not from the stream) buys nothing.
-// The tick is cheap precisely because the paint pass is damage-driven: a quiet
-// pane costs one Damage() call and no cell writes. See the roadmap note in
-// panes_roadmap for the Subscribe-as-a-wakeup follow-on.
+// Output does wake it sooner. wake.go subscribes to each visible session and
+// marks the panes that printed, so a frame follows output at once and an idle
+// pane costs no Damage call at all. The tick is still needed for what events do
+// not carry (the periodic re-read of the session's shape) and for a Manager
+// whose events cannot be had, which is polled exactly as before.
 const paneFPS = 33 * time.Millisecond
 
 // paneSyncEvery is how many ticks pass between asking the Manager for the
@@ -202,8 +200,15 @@ func (m *model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// paneTickCmd starts the pane view's two clocks: the tick, which is the floor
+// and drives the periodic sync, and the output wakeup (wake.go), which draws a
+// frame as soon as an agent prints.
 func (m *model) paneTickCmd() tea.Cmd {
-	return tea.Tick(paneFPS, func(t time.Time) tea.Msg { return paneTickMsg(t) })
+	tick := tea.Tick(paneFPS, func(t time.Time) tea.Msg { return paneTickMsg(t) })
+	if m.panes == nil {
+		return tick
+	}
+	return tea.Batch(tick, m.panes.watch.waitCmd())
 }
 
 // ownersCmd asks the Manager which sessions hv owns. Panic-proof and
@@ -579,6 +584,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return m, nil
+
+	case paneWakeMsg:
+		if m.mode != modePanes || m.panes == nil {
+			return m, nil // the next paneTickCmd starts a new wait
+		}
+		// The frame is drawn by the render that follows this Update.
+		return m, m.panes.watch.waitCmd()
 
 	case paneTickMsg:
 		if m.mode != modePanes || m.panes == nil {
