@@ -11,15 +11,17 @@ import (
 // starts a lost agent, and replaces it with a fresh start if continuing its
 // conversation failed at once.
 type mgrStarter struct {
-	mgr        session.Manager
-	e          roster.Entry
+	mgr session.Manager
+	e   roster.Entry
+	// cols and rows are for an entry that does not know its own size.
 	cols, rows int
 	id         session.ID
 }
 
 func (s *mgrStarter) Start(ctx context.Context, cmd []string) error {
+	cols, rows := s.e.Size(s.cols, s.rows)
 	info, err := s.mgr.Create(ctx, session.CreateSpec{
-		Name: s.e.Name, Cols: s.cols, Rows: s.rows,
+		Name: s.e.Name, Cols: cols, Rows: rows,
 		First: &session.PaneSpec{Command: cmd, Dir: s.e.Dir},
 	})
 	s.id = info.ID

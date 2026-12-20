@@ -19,15 +19,17 @@ import (
 // clientStarter is roster.Starter over the daemon client: how `hv restore`
 // starts a lost agent, watches it, and replaces it if a continue failed.
 type clientStarter struct {
-	c          *daemon.Client
-	e          roster.Entry
+	c *daemon.Client
+	e roster.Entry
+	// cols and rows are for an entry that does not know its own size.
 	cols, rows int
 	id         string
 }
 
 func (s *clientStarter) Start(ctx context.Context, cmd []string) error {
+	cols, rows := s.e.Size(s.cols, s.rows)
 	info, err := s.c.CreateSession(ctx, daemon.SessionCreateRequest{
-		Name: s.e.Name, CWD: s.e.Dir, Command: cmd, Cols: s.cols, Rows: s.rows,
+		Name: s.e.Name, CWD: s.e.Dir, Command: cmd, Cols: cols, Rows: rows,
 	})
 	s.id = info.ID
 	return err

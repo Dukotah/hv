@@ -551,6 +551,7 @@ Works:
   the old agent process to be gone first, so Claude does not reopen the
   conversation as a copy. Without hooks, or where hv cannot read process ids
   (macOS), it continues the folder's most recent conversation (`--continue`).
+  Each agent comes back at the size its pane had, not the restoring terminal's.
 - `enter` on a **background** session suspends the console and hands the terminal
   to `claude attach`; on an **interactive** session inside tmux it jumps to that
   pane.

@@ -50,6 +50,21 @@ type Entry struct {
 	// reopens as a copy.
 	PID     int   `json:"pid,omitempty"`
 	Started int64 `json:"started,omitempty"`
+	// Cols and Rows are the size the agent's pane had. Restore starts it at
+	// that size: the command restoring it may have no terminal to measure, and
+	// an agent started at the daemon's default draws for a window it is not in
+	// until a Console attaches and resizes it.
+	Cols int `json:"cols,omitempty"`
+	Rows int `json:"rows,omitempty"`
+}
+
+// Size is the size to start the agent at: the one it had, when the roster
+// knows it, else cols and rows. A half-known size is not known.
+func (e Entry) Size(cols, rows int) (int, int) {
+	if e.Cols > 0 && e.Rows > 0 {
+		return e.Cols, e.Rows
+	}
+	return cols, rows
 }
 
 type file struct {
@@ -125,7 +140,7 @@ func FromSessions(list []session.Info) []Entry {
 			if name == "" {
 				name = string(in.ID)
 			}
-			out = append(out, Entry{Name: name, Dir: p.Dir, Command: append([]string(nil), p.Command...), PID: p.Pid})
+			out = append(out, Entry{Name: name, Dir: p.Dir, Command: append([]string(nil), p.Command...), PID: p.Pid, Cols: p.Cols, Rows: p.Rows})
 			break
 		}
 	}
@@ -148,7 +163,7 @@ func FromDaemon(list []daemon.SessionInfo) []Entry {
 			if dir == "" {
 				dir = in.CWD
 			}
-			out = append(out, Entry{Name: name, Dir: dir, Command: append([]string(nil), p.Command...), PID: p.PID})
+			out = append(out, Entry{Name: name, Dir: dir, Command: append([]string(nil), p.Command...), PID: p.PID, Cols: p.Cols, Rows: p.Rows})
 			break
 		}
 	}
