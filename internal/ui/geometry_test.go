@@ -101,6 +101,15 @@ func TestAZoomedTreeShowsOnePane(t *testing.T) {
 	if len(pv.slots) != 1 || pv.slots[0].id != "c" || pv.slots[0].outer != pv.outer() {
 		t.Fatalf("zoomed tree drew %+v", pv.slots)
 	}
+	if out := ansi.Strip(pv.render()); !strings.Contains(out, "zoomed: 1 of 3 panes") {
+		t.Fatalf("nothing says two panes are hidden:\n%s", out)
+	}
+	// And with agent tabs on the status row, which draws its own bits.
+	pv.tabs = []paneTab{{sid: m.id}}
+	pv.full = true
+	if out := ansi.Strip(pv.render()); !strings.Contains(out, "zoomed: 1 of 3 panes") {
+		t.Fatalf("the tab row hides the zoom:\n%s", out)
+	}
 }
 
 // TestATreeThatDisagreesWithThePanesIsNotDrawn: a tree naming a pane the

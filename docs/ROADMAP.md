@@ -60,7 +60,7 @@ field pair (`heldState`/`heldSince`).
 - A finished agent is not moved to "waiting on you" by Claude's `idle_prompt`
   notification (found in the release playtest).
 
-### v0.2.0 — the pane view
+### v0.2.0 — the pane view (released 2026-12-20)
 
 - Real pane geometry from the layout tree (#12).
 - Repaint on output, with the 33ms tick kept as a floor (#14).
