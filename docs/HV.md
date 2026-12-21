@@ -60,6 +60,29 @@ GOOS=windows GOARCH=amd64 go build -o /mnt/c/Users/<you>/bin/hv-awake.exe ./cmd/
 export HV_AWAKE_HELPER=/mnt/c/Users/<you>/bin/hv-awake.exe
 ```
 
+### Shell completion
+
+`hv completion <shell>` prints a completion script: subcommands complete, and
+so do agent names for `attach`, `kill`, `status`, `peek`, `send` and `wait`
+(asked from `hv ls`, which never starts a daemon). Install it once per shell:
+
+```sh
+# bash: load it now, or install it for every shell
+source <(hv completion bash)
+hv completion bash > ~/.local/share/bash-completion/completions/hv
+
+# zsh: write it into fpath as _hv; its #compdef line registers it
+hv completion zsh > "${fpath[1]}/_hv"
+
+# fish
+hv completion fish > ~/.config/fish/completions/hv.fish
+```
+
+```powershell
+# PowerShell: append to your profile ($PROFILE), or load it in this session
+hv completion powershell | Out-String | Invoke-Expression
+```
+
 ## Projects and configuration
 
 `o` in the Console — or `hv open` from a shell — lists every git repository under
@@ -196,6 +219,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv keep-awake -helper <path>` | the Windows-side helper (also `$HV_AWAKE_HELPER`). |
 | `hv keep-awake -allow-linux-under-wsl` | take a Linux hold under WSL anyway, knowing it cannot stop Windows sleeping. |
 | `hv agent-hook ...` | invoked **by** Claude Code. Not for humans; always exits `0`. |
+| `hv completion <shell>` | print a completion script for `powershell`, `bash`, `zsh` or `fish` (see [Shell completion](#shell-completion)). |
 
 `hv new`, `hv attach`, `hv ls` and `hv kill` all talk to the daemon, and `hv new`
 **starts one if none is running** (detached, its own process group, logging to
@@ -272,6 +296,7 @@ under your hand never moves what `enter` is pointing at.
 | `k` / `↑` / `ctrl+p` | move up |
 | `1-9` | jump to that row |
 | `enter` | open the agent |
+| `p` then `1-9` | answer a waiting agent's menu with that option |
 | `w` / `alt+w` | the agent waiting on you longest |
 | `n` | new agent here (pane, else background) |
 | `o` | pick a project, open its agent |
@@ -289,6 +314,14 @@ under your hand never moves what `enter` is pointing at.
 | `ctrl+r` | look for agents again |
 | `?` | this help |
 | `q` / `ctrl+c` | quit |
+
+With the cursor on an agent that is waiting on you in a pane hv runs, the
+detail pane lists the options hv read off its menu. `p` and then an option's
+number types that answer, the key the agent's harness manifest names for it,
+without opening the agent. hv types nothing, and the status line says why,
+when it read no options it can type, when the number is not one the menu
+offers, when the agent is not in an hv pane, or when the menu changed since it
+was read. An answer is sent once and never retried.
 
 `?` inside the app is generated from the keymap itself. This table is a mirror of
 it, and `TestDocsKeyTableMatchesTheKeymap` in `internal/ui` fails if the two
@@ -392,6 +425,17 @@ key, except where a row says it repeats.
 | `[` | scroll back through history, copy |
 | `]` | how to paste: use your terminal's own paste key (it arrives as one bracketed paste) |
 | `esc` / `q` | back to the pane |
+
+The zoom key follows the active workspace. If another client zooms a pane,
+press the prefix and `z` once to restore the split. Older daemons only
+report zoom changes made by your own client.
+
+To resize a split, drag the border between two panes with the mouse, or use
+the prefix and `ctrl+arrow`, which moves the focused pane's divider that way
+(two columns or one row a press). While you drag, only the screen changes; the
+agents are resized once, when you let go. Both need a daemon from v0.2.0 or
+later, because older ones do not send the layout or accept a new ratio; the
+status line says so instead of doing nothing.
 
 Copy mode stays put between keys, because scrolling is repetitive:
 
@@ -557,6 +601,7 @@ Works:
   the old agent process to be gone first, so Claude does not reopen the
   conversation as a copy. Without hooks, or where hv cannot read process ids
   (macOS), it continues the folder's most recent conversation (`--continue`).
+  Each agent comes back at the size its pane had, not the restoring terminal's.
 - `enter` on a **background** session suspends the console and hands the terminal
   to `claude attach`; on an **interactive** session inside tmux it jumps to that
   pane.
@@ -595,7 +640,8 @@ Does not, yet:
   attach|logs|stop|respawn` work on background sessions only; on an interactive
   one they fail with `No job matching '<name>'`. An interactive session outside
   tmux is something `hv` can show you and nothing more.
-- **No answering from the Inbox.** You attach to reply to a blocked agent.
+- **Answering from the Inbox is numbered menus only.** `p` and a number picks
+  an option; approve/deny keys and typed replies still mean opening the agent.
 - **No ack/snooze** for notifications, and a turn shorter than the two-second
   look (the Console's or the daemon's) can finish without one.
 - **A daemon that is KILLED still takes its panes with it.** `hv upgrade` carries

@@ -185,7 +185,7 @@ func (pv *paneView) buildGridSlots() bool {
 		}
 	}
 	pv.gridHidden = len(list) - k
-	pv.note, pv.guessed = "", false
+	pv.note = ""
 
 	slots := make([]paneSlot, 0, k)
 	for i := 0; i < k; i++ {

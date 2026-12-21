@@ -35,6 +35,9 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
 - **Keep-awake,** including the `hv-awake` Windows helper for WSL.
 - **Peek / respond / queue** (`internal/respond`) as a tested library: read
   what an agent is blocked on, answer it, hold a message for a busy agent.
+- **The pane view** (v0.2.0): splits drawn from the real layout tree, dividers
+  moved by mouse drag or `ctrl+arrow`, repaint on output instead of a poll, and
+  answering a waiting agent from the Inbox with `p` and a number.
 
 ## Release plan
 
@@ -57,14 +60,15 @@ field pair (`heldState`/`heldSince`).
 - A finished agent is not moved to "waiting on you" by Claude's `idle_prompt`
   notification (found in the release playtest).
 
-### v0.2.0 — the pane view
+### v0.2.0 — the pane view (released 2026-12-20)
 
 - Real pane geometry from the layout tree (#12).
 - Repaint on output, with the 33ms tick kept as a floor (#14).
-- Drag a divider to resize a split (#13).
+- Drag a divider to resize a split (#13); the resize keys work.
 - Answering from the Inbox without attaching (#39).
 - A restored agent comes back at the size it had (#38), and the zoom flag is
   carried, not inferred (#52).
+- Shell completions for PowerShell, bash, zsh and fish (#51).
 
 ### Later, as reports come in
 
@@ -77,7 +81,7 @@ field pair (`heldState`/`heldSince`).
 - The Inbox: ack and snooze (#40), time in state for every pane (#44), a
   notification for a very short turn (#45).
 - Scripting: `hv send -queue` (#53), the folder-trust dialog (#37), a
-  hook-reported Stop before the screen (#47), shell completions (#51).
+  hook-reported Stop before the screen (#47).
 - The daemon: write deadlines (#41), event coalescing (#42).
 - Windows: winget and Scoop (#50), `hv upgrade` (#55).
 - Reserved keys per agent (#46), scrollback search (#48), a comparison page
@@ -90,13 +94,6 @@ Every open task is on the
 
 Known gaps, roughly in the order they hurt.
 
-- **Real pane geometry in the Console.** `session.Mux` implements neither
-  `ui.PaneGeometry` nor `ui.PaneLayout`, so the pane view draws real sessions
-  with its provisional tiling. The tree already knows the rectangles
-  (`Mux.Rects`).
-- **Repaint on a wakeup, not a tick.** The pane view polls `Damage` every 33ms.
-  Subscribe, coalesce to "something changed", keep the tick as a floor.
-- **Answering from the Inbox** using the respond library, without attaching.
 - **Ack and snooze**, keyed on `Session.ID` (process ids already carry their
   start time, so a reused pid cannot inherit an old ack).
 - **Write deadlines** in the daemon's pane wrapper, so a pane whose input drain
@@ -119,7 +116,6 @@ Not committed to; open an issue to discuss before building one.
 - Bulk actions on a filtered set, with the count spelled out before confirming.
 - Sort and group by project, by agent, by age.
 - Per-session history: how long it sat blocked, how often it needed input.
-- Drag a divider to resize (`layout.ResizeSplit` exists).
 - Scrollback search, as an optional backend interface.
 - State from an agent's own transcript, only with the harness `Verify` fields
   enforced so one agent's state is never attributed to another.

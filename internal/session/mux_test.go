@@ -447,6 +447,50 @@ func TestSnapshotRoundTripsForLivePane(t *testing.T) {
 	}
 }
 
+// TestInfoCarriesTheLayoutTree (#12): splitting twice and decoding Info.Layout
+// gives exactly the rectangles the Mux itself tiles with.
+func TestInfoCarriesTheLayoutTree(t *testing.T) {
+	t.Parallel()
+	m, _ := newFakeMux(t)
+	ctx := context.Background()
+	s, err := m.Create(ctx, CreateSpec{Cols: 90, Rows: 30, First: &PaneSpec{Command: []string{"agent"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := s.Panes[0].ID
+	if _, err := m.NewPane(ctx, s.ID, PaneSpec{Command: []string{"agent"}, Target: first, Split: layout.Columns}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.NewPane(ctx, s.ID, PaneSpec{Command: []string{"agent"}, Target: first, Split: layout.Rows}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := m.Get(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := layout.DecodeTree(info.Layout, layout.DefaultConstraints)
+	if err != nil {
+		t.Fatalf("Info.Layout does not decode: %v (%q)", err, info.Layout)
+	}
+	cols, rows, err := m.Viewport(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := tr.Geometry(pane.Region{Width: cols, Height: rows})
+	want, err := m.Rects(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || len(want) != 3 {
+		t.Fatalf("decoded %d rects, Mux has %d; want 3 each", len(got), len(want))
+	}
+	for id, r := range want {
+		if got[id] != r {
+			t.Errorf("pane %s: decoded tree says %+v, Mux tiles %+v", id, got[id], r)
+		}
+	}
+}
+
 func TestFocusAndZoomDelegateToLayout(t *testing.T) {
 	t.Parallel()
 	m, _ := newFakeMux(t)
@@ -478,6 +522,9 @@ func TestFocusAndZoomDelegateToLayout(t *testing.T) {
 	if err := m.Zoom(ctx, s.ID, a, true); err != nil {
 		t.Fatal(err)
 	}
+	if info, err := m.Get(ctx, s.ID); err != nil || info.Zoomed != a {
+		t.Fatalf("zoomed pane = %q, want %q (err %v)", info.Zoomed, a, err)
+	}
 	rects, _ := m.Rects(s.ID)
 	if len(rects) != 1 {
 		t.Fatalf("zoom shows %d panes, want 1", len(rects))
@@ -487,6 +534,9 @@ func TestFocusAndZoomDelegateToLayout(t *testing.T) {
 	}
 	if err := m.Zoom(ctx, s.ID, a, false); err != nil {
 		t.Fatal(err)
+	}
+	if info, err := m.Get(ctx, s.ID); err != nil || info.Zoomed != "" {
+		t.Fatalf("unzoomed session reports %q (err %v)", info.Zoomed, err)
 	}
 	if rects, _ = m.Rects(s.ID); len(rects) != 2 {
 		t.Fatalf("unzoom shows %d panes, want 2", len(rects))

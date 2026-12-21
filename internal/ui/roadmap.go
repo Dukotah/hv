@@ -29,11 +29,14 @@ package ui
 //      owns is still handed the terminal through tea.Exec; do not regress that
 //      attach path into an emulator.
 //
-// Known gaps in the pane view, tracked in docs/ROADMAP.md: session.Mux
-// implements neither PaneGeometry nor PaneLayout, so real sessions are drawn
-// with the provisional tiling (provisionalRects); repaint is a paneFPS tick
-// rather than a Subscribe wakeup; zoom is inferred (zoomState) because
-// session.Info carries no zoom flag; there is no drag-to-resize on a divider.
+// Geometry: real sessions are drawn from the layout tree the Mux puts in
+// session.Info.Layout (treeOf). provisionalRects remains only for a daemon
+// older than that field, and the status bar says "provisional" when it is used.
+//
+// Repaint: a frame is drawn when a visible session reports output, and only
+// the panes that printed are asked for Damage (wake.go). The paneFPS tick
+// remains as a floor and drives the periodic sync. Dividers move by mouse drag
+// or the resize keys (divider.go).
 //
 // Testing posture: mapKey (keys to intents), focus.go, fuzzy.go and scan.go are
 // pure; model.go holds state and emits tea.Cmds; view.go only turns state into

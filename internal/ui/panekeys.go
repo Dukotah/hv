@@ -357,12 +357,14 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 	case input.ActRestart:
 		return paneStay, pv.restartFocused(pv.drawSize(pv.w, pv.h))
 
-	case input.ActResizeLeft, input.ActResizeDown, input.ActResizeUp, input.ActResizeRight:
-		// session.Manager has no call that moves a divider, so these keys
-		// reached nothing and said nothing. Until it has one, say so.
-		pv.status = "resizing a split is not supported yet: " + pv.prefixHint("z") + " zooms this pane"
-		pv.scr.dirty = true
-		return paneStay, nil
+	case input.ActResizeLeft:
+		return paneStay, pv.resizeKey(layout.Left)
+	case input.ActResizeDown:
+		return paneStay, pv.resizeKey(layout.Down)
+	case input.ActResizeUp:
+		return paneStay, pv.resizeKey(layout.Up)
+	case input.ActResizeRight:
+		return paneStay, pv.resizeKey(layout.Right)
 
 	case input.ActZoom:
 		if pv.grid {
@@ -371,12 +373,7 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 			return paneStay, func() tea.Msg { return paneSessionMsg{ID: sid} }
 		}
 		id := pv.focused()
-		_, zoomed := pv.zoomState()
-		want := !zoomed
-		// Recorded before the Cmd runs, because the Cmd runs on another
-		// goroutine and the next keypress must toggle from what this one asked
-		// for. See zoomState for why the view has to remember at all.
-		pv.zoomWant = want
+		want := pv.info.Zoomed == ""
 		return paneStay, pv.mgrCmd("zoom", func(ctx context.Context) error {
 			return pv.mgr.Zoom(ctx, pv.sid, id, want)
 		})
@@ -422,36 +419,6 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 		return pv.scrollAct(res.Action)
 	}
 	return paneStay, nil
-}
-
-// zoomState reports the zoomed pane, if the view can tell. session.Info carries
-// no zoom flag, so there are two sources and they are not equal.
-//
-// The screen is the better one: one visible slot out of more than one pane means
-// the rest are hidden behind a zoom, and that is an observation. It is only
-// available from a Manager that reports geometry, because a GUESSED tiling
-// (provisionalRects) gives every pane in Info.Panes a rectangle whether one is
-// zoomed or not — the slot count never changes, so the inference silently
-// answers "not zoomed" forever.
-//
-// That matters because session.Mux implements neither PaneGeometry nor
-// PaneLayout, so the guessed path is the one every real session runs on. Reading
-// zoom from the slot count there made prefix-z a one-way door: the key reported
-// success, the status bar said nothing, and the user's other panes never came
-// back. So when the tiling is a guess, the view falls back to the only honest
-// thing it has — the zoom it last asked for itself.
-//
-// The fallback is deliberately the weaker source. A second client can zoom or
-// unzoom the same session, and then this view's intent is out of date while the
-// screen is not; so whenever geometry is real, geometry wins.
-func (pv *paneView) zoomState() (session.PaneID, bool) {
-	if !pv.guessed {
-		if len(pv.slots) == 1 && len(pv.info.Panes) > 1 {
-			return pv.slots[0].id, true
-		}
-		return "", false
-	}
-	return pv.focused(), pv.zoomWant
 }
 
 func (pv *paneView) indexOfFocus() int {
@@ -543,6 +510,19 @@ func spansOverlap(a, aLen, b, bLen int) bool { return a < b+bLen && b < a+aLen }
 func (pv *paneView) mouse(msg tea.MouseMsg) (paneAction, tea.Cmd) {
 	ev, ok := paneMouseEvent(msg)
 	if !ok {
+		return paneStay, nil
+	}
+	if pv.drag != nil {
+		// The drag owns the mouse until the button comes up. Anything else
+		// arriving first means the release was lost (it happened outside the
+		// window), so the drag ends where it is.
+		if ev.Action == pane.MouseMotion {
+			pv.dragTo(ev.X, ev.Y)
+			return paneStay, nil
+		}
+		return paneStay, pv.dropDivider()
+	}
+	if ev.Action == pane.MousePress && ev.Button == pane.MouseLeft && pv.startDrag(ev.X, ev.Y) {
 		return paneStay, nil
 	}
 	if pv.isTabRow(ev) {

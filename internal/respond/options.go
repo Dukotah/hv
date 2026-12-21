@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"tuios.dev/harness"
 )
@@ -56,29 +58,51 @@ var optionLine = regexp.MustCompile(`^[\s\x{00A0}]*([\x{276F}\x{25B6}\x{203A}>])
 // at 1 is preferred over one that does not, because a menu starts at 1 and a
 // quoted fragment often does not.
 //
+// An option whose label is too long for the terminal wraps onto the next line,
+// indented under its own text. Such a line continues the option above it
+// rather than ending the run, so a menu drawn at 80 columns does not lose every
+// option after its first long one. Only a line indented further than that
+// option's number counts; anything at or left of it (the question, a footer, a
+// box border) ends the run as before.
+//
 // Duplicates inside a run keep the first line seen, so a menu redrawn over its
 // own transcript reports each option once. A line whose label cleans away to
 // nothing is dropped: it is chrome, not a choice.
 func ParseOptions(lines []string) []Option {
 	var runs [][]Option
 	var cur []Option
+	numCol := -1 // the column the last option's number starts at
 	flush := func() {
 		if len(cur) > 0 {
 			runs = append(runs, cur)
 			cur = nil
 		}
+		numCol = -1
 	}
 	for _, line := range lines {
-		m := optionLine.FindStringSubmatch(line)
-		if m == nil {
+		idx := optionLine.FindStringSubmatchIndex(line)
+		if idx == nil {
 			// A blank line inside a menu is a redraw artefact rather than the
-			// end of it; anything else ends the run.
+			// end of it; anything else ends the run, unless it is the wrapped
+			// tail of the option above.
 			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			if len(cur) > 0 && numCol >= 0 && indent(line) > numCol {
+				last := &cur[len(cur)-1]
+				if more := harness.CleanPromptLine(line); more != "" {
+					last.Label += " " + more
+				}
 				continue
 			}
 			flush()
 			continue
 		}
+		m := []string{line[idx[0]:idx[1]], "", line[idx[4]:idx[5]], line[idx[6]:idx[7]]}
+		if idx[2] >= 0 {
+			m[1] = line[idx[2]:idx[3]]
+		}
+		numCol = utf8.RuneCountInString(line[:idx[4]])
 		n, err := strconv.Atoi(m[2])
 		if err != nil || n <= 0 {
 			flush()
@@ -171,4 +195,16 @@ func digitKeys(n int) ([]string, bool) {
 		return nil, false
 	}
 	return []string{strconv.Itoa(n)}, true
+}
+
+// indent is how many columns of leading space a line has.
+func indent(line string) int {
+	n := 0
+	for _, r := range line {
+		if !unicode.IsSpace(r) {
+			break
+		}
+		n++
+	}
+	return n
 }

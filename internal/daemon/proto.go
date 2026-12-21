@@ -102,6 +102,9 @@ const (
 	VerbPaneFocus Verb = "pane.focus"
 	// VerbPaneZoom zooms one pane to fill its workspace, or unzooms.
 	VerbPaneZoom Verb = "pane.zoom"
+	// VerbSplitRatio moves a divider: it sets one split's share of its
+	// container. Only a daemon that advertises [FeatureSplitRatio] knows it.
+	VerbSplitRatio Verb = "split.ratio"
 
 	// VerbAttach subscribes this connection to a session's events.
 	VerbAttach Verb = "attach"
@@ -244,6 +247,10 @@ type HelloResponse struct {
 // A daemon without it cannot be typed into from a remote client.
 const FeaturePaneInput = "pane.input"
 
+// FeatureSplitRatio is moving a divider ([VerbSplitRatio]). A daemon without it
+// can show a split but not resize one.
+const FeatureSplitRatio = "split.ratio"
+
 // Has reports whether the daemon advertised a feature.
 func (h HelloResponse) Has(feature string) bool {
 	for _, f := range h.Features {
@@ -315,6 +322,12 @@ type PaneInfo struct {
 // shape the daemon writes today, exported so a client can decode it.
 type SessionLayout struct {
 	Nodes []layout.Info `json:"nodes,omitempty"`
+	// Tree is the active workspace's whole tree, as layout.Tree.EncodeTree
+	// writes it. Nodes lists leaves only, so a client could not place panes
+	// from it; Tree carries the splits and ratios too. Optional and additive:
+	// an older daemon omits it and its clients fall back to a provisional
+	// tiling, and an older client ignores it.
+	Tree json.RawMessage `json:"tree,omitempty"`
 }
 
 // SessionInfo describes one session.
@@ -331,6 +344,9 @@ type SessionInfo struct {
 	Workspace string `json:"workspace,omitempty"`
 	// Focused is the pane keystrokes go to.
 	Focused string `json:"focused,omitempty"`
+	// Zoomed identifies a pane explicitly zoomed in the active workspace.
+	// Empty means unzoomed. Older daemons omit the field entirely.
+	Zoomed *string `json:"zoomed,omitempty"`
 	// Layout is an opaque, 2c-owned serialised layout tree. This lane
 	// deliberately does not specify its contents: it is carried as raw JSON so
 	// 2c can define it without a protocol change.
@@ -489,6 +505,19 @@ type PaneZoomRequest struct {
 	PaneID    string `json:"paneId"`
 	Zoom      bool   `json:"zoom,omitempty"`
 }
+
+// SplitRatioRequest sets a split's ratio in the session's active workspace.
+// SplitID is a split node's id from the tree in [SessionLayout].Tree; Ratio is
+// the first child's share, strictly between 0 and 1.
+type SplitRatioRequest struct {
+	SessionID string  `json:"sessionId"`
+	SplitID   string  `json:"splitId"`
+	Ratio     float64 `json:"ratio"`
+}
+
+// SplitRatioResponse confirms. Like [PaneZoomResponse] it carries no geometry:
+// the change arrives as [EventLayout] and the client re-reads the session.
+type SplitRatioResponse struct{}
 
 // PaneZoomResponse confirms. Geometry is deliberately not returned: the layout
 // change arrives as [EventLayout] and the client re-reads the session, which is
@@ -669,6 +698,7 @@ var Verbs = map[Verb]VerbSpec{
 	VerbPaneClose:     {func() any { return new(PaneCloseRequest) }, func() any { return new(PaneCloseResponse) }},
 	VerbPaneFocus:     {func() any { return new(PaneFocusRequest) }, func() any { return new(PaneFocusResponse) }},
 	VerbPaneZoom:      {func() any { return new(PaneZoomRequest) }, func() any { return new(PaneZoomResponse) }},
+	VerbSplitRatio:    {func() any { return new(SplitRatioRequest) }, func() any { return new(SplitRatioResponse) }},
 	VerbAttach:        {func() any { return new(AttachRequest) }, func() any { return new(AttachResponse) }},
 	VerbDetach:        {func() any { return new(DetachRequest) }, func() any { return new(DetachResponse) }},
 	VerbSnapshotFetch: {func() any { return new(SnapshotFetchRequest) }, func() any { return new(SnapshotFetchResponse) }},

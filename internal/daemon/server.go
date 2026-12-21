@@ -318,7 +318,7 @@ func (s *Server) registerBuiltins() {
 			ServerVersion: s.opts.Version,
 			PID:           serverPID(),
 			StartedAt:     s.start,
-			Features:      []string{FeaturePaneInput},
+			Features:      []string{FeaturePaneInput, FeatureSplitRatio},
 		}, nil
 	}
 	s.handlers[VerbPing] = func(_ context.Context, _ *Conn, _ json.RawMessage) (any, error) {

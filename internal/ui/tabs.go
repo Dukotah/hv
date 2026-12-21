@@ -293,6 +293,9 @@ func (pv *paneView) renderTabs() string {
 	case pv.grid:
 	case len(pv.slots) > 1:
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
+	case pv.info.Zoomed != "" && len(pv.info.Panes) > 1:
+		// Otherwise nothing on screen says the other panes still exist.
+		bits = append(bits, fmt.Sprintf("zoomed: 1 of %d panes", len(pv.info.Panes)))
 	}
 	for _, s := range []string{pv.note, pv.status} {
 		if s != "" {

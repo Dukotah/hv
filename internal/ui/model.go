@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"tuios.dev/harness"
 
 	"github.com/Dukotah/hv/internal/actions"
 	"github.com/Dukotah/hv/internal/config"
@@ -25,16 +26,14 @@ import (
 // single read on the daemon's log file.
 const logLines = 200
 
-// paneFPS is how often the pane view looks for new output.
+// paneFPS is the pane view's floor: how often it repaints and counts towards a
+// sync when nothing wakes it sooner.
 //
-// Why a tick rather than session.Manager.Subscribe: EventPaneOutput's Data is
-// documented as valid only while the receiver is handling it, because the
-// Manager may reuse the buffer. Carrying that slice into a tea.Msg would be a
-// use-after-reuse, and copying every byte of every pane's output only to throw
-// it away (the renderer paints from the grid, not from the stream) buys nothing.
-// The tick is cheap precisely because the paint pass is damage-driven: a quiet
-// pane costs one Damage() call and no cell writes. See the roadmap note in
-// panes_roadmap for the Subscribe-as-a-wakeup follow-on.
+// Output does wake it sooner. wake.go subscribes to each visible session and
+// marks the panes that printed, so a frame follows output at once and an idle
+// pane costs no Damage call at all. The tick is still needed for what events do
+// not carry (the periodic re-read of the session's shape) and for a Manager
+// whose events cannot be had, which is polled exactly as before.
 const paneFPS = 33 * time.Millisecond
 
 // paneSyncEvery is how many ticks pass between asking the Manager for the
@@ -106,6 +105,14 @@ type model struct {
 	logID   string
 	logText string
 	logErr  error
+
+	// Answering from the Inbox (answer.go). peek is the focused waiting
+	// agent's prompt as last read; answer is the reading `p` was pressed on,
+	// which the option number is checked against. registry nil means the
+	// bundled manifests.
+	peek     *answerPeek
+	answer   *answerPeek
+	registry *harness.Registry
 
 	status    string // transient message (last action result)
 	scanErr   error  // sticky until a clean poll
@@ -202,8 +209,15 @@ func (m *model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// paneTickCmd starts the pane view's two clocks: the tick, which is the floor
+// and drives the periodic sync, and the output wakeup (wake.go), which draws a
+// frame as soon as an agent prints.
 func (m *model) paneTickCmd() tea.Cmd {
-	return tea.Tick(paneFPS, func(t time.Time) tea.Msg { return paneTickMsg(t) })
+	tick := tea.Tick(paneFPS, func(t time.Time) tea.Msg { return paneTickMsg(t) })
+	if m.panes == nil {
+		return tick
+	}
+	return tea.Batch(tick, m.panes.watch.waitCmd())
 }
 
 // ownersCmd asks the Manager which sessions hv owns. Panic-proof and
@@ -580,6 +594,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case paneWakeMsg:
+		if m.mode != modePanes || m.panes == nil {
+			return m, nil // the next paneTickCmd starts a new wait
+		}
+		// The frame is drawn by the render that follows this Update.
+		return m, m.panes.watch.waitCmd()
+
 	case paneTickMsg:
 		if m.mode != modePanes || m.panes == nil {
 			return m, nil // stop ticking: the Inbox costs what it always did
@@ -589,8 +610,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.panes.sync(context.Background())
 			// An agent started or ended, so the tiles moved: tell each one its
 			// new size.
-			if m.panes.gridStale() {
-				return m, tea.Batch(m.resizeCmd(m.width, m.height), m.paneTickCmd())
+			if resize := m.resizeIfReshaped(); resize != nil {
+				return m, tea.Batch(resize, m.paneTickCmd())
 			}
 		}
 		return m, m.paneTickCmd()
@@ -622,6 +643,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// A mutation invalidates the shape: re-read now rather than waiting
 			// out paneSyncEvery, so the screen agrees with what the user did.
 			m.panes.sync(context.Background())
+			return m, m.resizeIfReshaped()
 		}
 		return m, nil
 
@@ -775,6 +797,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionMsg:
 		return m, m.applyAction(msg)
 
+	case peekMsg:
+		m.applyPeek(msg)
+		return m, nil
+
+	case answeredMsg:
+		return m, m.applyAnswered(msg)
+
 	case tea.KeyPressMsg:
 		// Panes first, and unconditionally. In the pane view every key except
 		// the prefix belongs to the agent; letting mapKey see one would hand hv
@@ -798,6 +827,29 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // resizeCmd reports this client's viewport to the Manager, off the render path.
+// resizeIfReshaped reports the viewport again when the layout's shape changed
+// what it should be: a split, a close or a zoom changes how many borders the
+// view draws across and down, and so the size the agents must be told (see
+// drawSize). Without this an agent kept the size it had before the split, and
+// its right-most column was drawn under the new border until the next attach.
+func (m *model) resizeIfReshaped() tea.Cmd {
+	pv := m.panes
+	if pv == nil || pv.mgr == nil || m.mode != modePanes || pv.w < 1 || pv.h < 1 {
+		return nil
+	}
+	if pv.grid {
+		if pv.gridStale() {
+			return m.resizeCmd(m.width, m.height)
+		}
+		return nil
+	}
+	pv.buildSlots() // the slot table from the Info sync just read
+	if cols, rows := pv.drawSize(m.width, m.height); [2]int{cols, rows} == pv.sentSize {
+		return nil
+	}
+	return m.resizeCmd(m.width, m.height)
+}
+
 func (m *model) resizeCmd(w, h int) tea.Cmd {
 	if m.panes == nil {
 		return nil
@@ -810,6 +862,7 @@ func (m *model) resizeCmd(w, h int) tea.Cmd {
 		return pv.gridResizeCmd()
 	}
 	cols, rows := pv.drawSize(w, h)
+	pv.sentSize = [2]int{cols, rows}
 	return func() (msg tea.Msg) {
 		defer func() {
 			if r := recover(); r != nil {
@@ -854,16 +907,17 @@ func (m *model) syncLogs(force bool) tea.Cmd {
 	it, ok := focusedItem(m.visible(), m.focusID)
 	if !ok {
 		m.logID, m.logText, m.logErr = "", "", nil
+		m.peek = nil
 		return nil
 	}
 	if it.Session.ID == m.logID {
 		if !force {
 			return nil
 		}
-		return m.logsCmd(it.Session)
+		return tea.Batch(m.logsCmd(it.Session), m.peekCmd(it))
 	}
 	m.logID, m.logText, m.logErr = it.Session.ID, "", nil
-	return m.logsCmd(it.Session)
+	return tea.Batch(m.logsCmd(it.Session), m.peekCmd(it))
 }
 
 func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -897,6 +951,9 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeProjects {
 		return m.handleProjectsKey(cmd)
+	}
+	if m.mode == modeAnswer {
+		return m, m.answerKey(cmd)
 	}
 	items := m.visible()
 	// The status line is where the key hint lives, and a status used to stay
@@ -943,6 +1000,9 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case actActivate:
 		return m, m.activate()
+
+	case actAnswer:
+		return m, m.startAnswer(items)
 
 	case actNew:
 		m.mode, m.prompt = modePrompt, ""

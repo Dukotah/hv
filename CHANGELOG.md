@@ -11,6 +11,71 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+The pane view. Splits are drawn as you made them, dividers move with the mouse
+or the keys, the screen repaints when an agent prints instead of polling, and a
+waiting agent can be answered without opening it.
+
+The daemon protocol gains one verb and two optional fields, all additive: an
+older daemon still works with this Console, which then draws splits with the
+labelled provisional tiling and says that resizing needs a newer daemon. Run
+`hv restart` once to pick up the new daemon.
+
+### Added
+
+- Splits are drawn from the session's real layout tree (#12). The Mux encodes
+  its active workspace's tree into the session info and the daemon carries it
+  (optional `SessionLayout.tree`); the pane view asks the tree for rectangles
+  instead of guessing an arrangement from the pane list. A tree that does not
+  name exactly the session's panes is refused rather than drawn.
+- Drag the border between two panes to resize a split (#13). The split follows
+  the pointer and the agents are resized once, on release. The prefix plus
+  `ctrl+arrow`, which used to say "not supported yet", now moves the focused
+  pane's divider. New `split.ratio` verb, advertised as a daemon feature so an
+  older daemon is never sent it.
+- `hv completion powershell|bash|zsh|fish` prints a shell completion script:
+  subcommands complete, and agent names complete for `attach`, `kill`,
+  `status`, `peek`, `send` and `wait` from `hv ls` (which never starts a
+  daemon). Install notes are in README.md and docs/HV.md. (#63, by
+  @saurabhbhoir456)
+- Answer a waiting agent from the Inbox (#39). With the cursor on an agent
+  blocked on a menu in an hv pane, the detail pane lists its options, and `p`
+  then the option's number answers it without opening the agent. hv types
+  nothing, and says why, when it could not read the options, the option is not
+  offered, or the agent is not one hv can type into.
+- A restored agent comes back at the size it had (#38). The roster records
+  each agent's columns and rows (optional fields; older roster files load),
+  and `hv restore`, `hv restart` and `R` start it at that size instead of 80
+  columns.
+- The zoom flag is carried in the session info (#52, by @Pybsama), so a zoom
+  another client made is shown and `z` toggles from what the session says.
+
+### Changed
+
+- The pane view repaints when an agent prints (#14). It subscribes to each
+  visible session and asks only the panes that printed for their damage, so an
+  idle screen costs no damage reads and new output is drawn without waiting for
+  the next 33ms tick. A Manager whose events cannot be had is polled as before.
+
+### Fixed
+
+Found in the release playtest with real Claude Code agents on Windows.
+
+- After a split, a close or a zoom, the Console reports its size again, so the
+  agents are resized to fit inside the new borders. Before, an agent kept the
+  size it had and its right-most column was drawn under the new border until
+  the next attach.
+- A menu option whose label wraps no longer ends the menu. At 80 columns Claude
+  Code's permission menu wraps option 2, so option 3 ("No") could not be chosen
+  with `hv send` or from the Inbox.
+- The status line says "zoomed: 1 of N panes" when a split is zoomed.
+
+### Tests
+
+- `internal/platform`: a grandchild process is ended with its tree (#58, by
+  @SatriaBagusNurhadianto).
+
 ## [0.1.3] - 2026-12-12
 
 The Console tells the truth. Fixes from the v0.1.2 playtest, two of them from
@@ -206,7 +271,8 @@ The first public release.
   three platforms, govulncheck, and a cross-compile of every release target.
 - LICENSE (MIT), CONTRIBUTING, SECURITY and issue templates.
 
-[Unreleased]: https://github.com/Dukotah/hv/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/Dukotah/hv/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Dukotah/hv/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/Dukotah/hv/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Dukotah/hv/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Dukotah/hv/compare/v0.1.0...v0.1.1
