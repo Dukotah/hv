@@ -23,6 +23,8 @@ func (b *RestoreBatch) Bring(ctx context.Context, e Entry, s Starter) (cmd []str
 	if id := agents.ClaudeResumeTarget(plan.Command, e.Dir); id != "" {
 		if b.jobs == nil {
 			b.scan(ctx)
+			// The latest transcript for --continue can change during the listing.
+			id = agents.ClaudeResumeTarget(plan.Command, e.Dir)
 		}
 		if err := ctx.Err(); err != nil {
 			return plan.Command, "", err

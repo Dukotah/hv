@@ -28,6 +28,39 @@ func TestRestoreWithoutClaudeListing(t *testing.T) {
 	}
 }
 
+func TestRestoreRechecksLatestAfterListing(t *testing.T) {
+	for _, tc := range []struct {
+		name, background, notice string
+		starts                   int
+	}{
+		{"new latest is running", idA, "api is running in the background (claude attach job42)", 0},
+		{"old latest is running", idB, "", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			claudeConversations(t, dir, idA, idB)
+			file := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "projects", agents.ClaudeProjectKey(dir), idA+".jsonl")
+			past := time.Now().Add(-time.Hour)
+			if err := os.Chtimes(file, past, past); err != nil {
+				t.Fatal(err)
+			}
+			batch := RestoreBatch{source: &fleet.ClaudeSource{Run: func(context.Context) ([]byte, error) {
+				future := time.Now().Add(time.Hour)
+				if err := os.Chtimes(file, future, future); err != nil {
+					t.Fatal(err)
+				}
+				return []byte(`[{"kind":"background","id":"job42","sessionId":"` + tc.background + `","status":"busy"}]`), nil
+			}}}
+			starter := &fakeStarter{}
+			e := Entry{Name: "api", Dir: dir, Command: []string{"claude"}}
+			_, notice, err := batch.Bring(t.Context(), e, starter)
+			if err != nil || notice != tc.notice || len(starter.started) != tc.starts {
+				t.Fatalf("notice=%q err=%v started=%v", notice, err, starter.started)
+			}
+		})
+	}
+}
+
 func TestRestoreBackground(t *testing.T) {
 	dir := t.TempDir()
 	claudeConversations(t, dir, idA, idB)
