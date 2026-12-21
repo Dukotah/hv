@@ -120,7 +120,19 @@ Both are absent when nothing does.
 { "schema": 1, "daemon": true, "agents": [ Agent, ... ] }
 ```
 
-Always this shape, with or without names. Agents are ordered by name, then id.
+Agents are ordered by name, then id. Without names, when a daemon is running,
+the response also includes an optional `keepAwake` object read from the live
+`hv keep-awake` state file in the cache directory (or `off` when no
+`hv keep-awake` process is running):
+
+```json
+{ "mode": "off", "held": false, "wanted": false, "degraded": false, "line": "keep-awake: off" }
+```
+
+`wanted` describes policy and `held` reports the actual hold. If `wanted` is
+true and `held` is false, the machine can still sleep. `degraded` signals a
+platform limitation. Use `line` for display. The field is absent for named
+queries and when no daemon is running.
 
 ### `hv peek -json`
 

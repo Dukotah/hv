@@ -24,6 +24,7 @@ package awake
 import (
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -129,35 +130,35 @@ type Release func()
 
 // Status is the whole keep-awake story, fit to print in `hv status`.
 type Status struct {
-	Mode Mode
+	Mode Mode `json:"mode"`
 	// Held is the ground truth from the mechanism, not our intent. If Refs > 0
 	// and Held is false, something is wrong and Degraded/Err say what.
-	Held bool
+	Held bool `json:"held"`
 	// Refs is the number of outstanding holds (explicit tokens plus, in
 	// ModeAgents, the single agent-driven hold).
-	Refs int
+	Refs int `json:"refs,omitempty"`
 	// Wanted is whether policy says the machine SHOULD be awake right now.
 	// Wanted && !Held is the dangerous state: hv believes agents are working
 	// and the machine is nevertheless free to suspend. Line() says so out loud
 	// rather than printing "idle", because an operator reading "idle" while
 	// refs>0 would conclude keep-awake was simply unused.
-	Wanted    bool
-	Mechanism string
+	Wanted    bool   `json:"wanted"`
+	Mechanism string `json:"mechanism,omitempty"`
 	// Reason is why the hold was taken, as handed to the OS.
-	Reason string
+	Reason string `json:"reason,omitempty"`
 	// Degraded means a hold was requested, the mechanism declined, and we are
 	// NOT keeping the machine awake. Never true at the same time as Held.
-	Degraded   bool
-	Limitation string
-	Fix        string
+	Degraded   bool   `json:"degraded"`
+	Limitation string `json:"limitation,omitempty"`
+	Fix        string `json:"fix,omitempty"`
 	// Err is the last acquire/release error, if any.
-	Err string
+	Err string `json:"err,omitempty"`
 	// Working names the agent sessions that are keeping the hold alive in
 	// ModeAgents, sorted, so `hv status` can say *why*.
-	Working []string
+	Working []string `json:"working,omitempty"`
 	// LingerRemaining is how long the agents-mode hold survives the last agent
 	// stopping. Zero when not lingering.
-	LingerRemaining time.Duration
+	LingerRemaining time.Duration `json:"lingerRemaining,omitempty"`
 }
 
 // Line renders Status as one line for `hv status`.
@@ -198,23 +199,26 @@ const DefaultLinger = 60 * time.Second
 // allows it. Every transition goes through sync, which is the only code that
 // calls Acquire or Release.
 type Manager struct {
-	mu       sync.Mutex
-	inh      Inhibitor
-	mode     Mode
-	reason   string
-	base     string // reason to fall back to when the last Hold token is released
-	tokens   int    // explicit Hold() references
-	modeHold bool   // ModeOn's own standing reference
-	agents   bool   // ModeAgents' single agent-driven reference
-	working  []string
-	linger   time.Duration
-	lingerTo time.Time
-	now      func() time.Time
-	after    func(time.Duration, func()) stopper
-	timer    stopper
-	closed   bool
-	degraded *DegradedError
-	lastErr  error
+	mu        sync.Mutex
+	inh       Inhibitor
+	mode      Mode
+	reason    string
+	base      string // reason to fall back to when the last Hold token is released
+	tokens    int    // explicit Hold() references
+	modeHold  bool   // ModeOn's own standing reference
+	agents    bool   // ModeAgents' single agent-driven reference
+	working   []string
+	linger    time.Duration
+	lingerTo  time.Time
+	now       func() time.Time
+	after     func(time.Duration, func()) stopper
+	timer     stopper
+	closed    bool
+	degraded  *DegradedError
+	lastErr   error
+	statePath string
+	pid       int
+	lastState []byte
 }
 
 type stopper interface{ Stop() bool }
@@ -263,6 +267,7 @@ func NewManager(inh Inhibitor, opts ...Option) *Manager {
 		linger: DefaultLinger,
 		now:    time.Now,
 		after:  func(d time.Duration, f func()) stopper { return time.AfterFunc(d, f) },
+		pid:    os.Getpid(),
 	}
 	for _, o := range opts {
 		o(m)
@@ -271,6 +276,7 @@ func NewManager(inh Inhibitor, opts ...Option) *Manager {
 		m.now = time.Now
 	}
 	m.base = m.reason
+	m.publishStateLocked()
 	return m
 }
 
@@ -315,7 +321,9 @@ func (m *Manager) SetMode(mode Mode) error {
 		m.degraded = nil
 		m.lastErr = nil
 	}
-	return m.syncLocked()
+	err := m.syncLocked()
+	m.publishStateLocked()
+	return err
 }
 
 // Hold takes an explicit reference: "keep the machine awake until I say
@@ -336,6 +344,7 @@ func (m *Manager) Hold(reason string) (Release, error) {
 		m.reason = reason
 	}
 	err := m.syncLocked()
+	m.publishStateLocked()
 	m.mu.Unlock()
 
 	var once sync.Once
@@ -352,6 +361,7 @@ func (m *Manager) Hold(reason string) (Release, error) {
 				m.reason = m.base
 			}
 			_ = m.syncLocked()
+			m.publishStateLocked()
 		})
 	}, err
 }
@@ -381,6 +391,7 @@ func (m *Manager) Observe(sessions []fleet.Session) error {
 	if m.closed {
 		return errors.New("awake: manager is closed")
 	}
+	defer m.publishStateLocked()
 	m.working = working
 	if m.mode != ModeAgents {
 		// Not an agents-mode decision, but still a heartbeat: syncLocked is a
@@ -415,6 +426,7 @@ func (m *Manager) sweep() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	_ = m.expireLingerLocked()
+	m.publishStateLocked()
 }
 
 // expireLingerLocked drops the agents hold if the linger has elapsed. Checking
@@ -493,6 +505,12 @@ func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	_ = m.expireLingerLocked()
+	st := m.statusLocked()
+	m.publishStateLocked()
+	return st
+}
+
+func (m *Manager) statusLocked() Status {
 	st := Status{
 		Mode:      m.mode,
 		Held:      m.inh.Held(),
@@ -538,6 +556,10 @@ func (m *Manager) Close() error {
 	err := m.inh.Release()
 	if err != nil {
 		m.lastErr = err
+	}
+	if m.statePath != "" {
+		_ = RemoveState(m.statePath, m.pid)
+		m.lastState = nil
 	}
 	return err
 }

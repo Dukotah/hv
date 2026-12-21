@@ -493,7 +493,20 @@ func fatal(err error) {
 // says so, exiting 3 with the limitation and the fix, rather than reporting a
 // success the machine will not honour.
 func runKeepAwake(args []string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runKeepAwakeWith(ctx, args, os.Stdout, os.Stderr, awake.New, awake.StatePath())
+}
+
+func runKeepAwakeWith(
+	ctx context.Context,
+	args []string,
+	out, errOut io.Writer,
+	newInh func(awake.Config) awake.Inhibitor,
+	statePath string,
+) int {
 	fs := flag.NewFlagSet("keep-awake", flag.ContinueOnError)
+	fs.SetOutput(errOut)
 	reason := fs.String("reason", "hv: agents are working", "reason recorded with the hold")
 	helper := fs.String("helper", "", "path to the Windows-side helper (also $"+awake.HelperEnv+")")
 	allowWSL := fs.Bool("allow-linux-under-wsl", false,
@@ -514,41 +527,58 @@ func runKeepAwake(args []string) int {
 	}
 
 	cfg := awake.Config{Reason: *reason, HelperPath: *helper, AllowLinuxUnderWSL: *allowWSL}
-	mgr := awake.NewManager(awake.New(cfg))
-	defer func() { _ = mgr.Close() }()
 
-	// No mode: report, change nothing, take no hold.
+	// No mode: report, change nothing, take no hold, write no state file.
 	if mode == "" {
-		fmt.Println(mgr.Status().Line())
-		fmt.Println(awake.Describe(cfg))
+		mgr := awake.NewManager(newInh(cfg))
+		defer func() { _ = mgr.Close() }()
+		fmt.Fprintln(out, mgr.Status().Line())
+		fmt.Fprintln(out, awake.Describe(cfg))
 		if !awake.AvailableFor(cfg) {
-			fmt.Println("note: no hold can be taken in this environment as configured")
+			fmt.Fprintln(out, "note: no hold can be taken in this environment as configured")
 		}
 		ms := make([]string, 0, len(awake.Modes()))
 		for _, m := range awake.Modes() {
 			ms = append(ms, string(m))
 		}
-		fmt.Println("modes: " + strings.Join(ms, ", "))
+		fmt.Fprintln(out, "modes: "+strings.Join(ms, ", "))
 		return 0
 	}
 
 	m, err := awake.ParseMode(mode)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+		fmt.Fprintf(errOut, "hv: %v\n", err)
 		return 2
 	}
+	mgr := awake.NewManager(newInh(cfg), awake.WithStateFile(statePath))
+	defer func() { _ = mgr.Close() }()
+
 	// SetMode records the choice even when the mechanism fails, so the user's
 	// selection is never silently reverted; the error describes the mechanism.
 	err = mgr.SetMode(m)
-	fmt.Println(mgr.Status().Line())
+	fmt.Fprintln(out, mgr.Status().Line())
 	if d, ok := awake.Degraded(err); ok {
-		fmt.Println(d.Limitation)
-		fmt.Println("fix: " + d.Fix)
+		fmt.Fprintln(out, d.Limitation)
+		fmt.Fprintln(out, "fix: "+d.Fix)
 		return 3
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+		fmt.Fprintf(errOut, "hv: %v\n", err)
 		return 1
+	}
+	// The process that acquired the hold must outlive its initial status line.
+	// Check for drift if a child-process inhibitor exits under us.
+	if m == awake.ModeOn {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return 0
+			case <-ticker.C:
+				mgr.Status()
+			}
+		}
 	}
 	return 0
 }

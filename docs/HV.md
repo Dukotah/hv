@@ -551,6 +551,14 @@ halfway through. `hv keep-awake` holds sleep off:
 | `on` | hold for as long as `hv` runs. |
 | `agents` | hold only while an agent is actually working. |
 
+After a successful `hv keep-awake on`, leave the command running and press
+Ctrl+C to release the hold. In a second terminal, run `hv status` without names to see the keep-awake line below the fleet.
+`hv keep-awake` writes its PID and status to a cache file while running and
+removes it on exit. The status command reads that file and prints `keep-awake: off`
+when no file exists or its PID is no longer running. `NOT held` warns that a
+requested hold has been lost. Reading status never requests a hold or edits
+the file.
+
 The mechanism is per platform: `SetThreadExecutionState` on Windows,
 `systemd-inhibit` on Linux, `caffeinate` on macOS.
 

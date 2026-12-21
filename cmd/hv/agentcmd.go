@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Dukotah/hv/internal/agentapi"
+	"github.com/Dukotah/hv/internal/awake"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/hook"
@@ -156,11 +157,34 @@ func signalContext() (context.Context, func()) {
 // hv status
 // ---------------------------------------------------------------------------
 
+// keepAwakeDoc is the optional keepAwake field on `hv status -json`.
+// Wanted and Held are separate so a consumer can detect a lost hold without
+// parsing Line.
+type keepAwakeDoc struct {
+	Mode     string `json:"mode"`
+	Held     bool   `json:"held"`
+	Wanted   bool   `json:"wanted"`
+	Degraded bool   `json:"degraded"`
+	Line     string `json:"line"`
+}
+
+func keepAwakeStatus(s awake.Status) keepAwakeDoc {
+	return keepAwakeDoc{
+		Mode: string(s.Mode), Held: s.Held, Wanted: s.Wanted, Degraded: s.Degraded, Line: s.Line(),
+	}
+}
+
+func readKeepAwakeStatus(path string) keepAwakeDoc {
+	st, _ := awake.ReadState(path)
+	return keepAwakeStatus(st)
+}
+
 // statusDoc is `hv status -json`.
 type statusDoc struct {
-	Schema int              `json:"schema"`
-	Daemon bool             `json:"daemon"`
-	Agents []agentapi.Agent `json:"agents"`
+	Schema    int              `json:"schema"`
+	Daemon    bool             `json:"daemon"`
+	Agents    []agentapi.Agent `json:"agents"`
+	KeepAwake *keepAwakeDoc    `json:"keepAwake,omitempty"`
 }
 
 // runStatus implements `hv status [-json] [name|id...]`.
@@ -190,6 +214,8 @@ func runStatus(args []string) int {
 	}
 	doc.Daemon = true
 	if len(refs) == 0 {
+		ka := readKeepAwakeStatus(awake.StatePath())
+		doc.KeepAwake = &ka
 		if doc.Agents, err = api.List(ctx); err != nil {
 			return exitFor(err)
 		}
@@ -212,12 +238,25 @@ func runStatus(args []string) int {
 		printAgent(os.Stdout, doc.Agents[0])
 		return exitOK
 	}
-	if len(doc.Agents) == 0 {
-		fmt.Println("no agents")
-		return exitOK
+	if len(refs) == 0 {
+		printFleetStatus(os.Stdout, doc)
+	} else {
+		printAgentStatus(os.Stdout, doc.Agents)
 	}
-	printAgentStatus(os.Stdout, doc.Agents)
 	return exitOK
+}
+
+func printFleetStatus(w io.Writer, doc statusDoc) {
+	if len(doc.Agents) == 0 {
+		fmt.Fprintln(w, "no agents")
+	} else {
+		printAgentStatus(w, doc.Agents)
+	}
+	if doc.KeepAwake == nil {
+		fmt.Fprintln(w, awake.Status{Mode: awake.ModeOff}.Line())
+	} else {
+		fmt.Fprintln(w, doc.KeepAwake.Line)
+	}
 }
 
 func printAgentStatus(w io.Writer, list []agentapi.Agent) {
