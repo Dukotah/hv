@@ -119,7 +119,7 @@ func wantsDesktop(mode string) bool { return mode == config.NotifyDesktop || mod
 func agentObservations(agents []agentapi.Agent) []notify.Observation {
 	out := make([]notify.Observation, 0, len(agents))
 	for _, a := range agents {
-		out = append(out, notify.Observation{ID: a.ID, Name: a.Name, Why: a.Why, Status: agentStatus(a)})
+		out = append(out, notify.Observation{ID: a.ID, Name: a.Name, Why: a.Why, Status: agentStatus(a), CompletedPromptAt: a.CompletedPromptAt})
 	}
 	return out
 }

@@ -32,6 +32,36 @@ func run(p Policy, polls []poll) map[string]int {
 	return got
 }
 
+func TestShortTurnBetweenPolls(t *testing.T) {
+	idle := ob("s", StatusFinished)
+	done := idle
+	done.CompletedPromptAt = t0.Add(time.Second)
+	stale := done
+	stale.CompletedPromptAt = t0
+	for _, tc := range []struct {
+		name    string
+		before  []Observation
+		after   Observation
+		enabled bool
+		want    int
+	}{
+		{"between polls", []Observation{idle}, done, true, 1},
+		{"seen working", []Observation{ob("s", StatusOther)}, done, true, 1},
+		{"first sight", nil, done, true, 0},
+		{"restored idle", []Observation{ob("s", StatusUnknown)}, idle, true, 0},
+		{"old prompt", []Observation{idle}, stale, true, 0},
+		{"foreground", []Observation{idle}, fg(done), true, 0},
+		{"disabled", []Observation{idle}, done, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := run(Policy{Finished: tc.enabled}, []poll{{0, tc.before}, {2, []Observation{tc.after}}, {130, []Observation{tc.after}}})
+			if got["s"] != tc.want {
+				t.Fatalf("got %d notifications, want %d", got["s"], tc.want)
+			}
+		})
+	}
+}
+
 func TestDecide(t *testing.T) {
 	W, O, F, U := StatusWaiting, StatusOther, StatusFinished, StatusUnknown
 

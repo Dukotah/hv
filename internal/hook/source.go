@@ -156,6 +156,9 @@ func (e Entry) Session() fleet.Session {
 		State:       e.State,
 		StateReason: e.Reason,
 	}
+	if e.Event == EventStop && e.PromptAt.Before(e.At) {
+		s.CompletedPromptAt = e.PromptAt
+	}
 	if s.State == "" {
 		s.State = fleet.StateUnknown
 	}

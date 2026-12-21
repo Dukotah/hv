@@ -173,11 +173,12 @@ The failure is kept in `notify-failed.json` in hv's cache directory (with the
 instance name in it under `$HV_INSTANCE`); the next notification that is shown
 removes it, and deleting it by hand loses nothing.
 
-**A very short turn may not notify.** The Console and the daemon look at the
-agents every two seconds and notify on a change between two looks. A turn that
-starts and finishes between them — under about two seconds — is never seen
-working, so it produces no "finished" notification. A question that is still
-waiting at the next look is always caught.
+**A very short turn can finish between checks.** The Console and daemon check every
+two seconds. With hooks installed, a prompt and its Stop reported between
+checks can trigger a single "finished" notification even if both checks see
+an idle agent. Without that evidence, a turn that starts and finishes between
+checks still goes unnoticed. A question still waiting at the next check is
+always caught.
 
 ## Commands and flags
 

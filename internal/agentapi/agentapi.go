@@ -97,6 +97,9 @@ const HarnessDirEnv = "HV_HARNESS_DIR"
 // Agent is one agent's identity and state. Its JSON shape is part of the
 // documented API (docs/AGENT-API.md).
 type Agent struct {
+	// CompletedPromptAt is internal evidence for the daemon notifier.
+	CompletedPromptAt time.Time `json:"-"`
+
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
 	PaneID  string   `json:"paneId"`
@@ -439,6 +442,7 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 			if h.PID == p.PID && h.State != "" && h.State != fleet.StateUnknown {
 				ag.State, ag.Source = string(h.State), SourceHook
 				ag.setSince(h.LastChange, a.now())
+				ag.CompletedPromptAt = h.CompletedPromptAt
 				ag.Why = h.StateReason
 				if ag.Why == "" {
 					ag.Why = "the agent's hook reported " + string(h.State)

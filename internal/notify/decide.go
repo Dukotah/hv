@@ -50,6 +50,8 @@ type Observation struct {
 	Status Status
 	// Foreground: the user is looking at this session right now.
 	Foreground bool
+	// CompletedPromptAt is the prompt time of a hook-confirmed completed turn.
+	CompletedPromptAt time.Time
 }
 
 // Policy tunes [Decide].
@@ -57,7 +59,7 @@ type Policy struct {
 	// Window is the per-session rate limit: after a notification, the same
 	// session stays silent this long. Zero means [DefaultWindow].
 	Window time.Duration
-	// Finished also notifies on working -> finished.
+	// Finished also notifies on observed or hook-confirmed turn completion.
 	Finished bool
 }
 
@@ -138,13 +140,15 @@ func Decide(mem Memory, obs []Observation, now time.Time, p Policy) (Memory, []N
 
 		// Before the first poll there is nothing to compare with: whatever
 		// is waiting now was waiting before hv looked.
-		fire := mem.started && o.Status != prev.status &&
-			(o.Status == StatusWaiting ||
-				(p.Finished && o.Status == StatusFinished && known && prev.status == StatusOther))
+		// A prompt followed by Stop can fit between two idle readings.
+		// Comparing with lastSeen consumes the evidence even when muted.
+		short := o.CompletedPromptAt.After(prev.lastSeen) && !o.CompletedPromptAt.After(now)
+		fire := mem.started && ((o.Status == StatusWaiting && o.Status != prev.status) ||
+			(p.Finished && o.Status == StatusFinished && known && (prev.status == StatusOther || short)))
 		// A session that appears after the first poll was not "already
 		// waiting": it is new, and new work that needs you is news. A session
 		// that appears idle has finished nothing — it was just started, or
-		// restored, or found — so only one seen working can finish: `hv
+		// restored, or found — so require work or a confirmed turn: `hv
 		// restore` once put up a "finished" toast for every agent it brought
 		// back.
 		if fire && o.Foreground {

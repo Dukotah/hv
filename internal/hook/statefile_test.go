@@ -15,6 +15,37 @@ import (
 	"github.com/Dukotah/hv/internal/fleet"
 )
 
+func TestCompletedPromptRequiresMatchingStop(t *testing.T) {
+	start := time.Unix(1000, 0)
+	for _, tc := range []struct {
+		name   string
+		events []string
+		want   time.Time
+	}{
+		{"short", []string{EventUserPromptSubmit, EventStop}, start},
+		{"tool", []string{EventUserPromptSubmit, EventPreToolUse, EventStop}, start},
+		{"no prompt", []string{EventStop}, time.Time{}},
+		{"still running", []string{EventUserPromptSubmit, EventPreToolUse}, time.Time{}},
+		{"restored", []string{EventUserPromptSubmit, EventSessionStart, EventStop}, time.Time{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Store{Dir: t.TempDir()}
+			for i, event := range tc.events {
+				if err := s.Write(Entry{SessionID: "s", Event: event, State: classify(event, payload{}).state, At: start.Add(time.Duration(i) * time.Millisecond)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			entries, err := s.Load()
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("load: %v, %v", entries, err)
+			}
+			if got := entries[0].Session().CompletedPromptAt; !got.Equal(tc.want) {
+				t.Fatalf("completed prompt at %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestWriteLoadRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s := &Store{Dir: dir}
