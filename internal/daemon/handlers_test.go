@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Dukotah/hv/internal/input"
@@ -657,6 +658,68 @@ func TestPingAndShutdownSeeTheManagersSessions(t *testing.T) {
 // ---------------------------------------------------------------------------
 // The paste gate's protocol half
 // ---------------------------------------------------------------------------
+
+// stuckInput models a runner and a backend sharing an undrained input pipe.
+type stuckInput struct {
+	*fakeManager
+	*stuckBackend
+}
+
+type stuckBackend struct {
+	pane.PaneBackend
+	drain chan struct{}
+	calls atomic.Int32
+}
+
+func (s *stuckInput) Backend(session.ID, session.PaneID) (pane.PaneBackend, bool) {
+	return s.stuckBackend, true
+}
+
+func (s *stuckInput) Write(context.Context, session.ID, session.PaneID, []byte) error {
+	return s.block()
+}
+
+func (s *stuckBackend) Paste([]byte) error          { return s.block() }
+func (s *stuckBackend) SendKey(pane.KeyEvent) error { return s.block() }
+func (s *stuckBackend) block() error {
+	s.calls.Add(1)
+	<-s.drain
+	return nil
+}
+
+func TestStuckPaneWriteTimeout(t *testing.T) {
+	for _, kind := range []string{"raw", "paste", "key"} {
+		t.Run(kind, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				mgr := &stuckInput{newFakeManager(), &stuckBackend{drain: make(chan struct{})}}
+				h := &managerHandlers{mgr: mgr}
+				// Release even an unbounded write so a regression fails instead of hanging.
+				release := time.AfterFunc(2*backendCallGrace, func() { close(mgr.drain) })
+				start := time.Now()
+				var err error
+				if kind == "key" {
+					_, err = h.paneInput(t.Context(), nil, []byte(`{"sessionId":"s","paneId":"p","key":{"code":"enter"}}`))
+				} else {
+					payload, _ := json.Marshal(PaneWriteRequest{
+						SessionID: "s", PaneID: "p", Data: []byte("hello"), Bracketed: kind == "paste",
+					})
+					_, err = h.paneWrite(t.Context(), nil, payload)
+				}
+				if release.Stop() {
+					close(mgr.drain)
+				}
+				synctest.Wait()
+				var pe *Error
+				if !errors.As(err, &pe) || pe.Code != CodePaneWriteTimeout || !strings.Contains(pe.Message, "timed out") {
+					t.Fatalf("want pane write timeout, got %v", err)
+				}
+				if elapsed := time.Since(start); elapsed != backendCallGrace || mgr.calls.Load() != 1 {
+					t.Fatalf("elapsed %s, writes %d", elapsed, mgr.calls.Load())
+				}
+			})
+		})
+	}
+}
 
 func TestBracketedWriteGoesThroughTheBackendAsOnePaste(t *testing.T) {
 	// The gate (ADR-001, zellij#3865): a multi-line paste must reach the pane

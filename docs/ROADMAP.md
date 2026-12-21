@@ -96,8 +96,6 @@ Known gaps, roughly in the order they hurt.
 
 - **Ack and snooze**, keyed on `Session.ID` (process ids already carry their
   start time, so a reused pid cannot inherit an old ack).
-- **Write deadlines** in the daemon's pane wrapper, so a pane whose input drain
-  stopped cannot block a delivery forever.
 - **Event coalescing** of hook storms in the daemon (`Server.Broadcast`).
 - **Hooks and reserved keys for agents other than Claude Code.** Codex, Gemini
   CLI, OpenCode and others run in hv panes and are identified by harness, but
