@@ -171,6 +171,9 @@ func TestAConversationIsFoundThroughALauncher(t *testing.T) {
 func TestAnOldRosterFileStillLoads(t *testing.T) {
 	rdir := t.TempDir()
 	t.Setenv(DirEnv, rdir)
+	// The fixture is the unsuffixed file; under $HV_INSTANCE the reader would
+	// look for roster-lost-<instance>.json instead.
+	t.Setenv(daemon.InstanceEnv, "")
 	dir := filepath.Join(t.TempDir(), "api")
 	claudeConversations(t, dir, idA)
 	old := `{
