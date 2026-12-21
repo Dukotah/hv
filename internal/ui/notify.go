@@ -61,7 +61,8 @@ func (m *model) notifyScan(at time.Time) tea.Cmd {
 	n := &m.notifier
 	mode, _ := m.cfg.NotifyMode()
 	var ns []notify.Notification
-	n.mem, ns = notify.Decide(n.mem, m.notifyObservations(), at, notify.Policy{Finished: m.cfg.NotifiesFinished()})
+	n.mem, ns = notify.Decide(n.mem, m.notifyObservations(), time.Now(),
+		notify.Policy{Finished: m.cfg.NotifiesFinished(), PollStartedAt: at})
 	if len(ns) == 0 || mode == config.NotifyOff || (!n.live && n.send == nil) {
 		return nil
 	}
@@ -116,7 +117,7 @@ func (m *model) notifyObservations() []notify.Observation {
 	}
 	out := make([]notify.Observation, 0, len(m.items))
 	for _, it := range m.items {
-		o := notify.Observation{ID: it.Session.ID, Name: m.label(it.Session), Why: it.Why, Status: bucketStatus(it.Bucket)}
+		o := notify.Observation{ID: it.Session.ID, Name: m.label(it.Session), Why: it.Why, Status: bucketStatus(it.Bucket), CompletedPromptAt: it.Session.CompletedPromptAt}
 		if fg != "" {
 			if sid, ok := m.ownedSession(it.Session); ok && string(sid) == fg {
 				o.Foreground = true

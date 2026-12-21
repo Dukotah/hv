@@ -32,6 +32,62 @@ func run(p Policy, polls []poll) map[string]int {
 	return got
 }
 
+func TestShortTurnBetweenPolls(t *testing.T) {
+	idle := ob("s", StatusFinished)
+	done := idle
+	done.CompletedPromptAt = t0.Add(time.Second)
+	stale := done
+	stale.CompletedPromptAt = t0
+	for _, tc := range []struct {
+		name    string
+		before  []Observation
+		after   Observation
+		enabled bool
+		want    int
+	}{
+		{"between polls", []Observation{idle}, done, true, 1},
+		{"seen working", []Observation{ob("s", StatusOther)}, done, true, 1},
+		{"first sight", nil, done, true, 0},
+		{"restored idle", []Observation{ob("s", StatusUnknown)}, idle, true, 0},
+		{"old prompt", []Observation{idle}, stale, true, 0},
+		{"foreground", []Observation{idle}, fg(done), true, 0},
+		{"disabled", []Observation{idle}, done, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := run(Policy{Finished: tc.enabled}, []poll{{0, tc.before}, {2, []Observation{tc.after}}, {130, []Observation{tc.after}}})
+			if got["s"] != tc.want {
+				t.Fatalf("got %d notifications, want %d", got["s"], tc.want)
+			}
+		})
+	}
+}
+
+func TestPromptDuringPoll(t *testing.T) {
+	idle := ob("s", StatusFinished)
+	done := idle
+	done.CompletedPromptAt = t0.Add(50 * time.Millisecond)
+	for _, tc := range []struct {
+		name  string
+		first Observation
+		want  int
+	}{
+		{"prompt after hook snapshot", idle, 1},
+		{"completion already in first snapshot", done, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The watcher reads hooks before it finishes reading panes.
+			mem, _ := Decide(Memory{}, []Observation{tc.first}, t0.Add(100*time.Millisecond), Policy{Finished: true, PollStartedAt: t0})
+			mem, got := Decide(mem, []Observation{done}, t0.Add(2*time.Second), Policy{Finished: true})
+			if len(got) != tc.want {
+				t.Fatalf("got %d notifications, want %d", len(got), tc.want)
+			}
+			if _, again := Decide(mem, []Observation{done}, t0.Add(3*time.Minute), Policy{Finished: true}); len(again) != 0 {
+				t.Fatal("notified again after the rate limit expired")
+			}
+		})
+	}
+}
+
 func TestDecide(t *testing.T) {
 	W, O, F, U := StatusWaiting, StatusOther, StatusFinished, StatusUnknown
 

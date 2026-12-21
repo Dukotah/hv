@@ -167,6 +167,7 @@ func enrich(base, add Session) Session {
 	// state is the absence of information and may not overwrite a real one.
 	if add.State != "" && add.State != StateUnknown {
 		base.State, base.StateReason = add.State, add.StateReason
+		base.CompletedPromptAt = add.CompletedPromptAt
 	} else if base.State == "" || base.State == StateUnknown {
 		base.State = StateUnknown
 		base.StateReason = firstNonEmpty(base.StateReason, add.StateReason)

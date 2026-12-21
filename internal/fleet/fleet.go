@@ -69,6 +69,8 @@ type Session struct {
 	// own time when a hook reported it, otherwise stamped by the scan loop
 	// (rank.Tracker) when it sees a transition. Zero means unknown.
 	LastChange time.Time
+	// CompletedPromptAt belongs to the winning hook state, not the scan clock.
+	CompletedPromptAt time.Time `json:"-"`
 	// ProcStart is the OS start time of the process PID names, from a source
 	// that read the process table. It is identity, not age: it is what tells
 	// a live pid apart from the same number reused by a later process.

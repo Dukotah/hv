@@ -94,9 +94,10 @@ type Entry struct {
 	// State is what this event means the agent is doing, and Reason names the
 	// event that said so. Reason is mandatory by fleet's contract: an Inbox
 	// that cannot explain itself gets ignored.
-	State  fleet.State `json:"state"`
-	Reason string      `json:"reason"`
-	Event  string      `json:"event"`
+	State    fleet.State `json:"state"`
+	Reason   string      `json:"reason"`
+	Event    string      `json:"event"`
+	PromptAt time.Time   `json:"prompt_at,omitzero"`
 
 	// PromptKind is harness's vocabulary for a blocked prompt (approval /
 	// question / auth), from harness.GuessPromptKind over the hook's own
@@ -218,6 +219,33 @@ func stateFileName(base string, at time.Time) string {
 	return fmt.Sprintf("%s.%0*d.%s%s", base, stateAtDigits, ns, hex.EncodeToString(nonce[:]), stateExt)
 }
 
+// promptTime carries only the start time forward before pruneOlder removes
+// the previous event. A missing or racing write is not evidence of a turn.
+func promptTime(dir, base string, e Entry) time.Time {
+	switch e.Event {
+	case EventUserPromptSubmit:
+		return e.At
+	case EventSessionStart, EventSessionEnd:
+		return time.Time{}
+	}
+	names, _ := os.ReadDir(dir)
+	for i := len(names) - 1; i >= 0; i-- {
+		name := names[i].Name()
+		if !strings.HasPrefix(name, base+".") || !strings.HasSuffix(name, stateExt) {
+			continue
+		}
+		prev, ok := readEntry(filepath.Join(dir, name))
+		if !ok || prev.SessionID != e.SessionID || prev.Ended ||
+			prev.At.After(e.At) || prev.PID != e.PID || prev.StartTicks != e.StartTicks {
+			break
+		}
+		// A Stop hook can continue the same turn. Keep the original prompt
+		// until the next prompt or session boundary, even across a Stop.
+		return prev.PromptAt
+	}
+	return time.Time{}
+}
+
 // Write stores one entry atomically, in a file of its own.
 //
 // Newest wins, by the entry's own timestamp: a write that is older than what
@@ -244,6 +272,7 @@ func (s *Store) Write(e Entry) error {
 	name := stateFileName(base, e.At)
 	path := filepath.Join(dir, name)
 
+	e.PromptAt = promptTime(dir, base, e)
 	data, err := json.Marshal(e)
 	if err != nil {
 		return fmt.Errorf("hook: marshal entry: %w", err)
