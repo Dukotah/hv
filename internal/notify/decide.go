@@ -61,6 +61,8 @@ type Policy struct {
 	Window time.Duration
 	// Finished also notifies on observed or hook-confirmed turn completion.
 	Finished bool
+	// PollStartedAt is when the watcher began gathering this poll. Zero means now.
+	PollStartedAt time.Time
 }
 
 // DefaultWindow is long enough that an agent flapping between a prompt and
@@ -103,6 +105,8 @@ type seenEntry struct {
 	status   Status
 	lastSeen time.Time
 	fired    time.Time // zero: never notified
+
+	promptCutoff time.Time // prompts through this time have been accounted for
 }
 
 // Decide compares a poll with the last one and returns the new memory and the
@@ -111,6 +115,10 @@ func Decide(mem Memory, obs []Observation, now time.Time, p Policy) (Memory, []N
 	window := p.Window
 	if window <= 0 {
 		window = DefaultWindow
+	}
+	started := p.PollStartedAt
+	if started.IsZero() || started.After(now) {
+		started = now
 	}
 	next := Memory{started: true, seen: make(map[string]seenEntry, len(mem.seen)+len(obs))}
 	for id, e := range mem.seen {
@@ -124,6 +132,14 @@ func Decide(mem Memory, obs []Observation, now time.Time, p Policy) (Memory, []N
 		prev, known := next.seen[o.ID]
 		e := prev
 		e.lastSeen = now
+		// Reading the panes can take time after the hook snapshot. A prompt
+		// during that gap belongs to the next poll unless we already saw it.
+		if started.After(e.promptCutoff) {
+			e.promptCutoff = started
+		}
+		if o.CompletedPromptAt.After(e.promptCutoff) && !o.CompletedPromptAt.After(now) {
+			e.promptCutoff = o.CompletedPromptAt
+		}
 		if o.Status == StatusUnknown {
 			// Keep the last real reading. A new session read as unknown is
 			// remembered as unknown: its first real reading can still be news
@@ -141,8 +157,8 @@ func Decide(mem Memory, obs []Observation, now time.Time, p Policy) (Memory, []N
 		// Before the first poll there is nothing to compare with: whatever
 		// is waiting now was waiting before hv looked.
 		// A prompt followed by Stop can fit between two idle readings.
-		// Comparing with lastSeen consumes the evidence even when muted.
-		short := o.CompletedPromptAt.After(prev.lastSeen) && !o.CompletedPromptAt.After(now)
+		// Compare with the previous cutoff so even a muted turn is consumed.
+		short := o.CompletedPromptAt.After(prev.promptCutoff) && !o.CompletedPromptAt.After(now)
 		fire := mem.started && ((o.Status == StatusWaiting && o.Status != prev.status) ||
 			(p.Finished && o.Status == StatusFinished && known && (prev.status == StatusOther || short)))
 		// A session that appears after the first poll was not "already

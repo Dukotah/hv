@@ -235,10 +235,12 @@ func promptTime(dir, base string, e Entry) time.Time {
 			continue
 		}
 		prev, ok := readEntry(filepath.Join(dir, name))
-		if !ok || prev.SessionID != e.SessionID || prev.Event == EventStop || prev.Ended ||
+		if !ok || prev.SessionID != e.SessionID || prev.Ended ||
 			prev.At.After(e.At) || prev.PID != e.PID || prev.StartTicks != e.StartTicks {
 			break
 		}
+		// A Stop hook can continue the same turn. Keep the original prompt
+		// until the next prompt or session boundary, even across a Stop.
 		return prev.PromptAt
 	}
 	return time.Time{}

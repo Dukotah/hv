@@ -61,7 +61,8 @@ func (m *model) notifyScan(at time.Time) tea.Cmd {
 	n := &m.notifier
 	mode, _ := m.cfg.NotifyMode()
 	var ns []notify.Notification
-	n.mem, ns = notify.Decide(n.mem, m.notifyObservations(), at, notify.Policy{Finished: m.cfg.NotifiesFinished()})
+	n.mem, ns = notify.Decide(n.mem, m.notifyObservations(), time.Now(),
+		notify.Policy{Finished: m.cfg.NotifiesFinished(), PollStartedAt: at})
 	if len(ns) == 0 || mode == config.NotifyOff || (!n.live && n.send == nil) {
 		return nil
 	}

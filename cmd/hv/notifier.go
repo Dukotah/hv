@@ -79,6 +79,7 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		}
 		api := &agentapi.API{Conn: c, Registry: loadRegistry(), Hooks: hookReports}
 		lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		started := time.Now()
 		agents, err := api.List(lctx)
 		cancel()
 		if err != nil {
@@ -90,7 +91,7 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 
 		var ns []notify.Notification
 		mem, ns = notify.Decide(mem, agentObservations(agents), time.Now(),
-			notify.Policy{Finished: cfg.NotifiesFinished()})
+			notify.Policy{Finished: cfg.NotifiesFinished(), PollStartedAt: started})
 		// Decide runs whatever the mode, so turning notifications on later
 		// does not announce everything that was already waiting.
 		if len(ns) == 0 || !wantsDesktop(mode) || srv.NotifyingClient() {

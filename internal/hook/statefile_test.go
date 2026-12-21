@@ -24,6 +24,9 @@ func TestCompletedPromptRequiresMatchingStop(t *testing.T) {
 	}{
 		{"short", []string{EventUserPromptSubmit, EventStop}, start},
 		{"tool", []string{EventUserPromptSubmit, EventPreToolUse, EventStop}, start},
+		{"continued turn", []string{EventUserPromptSubmit, EventStop, EventPreToolUse, EventStop}, start},
+		{"second prompt", []string{EventUserPromptSubmit, EventStop, EventUserPromptSubmit, EventStop}, start.Add(2 * time.Millisecond)},
+		{"ended", []string{EventUserPromptSubmit, EventStop, EventSessionEnd, EventStop}, time.Time{}},
 		{"no prompt", []string{EventStop}, time.Time{}},
 		{"still running", []string{EventUserPromptSubmit, EventPreToolUse}, time.Time{}},
 		{"restored", []string{EventUserPromptSubmit, EventSessionStart, EventStop}, time.Time{}},
