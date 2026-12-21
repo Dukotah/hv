@@ -169,6 +169,9 @@ const (
 	CodeShuttingDown  = "shutting_down"
 	CodeFrameTooLarge = "frame_too_large"
 	CodeUnsupportedOS = "unsupported_platform"
+
+	// CodePaneWriteTimeout does not imply the input was discarded.
+	CodePaneWriteTimeout = "pane_write_timeout"
 )
 
 // Error is a protocol-level failure. It is the body of a non-OK response.

@@ -44,7 +44,5 @@ package respond
 //  8. A two-digit option is listed and refused: a TUI menu acts on the first
 //     digit it receives, so typing 1 then 0 for option 10 selects option 1.
 //
-//  9. Writes have no deadline. A [Typist] write into a pane whose input drain
-//     has stopped blocks [Deliverer.Deliver] and [Responder.Respond]. The fix
-//     belongs in the daemon's pane wrapper, where the drain lives; abandoning
-//     a half-written paste would make the outcome unknowable.
+//  9. The daemon bounds the wait for pane input. A timeout cannot cancel a
+//     half-written paste: delivery is unknown, so never retry it here.

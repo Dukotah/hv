@@ -399,7 +399,12 @@ func (h *managerHandlers) paneWrite(ctx context.Context, _ *Conn, payload json.R
 				"send the text with bracketed set so the pane's backend wraps and sanitises it",
 		}
 	}
-	if err := h.mgr.Write(ctx, id, pid, req.Data); err != nil {
+	// A raw PTY write can block in the OS even after its context ends.
+	// Cancel cooperative managers too, but never retry a write of unknown outcome.
+	writeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	write := func() error { return h.mgr.Write(writeCtx, id, pid, req.Data) }
+	if err := awaitCall(ctx, backendCallGrace, write); err != nil {
 		return nil, h.fail(ctx, err, id, pid)
 	}
 	return &PaneWriteResponse{N: len(req.Data)}, nil
@@ -1120,6 +1125,9 @@ func awaitCall(ctx context.Context, grace time.Duration, fn func() error) error 
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-t.C:
-		return fmt.Errorf("daemon: the pane did not accept the write within %s", grace)
+		return &Error{
+			Code:    CodePaneWriteTimeout,
+			Message: fmt.Sprintf("pane write timed out: pane did not accept the write within %s; input may still arrive", grace),
+		}
 	}
 }
