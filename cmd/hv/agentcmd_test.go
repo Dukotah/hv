@@ -2,12 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Dukotah/hv/internal/agentapi"
 	"github.com/Dukotah/hv/internal/awake"
@@ -154,5 +158,116 @@ func TestFleetStatusWithoutAgents(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "keepAwake") {
 		t.Fatalf("invented keep-awake data: %s", out.String())
+	}
+}
+
+func TestReadKeepAwakeStatusFromStateFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keep-awake.json")
+
+	// Missing file -> keep-awake: off.
+	got := readKeepAwakeStatus(path)
+	if got.Mode != "off" || got.Held || got.Wanted || got.Line != "keep-awake: off" {
+		t.Fatalf("missing file: %+v", got)
+	}
+
+	// Live owner writes held status and transitions cleanly to off when closed.
+	fake := awake.NewFake()
+	mgr := awake.NewManager(fake, awake.WithStateFile(path))
+	defer mgr.Close()
+	if err := mgr.SetMode(awake.ModeOn); err != nil {
+		t.Fatal(err)
+	}
+	got = readKeepAwakeStatus(path)
+	if got.Mode != "on" || !got.Held || !got.Wanted || !strings.Contains(got.Line, "held via fake") {
+		t.Fatalf("live held owner: %+v", got)
+	}
+
+	// Mechanism loss caught by Observe surfaces as NOT held.
+	fake.AcquireErr = errors.New("holder died")
+	_ = fake.Release()
+	_ = mgr.Observe(nil)
+	got = readKeepAwakeStatus(path)
+	if got.Mode != "on" || got.Held || !got.Wanted || !strings.Contains(got.Line, "NOT held") {
+		t.Fatalf("lost hold: %+v", got)
+	}
+
+	// Owner exit removes file -> off again.
+	if err := mgr.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got = readKeepAwakeStatus(path)
+	if got.Mode != "off" || got.Held || got.Line != "keep-awake: off" {
+		t.Fatalf("after owner exit: %+v", got)
+	}
+
+	// Malformed state file -> off.
+	if err := os.WriteFile(path, []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got = readKeepAwakeStatus(path)
+	if got.Mode != "off" || got.Line != "keep-awake: off" {
+		t.Fatalf("malformed file: %+v", got)
+	}
+}
+
+type releaseSpy struct {
+	*awake.Fake
+	onRelease func()
+}
+
+func (s *releaseSpy) Release() error {
+	if s.onRelease != nil {
+		s.onRelease()
+	}
+	return s.Fake.Release()
+}
+
+func TestRunKeepAwakeStateFileLifecycle(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keep-awake.json")
+	newFake := func(awake.Config) awake.Inhibitor { return awake.NewFake() }
+
+	// No mode: asks without writing or touching any state file.
+	var out, errOut bytes.Buffer
+	if code := runKeepAwakeWith(t.Context(), nil, &out, &errOut, newFake, path); code != 0 {
+		t.Fatalf("no-mode exit = %d, stderr=%q", code, errOut.String())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("no-mode created state file: %v", err)
+	}
+
+	// Invalid mode: exits 2 without writing a state file.
+	out.Reset()
+	errOut.Reset()
+	if code := runKeepAwakeWith(t.Context(), []string{"bogus"}, &out, &errOut, newFake, path); code != 2 {
+		t.Fatalf("invalid-mode exit = %d, want 2", code)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("invalid mode created state file: %v", err)
+	}
+
+	// Valid mode: writes live state while running and removes it on exit.
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	var seen awake.Status
+	var seenOK bool
+	spy := &releaseSpy{
+		Fake: awake.NewFake(),
+		onRelease: func() {
+			if ctx.Err() == nil {
+				t.Error("keep-awake on released the hold before cancellation")
+			}
+			seen, seenOK = awake.ReadState(path)
+		},
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runKeepAwakeWith(ctx, []string{"on"}, &out, &errOut, func(awake.Config) awake.Inhibitor { return spy }, path); code != 0 {
+		t.Fatalf("mode on exit = %d, stderr=%q", code, errOut.String())
+	}
+	if !seenOK || seen.Mode != awake.ModeOn || !seen.Held || !seen.Wanted {
+		t.Fatalf("state during run: st=%+v ok=%v", seen, seenOK)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("state file still present after runKeepAwake exit: %v", err)
 	}
 }

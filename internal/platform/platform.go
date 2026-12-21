@@ -45,6 +45,15 @@ func KillProcessTree(pid int) error {
 	return killProcessTree(pid)
 }
 
+// ProcessAlive reports whether pid names a running process. A pid <= 0 is never
+// alive. On Linux a zombie waiting to be reaped is not alive either.
+func ProcessAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	return processAlive(pid)
+}
+
 // IsWSL reports whether hv is a Linux process running under the Windows
 // Subsystem for Linux, whose kernel names Microsoft in /proc/version.
 func IsWSL() bool {

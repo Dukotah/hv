@@ -229,6 +229,17 @@ func TestKillProcessTreeNoopOnInvalidPID(t *testing.T) {
 	}
 }
 
+func TestProcessAlive(t *testing.T) {
+	if !ProcessAlive(os.Getpid()) {
+		t.Fatalf("ProcessAlive(self=%d) = false, want true", os.Getpid())
+	}
+	for _, pid := range []int{0, -1, -42} {
+		if ProcessAlive(pid) {
+			t.Errorf("ProcessAlive(%d) = true, want false", pid)
+		}
+	}
+}
+
 func TestTranslatePathPassthrough(t *testing.T) {
 	// Non-Windows-drive paths are returned unchanged regardless of OS.
 	for _, p := range []string{"", "/home/user/repo", "relative/path"} {

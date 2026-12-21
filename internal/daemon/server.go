@@ -153,8 +153,6 @@ type ServerOptions struct {
 	HandshakeTimeout time.Duration
 	// Version is reported in the handshake response.
 	Version string
-	// KeepAwake optionally supplies the current hold status for each handshake.
-	KeepAwake func() KeepAwakeStatus
 	// Manager is what the pane and session verbs are served from. When it is
 	// set, [NewServer] registers the whole handler set against it with
 	// [RegisterManagerHandlers]; when it is nil the server is what Phase 2a
@@ -307,13 +305,7 @@ func (s *Server) Replace(v Verb, h Handler) {
 
 func (s *Server) registerBuiltins() {
 	s.handlers[VerbHello] = func(_ context.Context, c *Conn, _ json.RawMessage) (any, error) {
-		var status *KeepAwakeStatus
-		if s.opts.KeepAwake != nil {
-			snapshot := s.opts.KeepAwake()
-			status = &snapshot
-		}
 		return &HelloResponse{
-			KeepAwake:     status,
 			Proto:         ProtoVersion,
 			ServerVersion: s.opts.Version,
 			PID:           serverPID(),

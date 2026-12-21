@@ -44,3 +44,5 @@ func running(pid int) bool {
 	const stillActive = 259 // STILL_ACTIVE
 	return code == stillActive
 }
+
+func processAlive(pid int) bool { return running(pid) }

@@ -216,16 +216,6 @@ type HelloRequest struct {
 	Notifies bool `json:"notifies,omitempty"`
 }
 
-// KeepAwakeStatus is the daemon's snapshot at connection time. Wanted and
-// Held are separate so a client can detect a lost hold without parsing Line.
-type KeepAwakeStatus struct {
-	Mode     string `json:"mode"`
-	Held     bool   `json:"held"`
-	Wanted   bool   `json:"wanted"`
-	Degraded bool   `json:"degraded"`
-	Line     string `json:"line"`
-}
-
 // HelloResponse answers the handshake.
 type HelloResponse struct {
 	Proto           int       `json:"proto"`
@@ -239,8 +229,6 @@ type HelloResponse struct {
 	// Features is how the client finds that out and says so, instead of
 	// sending a verb the old daemon has never heard of.
 	Features []string `json:"features,omitempty"`
-	// Absent on older daemons and servers without a keep-awake manager.
-	KeepAwake *KeepAwakeStatus `json:"keepAwake,omitempty"`
 }
 
 // FeaturePaneInput is typed key and mouse input for a pane ([VerbPaneInput]).

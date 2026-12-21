@@ -157,18 +157,34 @@ func signalContext() (context.Context, func()) {
 // hv status
 // ---------------------------------------------------------------------------
 
-func keepAwakeStatus(s awake.Status) daemon.KeepAwakeStatus {
-	return daemon.KeepAwakeStatus{
+// keepAwakeDoc is the optional keepAwake field on `hv status -json`.
+// Wanted and Held are separate so a consumer can detect a lost hold without
+// parsing Line.
+type keepAwakeDoc struct {
+	Mode     string `json:"mode"`
+	Held     bool   `json:"held"`
+	Wanted   bool   `json:"wanted"`
+	Degraded bool   `json:"degraded"`
+	Line     string `json:"line"`
+}
+
+func keepAwakeStatus(s awake.Status) keepAwakeDoc {
+	return keepAwakeDoc{
 		Mode: string(s.Mode), Held: s.Held, Wanted: s.Wanted, Degraded: s.Degraded, Line: s.Line(),
 	}
 }
 
+func readKeepAwakeStatus(path string) keepAwakeDoc {
+	st, _ := awake.ReadState(path)
+	return keepAwakeStatus(st)
+}
+
 // statusDoc is `hv status -json`.
 type statusDoc struct {
-	Schema    int                     `json:"schema"`
-	Daemon    bool                    `json:"daemon"`
-	Agents    []agentapi.Agent        `json:"agents"`
-	KeepAwake *daemon.KeepAwakeStatus `json:"keepAwake,omitempty"`
+	Schema    int              `json:"schema"`
+	Daemon    bool             `json:"daemon"`
+	Agents    []agentapi.Agent `json:"agents"`
+	KeepAwake *keepAwakeDoc    `json:"keepAwake,omitempty"`
 }
 
 // runStatus implements `hv status [-json] [name|id...]`.
@@ -183,7 +199,8 @@ func runStatus(args []string) int {
 	defer cancel()
 
 	doc := statusDoc{Schema: agentapi.Schema, Agents: []agentapi.Agent{}}
-	client, err := dialDaemon(ctx)
+	api, release, err := openAPI(ctx)
+	defer release()
 	if err != nil {
 		if errors.Is(err, daemon.ErrNotRunning) && len(refs) == 0 {
 			if *asJSON {
@@ -195,11 +212,10 @@ func runStatus(args []string) int {
 		}
 		return exitFor(noDaemon(err, "no such agent"))
 	}
-	defer client.Close()
-	api := newAPI(client)
 	doc.Daemon = true
 	if len(refs) == 0 {
-		doc.KeepAwake = client.Hello().KeepAwake
+		ka := readKeepAwakeStatus(awake.StatePath())
+		doc.KeepAwake = &ka
 		if doc.Agents, err = api.List(ctx); err != nil {
 			return exitFor(err)
 		}
@@ -237,7 +253,7 @@ func printFleetStatus(w io.Writer, doc statusDoc) {
 		printAgentStatus(w, doc.Agents)
 	}
 	if doc.KeepAwake == nil {
-		fmt.Fprintln(w, "keep-awake: unknown (daemon did not report status)")
+		fmt.Fprintln(w, awake.Status{Mode: awake.ModeOff}.Line())
 	} else {
 		fmt.Fprintln(w, doc.KeepAwake.Line)
 	}
