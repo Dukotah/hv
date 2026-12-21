@@ -6,6 +6,14 @@ import (
 	"github.com/Dukotah/hv/internal/roster"
 )
 
+func TestRestoreBackgroundNotice(t *testing.T) {
+	const notice = "api is running in the background (claude attach job42)"
+	msg := restoredMsg{background: []string{notice}}
+	if got := msg.summary(); got != notice {
+		t.Fatalf("restore reported %q, want %q", got, notice)
+	}
+}
+
 // TestRBringsAnAgentBackAtTheSizeItHad: R in the Console is the third way back
 // for a lost agent (#38), after `hv restore` and `hv restart`, and must start
 // it at the size the roster recorded. An entry from an older roster, with no

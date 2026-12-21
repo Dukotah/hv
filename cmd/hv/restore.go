@@ -51,7 +51,8 @@ func runRestore(args []string) int {
 		}
 	}
 	w, h := terminalSize(0, 0)
-	failed := 0
+	var batch roster.RestoreBatch
+	failed, background := 0, 0
 	for _, e := range lost {
 		switch {
 		case running[e.Name]:
@@ -61,7 +62,12 @@ func runRestore(args []string) int {
 			fmt.Printf("  %-20s skipped: %s is gone\n", e.Name, e.Dir)
 			continue
 		}
-		cmd, err := roster.Bring(ctx, e, &clientStarter{c: c, e: e, cols: w, rows: h})
+		cmd, notice, err := batch.Bring(ctx, e, &clientStarter{c: c, e: e, cols: w, rows: h})
+		if notice != "" {
+			background++
+			fmt.Println(notice)
+			continue
+		}
 		if err != nil {
 			failed++
 			fmt.Printf("  %-20s FAILED: %v\n", e.Name, err)
@@ -76,7 +82,9 @@ func runRestore(args []string) int {
 	if err := roster.Forget(); err != nil {
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
 	}
-	fmt.Println("run `hv` to see them")
+	if background != len(lost) {
+		fmt.Println("run `hv` to see them")
+	}
 	return 0
 }
 

@@ -3,10 +3,12 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Dukotah/hv/internal/agents"
 	"github.com/Dukotah/hv/internal/input"
 	"github.com/Dukotah/hv/internal/layout"
 	"github.com/Dukotah/hv/internal/pane"
@@ -273,7 +275,27 @@ func (pv *paneView) split(a input.Action) (paneAction, tea.Cmd) {
 // happened, and the key that clears it away. Without the key it was a fact with
 // no way forward, and typing into the dead pane did nothing visible.
 func (pv *paneView) exitBit(pi session.PaneInfo) string {
+	// A background job may have started after restore checked the listing.
+	// Recognise the refusal, but never copy arbitrary terminal text into the status bar.
+	if pi.ExitCode == 1 {
+		if a, ok := agents.ForCommand(pi.Command); ok && a.Name == "claude" {
+			if s, ok := pv.slot(pi.ID); ok && s.be != nil && backgroundRefusal(s.be) {
+				return "running in background · claude agents"
+			}
+		}
+	}
 	return exitSummary(pi) + " · r restarts it · " + pv.prefixHint("x") + " closes it"
+}
+
+func backgroundRefusal(be pane.PaneBackend) bool {
+	snap, err := be.Snapshot()
+	if err != nil {
+		return false
+	}
+	// Wrapping can break a word or drop the space at the end of a row.
+	const refusal = "Your most recent conversation is running in the background"
+	text := strings.Join(pane.SnapshotText(snap), "")
+	return strings.Contains(strings.ReplaceAll(text, " ", ""), strings.ReplaceAll(refusal, " ", ""))
 }
 
 // focusedExited reports whether the pane the keyboard points at has exited.

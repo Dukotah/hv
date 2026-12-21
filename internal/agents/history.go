@@ -22,6 +22,64 @@ var notAlnum = regexp.MustCompile(`[^a-zA-Z0-9]`)
 // into a dash.
 func ClaudeProjectKey(dir string) string { return notAlnum.ReplaceAllString(dir, "-") }
 
+// ClaudeResumeTarget identifies the conversation a planned Claude command
+// would reopen. A folder alone is not enough: it may have several sessions.
+func ClaudeResumeTarget(cmd []string, dir string) string {
+	a, ok := ForCommand(cmd)
+	if !ok || a.Name != "claude" {
+		return ""
+	}
+	for i := 1; i < len(cmd); i++ {
+		switch arg := cmd[i]; {
+		case arg == "--":
+			return ""
+		case arg == "--resume" || arg == "-r":
+			if i+1 < len(cmd) && plausibleSessionID(cmd[i+1]) {
+				return cmd[i+1]
+			}
+			return ""
+		case strings.HasPrefix(arg, "--resume="):
+			return strings.TrimPrefix(arg, "--resume=")
+		case arg == "--continue" || arg == "-c":
+			return latestClaudeConversation(dir)
+		}
+	}
+	return ""
+}
+
+// Prefer no match over guessing when modification times tie.
+func latestClaudeConversation(dir string) string {
+	root, ok := claudeRoot()
+	if !ok || dir == "" {
+		return ""
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "projects", ClaudeProjectKey(dir)))
+	if err != nil {
+		return ""
+	}
+	var newest os.FileInfo
+	id := ""
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), ".jsonl")
+		if !ok {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return ""
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if newest == nil || info.ModTime().After(newest.ModTime()) {
+			newest, id = info, name
+		} else if info.ModTime().Equal(newest.ModTime()) {
+			id = ""
+		}
+	}
+	return id
+}
+
 // claudeHistory: Claude Code keeps conversations under
 // <config>/projects/<ClaudeProjectKey(dir)>/*.jsonl.
 func claudeHistory(dir string) (bool, bool) {

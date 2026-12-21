@@ -595,6 +595,12 @@ Works:
   the old agent process to be gone first, so Claude does not reopen the
   conversation as a copy. Without hooks, or where hv cannot read process ids
   (macOS), it continues the folder's most recent conversation (`--continue`).
+  If Claude lists the conversation as running in the background, restore
+  shows `claude attach <job-id>` instead of starting a second copy. For
+  `--continue`, hv checks the most recently modified saved transcript. If
+  the listing is unavailable or the newest files tie, restore proceeds as before.
+  If Claude then refuses to continue because the conversation is running in
+  the background, the pane status points you to `claude agents`.
   Each agent comes back at the size its pane had, not the restoring terminal's.
 - `enter` on a **background** session suspends the console and hands the terminal
   to `claude attach`; on an **interactive** session inside tmux it jumps to that

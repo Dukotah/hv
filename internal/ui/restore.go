@@ -62,11 +62,15 @@ func (m *model) renderLost(width int) string {
 type restoredMsg struct {
 	back, failed int
 	skipped      []string
+	background   []string
 	firstErr     error
 }
 
 func (r restoredMsg) summary() string {
-	parts := []string{fmt.Sprintf("brought back %d agent(s)", r.back)}
+	parts := append([]string(nil), r.background...)
+	if r.back > 0 || len(parts) == 0 {
+		parts = append(parts, fmt.Sprintf("brought back %d agent(s)", r.back))
+	}
 	if len(r.skipped) > 0 {
 		parts = append(parts, "skipped "+strings.Join(r.skipped, ", ")+" (folder is gone)")
 	}
@@ -94,12 +98,17 @@ func (m *model) restoreCmd() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(len(lost)+1)*newSessionTimeout)
 		defer cancel()
 		var out restoredMsg
+		var batch roster.RestoreBatch
 		for _, e := range lost {
 			if st, err := os.Stat(e.Dir); err != nil || !st.IsDir() {
 				out.skipped = append(out.skipped, e.Name)
 				continue
 			}
-			_, err := roster.Bring(ctx, e, &mgrStarter{mgr: mgr, e: e, cols: cols, rows: rows})
+			_, notice, err := batch.Bring(ctx, e, &mgrStarter{mgr: mgr, e: e, cols: cols, rows: rows})
+			if notice != "" {
+				out.background = append(out.background, notice)
+				continue
+			}
 			if err != nil {
 				out.failed++
 				if out.firstErr == nil {

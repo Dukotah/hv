@@ -293,7 +293,10 @@ var FallbackGrace = 3 * time.Second
 // to be gone (see waitGone).
 func Bring(ctx context.Context, e Entry, s Starter) ([]string, error) {
 	waitGone(ctx, e)
-	plan := Plan(e)
+	return startPlan(ctx, Plan(e), s)
+}
+
+func startPlan(ctx context.Context, plan agents.Resume, s Starter) ([]string, error) {
 	if err := s.Start(ctx, plan.Command); err != nil {
 		return plan.Command, err
 	}
