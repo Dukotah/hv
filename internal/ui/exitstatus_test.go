@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Dukotah/hv/internal/pane"
 	"github.com/Dukotah/hv/internal/session"
 )
 
@@ -27,6 +28,21 @@ func paneFrameFor(t *testing.T, pi session.PaneInfo) string {
 	m.panes[0].ExitErr = pi.ExitErr
 	pv := openView(t, m, 80, 25)
 	return ansi.Strip(pv.render())
+}
+
+func TestContinueRefusedInBackground(t *testing.T) {
+	m := newFakeManager(t, 1, 100, 25)
+	m.panes[0].Exited = true
+	m.panes[0].ExitCode = 1
+	m.panes[0].Command = []string{"claude", "--continue"}
+	be := m.backends[m.panes[0].ID].(*pane.Fake)
+	writeRow(be, 0, "Your most recent conversation is running in the background (session abc).")
+	writeRow(be, 1, "Use `claude agents` to find and attach to it.")
+	pv := openView(t, m, 100, 25)
+	frame := ansi.Strip(pv.render())
+	if !strings.Contains(frame, "running in background · claude agents") {
+		t.Fatalf("missing Claude's refusal: %s", frame)
+	}
 }
 
 // TestACleanExitAndACrashDoNotLookAlike. Both are "the pane stopped", and that
