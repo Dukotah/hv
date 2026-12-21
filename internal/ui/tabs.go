@@ -269,7 +269,7 @@ func (pv *paneView) renderTabs() string {
 	// Whatever hv has to say about this pane goes in the space that is left.
 	var bits []string
 	if s, ok := pv.slot(pv.focused()); ok && s.info.Exited {
-		bits = append(bits, pv.exitBit(s.info))
+		bits = append(bits, pv.exitBit(s.info, budget-x-1))
 	}
 	switch {
 	case pv.grid && pv.gridHidden > 0:

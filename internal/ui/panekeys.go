@@ -274,17 +274,22 @@ func (pv *paneView) split(a input.Action) (paneAction, tea.Cmd) {
 // exitBit is the status row's line about a focused pane that has exited: what
 // happened, and the key that clears it away. Without the key it was a fact with
 // no way forward, and typing into the dead pane did nothing visible.
-func (pv *paneView) exitBit(pi session.PaneInfo) string {
+func (pv *paneView) exitBit(pi session.PaneInfo, room int) string {
+	closeKey := pv.prefixHint("x")
 	// A background job may have started after restore checked the listing.
 	// Recognise the refusal, but never copy arbitrary terminal text into the status bar.
 	if pi.ExitCode == 1 {
 		if a, ok := agents.ForCommand(pi.Command); ok && a.Name == "claude" {
 			if s, ok := pv.slot(pi.ID); ok && s.be != nil && backgroundRefusal(s.be) {
-				return "running in background · claude agents"
+				hint := "running in background · claude agents · " + closeKey + " closes it"
+				if displayWidth(hint) > room {
+					return "background: claude agents · " + closeKey + " close"
+				}
+				return hint
 			}
 		}
 	}
-	return exitSummary(pi) + " · r restarts it · " + pv.prefixHint("x") + " closes it"
+	return exitSummary(pi) + " · r restarts it · " + closeKey + " closes it"
 }
 
 func backgroundRefusal(be pane.PaneBackend) bool {
