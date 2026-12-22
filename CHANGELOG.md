@@ -11,6 +11,15 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+### Added
+
+- `hv usage [-json]`: the tokens every Claude Code chat on the machine has used,
+  including chats in windows hv did not start and their subagents, with what the
+  last five minutes cost. The Console shows the same for the selected agent.
+- A warning when a chat makes the same tool call six or more times in a row.
+- `hv mcp` has a `list_chats` tool, so an agent that manages the others can see
+  every chat on the machine and not only the ones in hv panes.
+
 ## [0.2.1] - 2026-12-22
 
 Fixes to things hv said that were not so. No protocol changes.

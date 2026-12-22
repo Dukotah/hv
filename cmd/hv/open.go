@@ -235,6 +235,7 @@ Setup and scripting:
   hv config             show the config file and what is in effect
   hv keep-awake [mode]  stop the machine sleeping while agents work
   hv -once | -json      print the agent list once and exit
+  hv usage [-json]      tokens each agent chat has used, wherever it runs
   hv version [-json]    this build, and the running daemon's
   hv completion <shell> print a completion script (powershell, bash, zsh, fish)
 

@@ -110,6 +110,25 @@ func claudeSessionHistory(dir, id string) (bool, bool) {
 	return err == nil && st.Mode().IsRegular(), true
 }
 
+// ClaudeTranscript is the file Claude Code records conversation id in, and
+// whether there is one. dir is where the agent works now, which is only a
+// hint: the file stays under the folder the conversation began in.
+func ClaudeTranscript(dir, id string) (string, bool) {
+	root, ok := claudeRoot()
+	if !ok || !plausibleSessionID(id) {
+		return "", false
+	}
+	path := filepath.Join(root, "projects", ClaudeProjectKey(dir), id+".jsonl")
+	if st, err := os.Stat(path); err == nil && st.Mode().IsRegular() {
+		return path, true
+	}
+	hits, _ := filepath.Glob(filepath.Join(root, "projects", "*", id+".jsonl"))
+	if len(hits) != 1 {
+		return "", false
+	}
+	return hits[0], true
+}
+
 // claudeRoot is Claude Code's config directory: CLAUDE_CONFIG_DIR, else
 // ~/.claude.
 func claudeRoot() (string, bool) {

@@ -95,6 +95,8 @@ func main() {
 			os.Exit(runSend(os.Args[2:]))
 		case "wait":
 			os.Exit(runWait(os.Args[2:]))
+		case "usage":
+			os.Exit(runUsage(os.Args[2:]))
 		case "mcp":
 			os.Exit(runMCP(os.Args[2:]))
 		case "completion":
@@ -192,6 +194,7 @@ func main() {
 	}
 
 	uiOpts.Sources = srcs
+	uiOpts.Usage = readUsage
 	uiOpts.Notice = staleDaemonNotice
 	if uiOpts.Manager != nil {
 		// Read after the daemon is up: starting one is what moves the last

@@ -26,6 +26,7 @@ func runMCP(args []string) int {
 	}
 	srv := &mcp.Server{
 		Open:    mcpOpener,
+		Chats:   mcpChats,
 		Version: daemonClientVersion(),
 		Log:     os.Stderr,
 	}

@@ -13,7 +13,7 @@ import (
 var completionSubcommands = []string{
 	"agent-hook", "attach", "completion", "config", "daemon", "help",
 	"hooks", "keep-awake", "kill", "kill-daemon", "ls", "mcp", "new",
-	"open", "peek", "restore", "restart", "send", "status", "upgrade",
+	"open", "peek", "restore", "restart", "send", "status", "upgrade", "usage",
 	"version", "wait",
 }
 

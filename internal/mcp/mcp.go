@@ -45,7 +45,10 @@ type Opener func(ctx context.Context, start bool) (api *agentapi.API, release fu
 
 // Server is one MCP session over a pair of streams.
 type Server struct {
-	Open    Opener
+	Open Opener
+	// Chats lists every agent chat on the machine as a JSON document, with how
+	// many there are. nil leaves list_chats answering that it cannot.
+	Chats   func(ctx context.Context) (doc json.RawMessage, n int, err error)
 	Version string    // reported as serverInfo.version
 	Log     io.Writer // diagnostics; nil discards
 

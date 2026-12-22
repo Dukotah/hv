@@ -19,6 +19,7 @@ import (
 	"github.com/Dukotah/hv/internal/rank"
 	"github.com/Dukotah/hv/internal/roster"
 	"github.com/Dukotah/hv/internal/session"
+	"github.com/Dukotah/hv/internal/usage"
 )
 
 // logLines is how much of a background session's tail the preview pane asks for.
@@ -97,7 +98,9 @@ type model struct {
 	annotator annotator
 	// tracker remembers each session's state between polls, to stamp when it
 	// changed (scan.go).
-	tracker *rank.Tracker
+	tracker   *rank.Tracker
+	readUsage func(fleet.Session, time.Time) *usage.Report
+	usage     map[string]usage.Report // by session id, from the last scan
 	// notifier decides and sends "an agent is waiting" notifications
 	// (notify.go).
 	notifier consoleNotifier
@@ -181,6 +184,7 @@ func newModel(opts Options) *model {
 		tracker:   rank.NewTracker(),
 		owned:     map[string]session.ID{},
 
+		readUsage:    opts.Usage,
 		projectRoots: opts.ProjectRoots,
 		status:       opts.Notice,
 		lost:         opts.Lost,
@@ -497,8 +501,18 @@ func (m *model) scanCmd() tea.Cmd {
 	if m.panes != nil {
 		mgr = m.panes.mgr
 	}
+	read := m.readUsage
 	return func() tea.Msg {
-		return scanMsg(scanWith(context.Background(), sources, time.Now(), ann, tr, mgr))
+		res := scanWith(context.Background(), sources, time.Now(), ann, tr, mgr)
+		if read != nil {
+			res.Usage = make(map[string]usage.Report, len(res.Items))
+			for _, it := range res.Items {
+				if u := read(it.Session, res.At); u != nil {
+					res.Usage[it.Session.ID] = *u
+				}
+			}
+		}
+		return scanMsg(res)
 	}
 }
 
@@ -774,6 +788,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if res.Err == nil || len(res.Items) > 0 {
 			m.items = res.Items
 			m.counts = res.Count
+			m.usage = res.Usage
 			m.lastOK = res.At
 			m.synth = nil
 			m.mergeOwned()

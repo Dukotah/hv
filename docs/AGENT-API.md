@@ -259,6 +259,39 @@ agent's input box as **one paste**, then presses the agent's submit key once.
 - Waiting `-for waiting` or `-for idle` on named agents that have all gone
   fails at once with exit `3` instead of sleeping until the timeout.
 
+## `hv usage -json`
+
+Every agent chat on the machine, heaviest first, **including ones in windows hv
+did not start**. `list_chats` returns the same document.
+
+```json
+{
+  "schema": 1,
+  "chats": [
+    {
+      "id": "pid:4242", "name": "api work", "cwd": "/w/api",
+      "state": "working", "why": "working · started 2h ago", "inHv": false,
+      "usage": {
+        "tokens": { "input": 62, "cacheWrite": 223438, "cacheRead": 4813574, "output": 40877 },
+        "replies": 29, "recentTokens": 5120, "model": "claude-opus-5-6",
+        "lastReplyAt": "2026-12-22T20:00:00Z", "subagents": 2,
+        "repeatTool": "Bash", "repeats": 7
+      }
+    }
+  ]
+}
+```
+
+- `inHv`: whether the other commands can act on it. A chat outside hv can be
+  watched, not read, typed into or stopped.
+- `usage` is read from the transcript Claude Code keeps, subagents included, and
+  is absent when there is none (an agent nobody has typed into, or another CLI).
+  `cacheRead` is the conversation being read again on every reply; it is the
+  largest number and the cheapest, so hv never adds it to the others.
+- `recentTokens`: new tokens (input, cache write, output) in the last 5 minutes.
+- `repeatTool` / `repeats`: present when the chat's latest tool calls are the
+  same call, with the same arguments, at least 6 times in a row.
+
 ## `hv mcp` — the MCP server
 
 `hv mcp` speaks the Model Context Protocol (JSON-RPC 2.0, one message per line)
@@ -275,6 +308,7 @@ For a non-default daemon instance, give the server its environment:
 | Tool | Arguments | Acts on a live agent? |
 | --- | --- | --- |
 | `list_agents` | — | no (read-only) |
+| `list_chats` | — | no (read-only) |
 | `agent_status` | `agent` | no (read-only) |
 | `peek_agent` | `agent`, `lines?`, `scrollback?` | no (read-only) |
 | `wait_for_agent` | `agents?[]`, `for?`, `timeout_seconds?` (default 120, max 3600), `edge?`, `settle_seconds?`, `interval_seconds?` | no (read-only) |

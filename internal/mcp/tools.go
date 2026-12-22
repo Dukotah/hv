@@ -92,6 +92,19 @@ func init() {
 			run:         runList,
 		},
 		{
+			Name:  "list_chats",
+			Title: "List every agent chat and what it used",
+			Description: "List every agent chat on this machine, including ones running in windows hv did not start, with its state " +
+				"and what it has used. inHv says whether the other tools can act on it: a chat with inHv=false can be watched but " +
+				"not read, typed into or stopped. usage.tokens are exact, from the chat's own transcript, subagents included " +
+				"(cacheRead is the conversation being re-read and is usually by far the largest and cheapest); usage.recentTokens is " +
+				"new tokens in the last 5 minutes. usage.repeats is set when the chat's latest tool calls are the same call " +
+				"many times in a row, which often means it is stuck. Heaviest first. Read-only.",
+			InputSchema: obj(map[string]any{}),
+			Annotations: annotations("List every agent chat and what it used", true, false, true),
+			run:         runChats,
+		},
+		{
 			Name:        "agent_status",
 			Title:       "Agent status",
 			Description: "Get one agent's current state (same fields as list_agents). Read-only. To block until a state changes, use wait_for_agent instead of calling this in a loop.",
@@ -254,6 +267,20 @@ func runList(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		return errorResult(err)
 	}
 	return jsonResult(doc, fmt.Sprintf("%d agent(s).", len(doc.Agents)))
+}
+
+func runChats(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
+	if err := decode(args, &struct{}{}); err != nil {
+		return errorResult(err)
+	}
+	if s.Chats == nil {
+		return errorResult(errors.New("this server cannot list chats outside hv"))
+	}
+	doc, n, err := s.Chats(ctx)
+	if err != nil {
+		return errorResult(err)
+	}
+	return jsonResult(doc, fmt.Sprintf("%d chat(s).", n))
 }
 
 func runStatus(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
