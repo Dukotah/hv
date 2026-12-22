@@ -38,10 +38,24 @@ func TestContinueRefusedInBackground(t *testing.T) {
 	be := m.backends[m.panes[0].ID].(*pane.Fake)
 	writeRow(be, 0, "Your most recent conversation is running in the background (session abc).")
 	writeRow(be, 1, "Use `claude agents` to find and attach to it.")
-	pv := openView(t, m, 100, 25)
-	frame := ansi.Strip(pv.render())
-	if !strings.Contains(frame, "running in background · claude agents") {
-		t.Fatalf("missing Claude's refusal: %s", frame)
+	for _, w := range []int{80, 100} {
+		pv := openView(t, m, w, 25)
+		console := ownedConsole(t, m)
+		console.width, console.height = w, 25
+		console.enterPanes(m.id)
+		// The tab strip and the plain status row have different space budgets.
+		for _, frame := range []string{pv.render(), console.render()} {
+			status := ansi.Strip(lastLine(frame))
+			if !strings.Contains(status, "background") || !strings.Contains(status, "claude agents · ctrl+] x close") || strings.Contains(status, "restart") {
+				t.Errorf("w=%d: want background and close hints, not restart: %q", w, status)
+			}
+			if w == 100 && !strings.Contains(status, "running in background · claude agents · ctrl+] x closes it") {
+				t.Errorf("missing full refusal and close hint: %q", status)
+			}
+			if got := displayWidth(status); got != w {
+				t.Errorf("w=%d: status is %d cells: %q", w, got, status)
+			}
+		}
 	}
 }
 

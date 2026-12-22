@@ -1073,8 +1073,18 @@ func (pv *paneView) renderStatus() string {
 	if len(pv.tabs) > 0 && pv.w >= 40 {
 		return pv.renderTabs()
 	}
+	right := pv.modeWords()
 	left := "hv · " + pv.sessionLabel()
-	var bits []string
+	budget := pv.w
+	if pv.w >= displayWidth(right)+12 {
+		budget -= displayWidth(right) + 1
+		// The right half names the agent when the keys are going to it; the left
+		// need not say it twice unless it is all that fits.
+		if pv.mode() == input.ModePassthrough {
+			left = "hv"
+		}
+	}
+	bits := []string{left}
 	if len(pv.slots) > 1 {
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
 	} else if !pv.grid && pv.info.Zoomed != "" && len(pv.info.Panes) > 1 {
@@ -1087,7 +1097,8 @@ func (pv *paneView) renderStatus() string {
 	// points at is the one whose being dead the user most needs to know, since
 	// it is why their typing does nothing.
 	if s, ok := pv.slot(pv.focused()); ok && s.info.Exited {
-		bits = append(bits, pv.exitBit(s.info))
+		room := budget - displayWidth(strings.Join(bits, " · ")+" · ")
+		bits = append(bits, pv.exitBit(s.info, room))
 	}
 	if pv.note != "" {
 		bits = append(bits, pv.note)
@@ -1098,19 +1109,7 @@ func (pv *paneView) renderStatus() string {
 	if pv.err != nil {
 		bits = append(bits, "hv: "+pv.err.Error())
 	}
-	right := pv.modeWords()
-	mid := strings.Join(bits, " · ")
-	if mid != "" {
-		left += " · " + mid
-	}
-	// The right half names the agent when the keys are going to it; the left
-	// need not say it twice unless it is all that fits.
-	if pv.mode() == input.ModePassthrough && pv.w >= displayWidth(right)+12 {
-		left = "hv"
-		if mid != "" {
-			left += " · " + mid
-		}
-	}
+	left = strings.Join(bits, " · ")
 
 	style := styDim
 	switch pv.mode() {
@@ -1125,12 +1124,8 @@ func (pv *paneView) renderStatus() string {
 	// and which pane is more use than which key opens help, and a status bar
 	// that renders as whitespace is the same as no status bar at all — which at
 	// h == 1 would be a blank screen.
-	if pv.w < displayWidth(right)+12 {
+	if budget == pv.w {
 		return style.Render(padRight(truncate(left, pv.w), pv.w))
-	}
-	budget := pv.w - displayWidth(right) - 1
-	if budget < 0 {
-		budget = 0
 	}
 	line := truncate(left, budget)
 	return style.Render(padRight(line, budget)) + styDim.Render(" ") +
