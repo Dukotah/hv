@@ -105,17 +105,12 @@ between agents, `alt+g` shows the grid and `alt+0` goes back to the list.
 
 ## Why not just tabs, or tmux?
 
-| | terminal tabs | tmux / zellij | hv |
-| --- | --- | --- | --- |
-| Which agent needs me right now? | click through every tab | read every pane | ranked inbox, waiting-on-you first |
-| Agent survives closing the window | no | yes | yes |
-| Native Windows, no WSL required | yes | no / partial | yes (ConPTY) |
-| Multi-line paste into an agent | depends | zellij on Windows submits per line | one paste, tested on every build |
-| Keys the agent needs (`ctrl+c`, `esc`, …) | yes | prefix-heavy | one prefix key, everything else passes through |
-| Scriptable state for other tools | no | pane text only | `-json`, per-agent state and reason |
+Use hv when you want an [Inbox ranked by which agent needs you](docs/HV.md#reading-the-screen).
+The [comparison guide](docs/COMPARISON.md) covers where hv, tmux, Zellij, and
+Windows Terminal tabs each make sense.
 
 hv works alongside tmux: interactive agents running in tmux panes are listed
-and `enter` jumps to them.
+and `enter` jumps to them. See [what works today](docs/HV.md#what-works-today-and-what-does-not).
 
 ## For agents
 
