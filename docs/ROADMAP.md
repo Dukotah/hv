@@ -70,6 +70,12 @@ field pair (`heldState`/`heldSince`).
   carried, not inferred (#52).
 - Shell completions for PowerShell, bash, zsh and fish (#51).
 
+### v0.2.1 — true times (released 2026-12-22)
+
+- No duration is claimed for a state hv did not see begin.
+- A declined permission prompt leaves "waiting on you" (#67).
+- `hv -once` and `-json` use hv's own names (#69).
+
 ### Later, as reports come in
 
 - Other agents: real-CLI verification, idle rules and state hooks (#4, #5,

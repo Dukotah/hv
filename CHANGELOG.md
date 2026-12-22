@@ -11,6 +11,8 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-22
+
 Fixes to things hv said that were not so. No protocol changes.
 
 ### Changed
@@ -37,6 +39,8 @@ Fixes to things hv said that were not so. No protocol changes.
   background. (#79, by @estmdll)
 - A pane that has stopped reading its input can no longer block a delivery for
   ever. (#78, by @estmdll)
+- An agent that could not continue because its conversation is running in the
+  background says how to close its pane. (#82, by @estmdll)
 
 ## [0.2.0] - 2026-12-20
 
@@ -298,7 +302,8 @@ The first public release.
   three platforms, govulncheck, and a cross-compile of every release target.
 - LICENSE (MIT), CONTRIBUTING, SECURITY and issue templates.
 
-[Unreleased]: https://github.com/Dukotah/hv/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Dukotah/hv/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Dukotah/hv/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Dukotah/hv/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/Dukotah/hv/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Dukotah/hv/compare/v0.1.1...v0.1.2
