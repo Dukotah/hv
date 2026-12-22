@@ -558,6 +558,9 @@ func TestElapsed(t *testing.T) {
 		{"hours", fleet.Session{LastChange: now.Add(-90 * time.Minute)}, "1h30m"},
 		{"days", fleet.Session{LastChange: now.Add(-50 * time.Hour)}, "2d02h"},
 		{"falls back to StartedAt", fleet.Session{StartedAt: now.Add(-time.Minute)}, "1m"},
+		{"lower bound, seconds", fleet.Session{LastChange: now.Add(-2 * time.Second), ChangeAtLeast: true}, "2s+"},
+		{"lower bound, hours", fleet.Session{LastChange: now.Add(-23*time.Hour - 59*time.Minute), ChangeAtLeast: true}, "23h+"},
+		{"lower bound, days", fleet.Session{LastChange: now.Add(-50 * time.Hour), ChangeAtLeast: true}, "2d+"},
 		{"clock skew clamps", fleet.Session{LastChange: now.Add(time.Hour)}, "0s"},
 	}
 	for _, tc := range tests {

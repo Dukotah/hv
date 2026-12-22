@@ -150,6 +150,9 @@ func (s *HarnessSource) sessionFor(ctx context.Context, id, detectRule string, p
 		State:     StateUnknown,
 	}
 	sess.State, sess.StateReason = s.classify(ctx, id, sess)
+	if sess.State != StateUnknown {
+		sess.ScreenAt = time.Now()
+	}
 	if detectRule != "" {
 		sess.StateReason += fmt.Sprintf(" (identified by %s)", detectRule)
 	}

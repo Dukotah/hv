@@ -71,11 +71,14 @@ func elapsed(t, now time.Time) time.Duration {
 // is lost, and the list stays readable.
 const whyMaxLen = 60
 
-func why(s fleet.Session, age time.Duration) string {
+func why(s fleet.Session, age time.Duration, now time.Time) string {
 	// Trimmed, because a source that returns only whitespace has said nothing;
 	// "never empty" has to mean never blank on screen, not merely len > 0.
 	if r := strings.TrimSpace(s.StateReason); r != "" && len(r) <= whyMaxLen {
 		return r
+	}
+	if s.LastChange.IsZero() || s.ChangeAtLeast {
+		return undated(s, now)
 	}
 	switch s.State {
 	case fleet.StateNeedsInput:
@@ -90,6 +93,33 @@ func why(s fleet.Session, age time.Duration) string {
 		return "finished " + humanDur(age) + " ago"
 	}
 	return "state unknown"
+}
+
+// undated is the label for a session whose state began at a time nobody saw. A
+// duration there would be a guess dressed as a fact: counted from the first
+// scan it called a job that ended days ago "finished 2s ago", and counted from
+// the session's start it called one that began a turn a moment ago "working
+// 47h". So it names the state, and the one time that is known, as what it is.
+func undated(s fleet.Session, now time.Time) string {
+	var label string
+	switch s.State {
+	case fleet.StateNeedsInput:
+		label = "waiting for input"
+	case fleet.StateLimitReached:
+		label = "rate limited"
+	case fleet.StateWorking:
+		label = "working"
+	case fleet.StateIdle:
+		label = "idle"
+	case fleet.StateDone:
+		label = "finished"
+	default:
+		return "state unknown"
+	}
+	if s.StartedAt.IsZero() {
+		return label
+	}
+	return label + " · started " + humanDur(elapsed(s.StartedAt, now)) + " ago"
 }
 
 // humanDur renders a duration as a short, stable label: 45s, 12m, 3h, 3h20m.

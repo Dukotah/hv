@@ -156,6 +156,10 @@ func (e Entry) Session() fleet.Session {
 		State:       e.State,
 		StateReason: e.Reason,
 	}
+	// Only a dialog on the session's own screen: a subagent's or a worker's may
+	// be drawn somewhere else, so an idle prompt here says nothing about it.
+	s.PermissionPrompt = e.State == fleet.StateNeedsInput && e.AgentID == "" &&
+		(e.Event == EventPermissionRequest || (e.Event == EventNotification && e.NotificationType == "permission_prompt"))
 	if e.Event == EventStop && e.PromptAt.Before(e.At) {
 		s.CompletedPromptAt = e.PromptAt
 	}

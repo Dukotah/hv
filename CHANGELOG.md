@@ -11,6 +11,33 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+Fixes to things hv said that were not so. No protocol changes.
+
+### Changed
+
+- `hv status` reports the process that holds the machine awake. (#61, by
+  @Pybsama)
+- `hv -once` and `hv -json` name an agent in an hv pane by its hv name, the one
+  `hv status` and `hv send` take, instead of Claude's conversation title (#69).
+
+### Fixed
+
+- hv no longer claims a duration it does not know. A Console that had just
+  opened called a job that ended days ago "finished 2s ago", and `hv -once`
+  called a turn that had just begun "working 47h". Both now say, for example,
+  "finished · started 113h ago", and the Console's time column marks a lower
+  bound with a plus (`12m+`).
+- Declining a permission prompt moves the agent out of "waiting on you" (#67).
+  Claude Code fires no hook for it, so hv now lets the agent's own screen,
+  back at an empty prompt after the dialog, end that report. Other reports that
+  an agent needs input are not released this way.
+- A short turn that starts and ends between two polls is notified. (#80, by
+  @estmdll)
+- Restore does not reopen a Claude conversation that is already running in the
+  background. (#79, by @estmdll)
+- A pane that has stopped reading its input can no longer block a delivery for
+  ever. (#78, by @estmdll)
+
 ## [0.2.0] - 2026-12-20
 
 The pane view. Splits are drawn as you made them, dividers move with the mouse

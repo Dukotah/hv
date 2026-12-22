@@ -69,6 +69,16 @@ type Session struct {
 	// own time when a hook reported it, otherwise stamped by the scan loop
 	// (rank.Tracker) when it sees a transition. Zero means unknown.
 	LastChange time.Time
+	// ChangeAtLeast says LastChange is only a lower bound: the session was
+	// already in its state when it was first seen, so the state began then or
+	// earlier. A display must not present it as the moment the state began.
+	ChangeAtLeast bool
+	// ScreenAt is when a screen rule read State off the agent's own pane; zero
+	// for a state from anywhere else, or when no rule matched. PermissionPrompt
+	// marks a needs_input that a permission dialog on that screen caused. Merge
+	// uses the two to tell an answered dialog from an open one (see Released).
+	ScreenAt         time.Time `json:"-"`
+	PermissionPrompt bool      `json:"-"`
 	// CompletedPromptAt belongs to the winning hook state, not the scan clock.
 	CompletedPromptAt time.Time `json:"-"`
 	// ProcStart is the OS start time of the process PID names, from a source

@@ -124,6 +124,26 @@ func Merge(prior, next []Session) []Session {
 	return out
 }
 
+// releaseAfter is how much newer than a hook's report a screen reading must be
+// before it can contradict it. The hook fires as the dialog is being drawn, so
+// a screen read in the same moment may still show the box the dialog replaces.
+const releaseAfter = 3 * time.Second
+
+// Released reports whether screen shows that the permission dialog hook
+// reported has been answered. Claude Code fires no hook when the human
+// declines, so the report would otherwise stand until the next prompt.
+//
+// It is narrow on purpose, because dropping a real needs_input is the worst
+// thing hv can do: only a permission dialog (which is always drawn on the
+// agent's own screen), and only against a rule that positively read the idle
+// prompt box, later than the hook fired. An unread or unrecognised screen
+// releases nothing.
+func Released(screen, hook Session) bool {
+	return hook.State == StateNeedsInput && hook.PermissionPrompt && !hook.LastChange.IsZero() &&
+		screen.State == StateIdle && !screen.ScreenAt.IsZero() &&
+		screen.ScreenAt.Sub(hook.LastChange) >= releaseAfter
+}
+
 // enrich applies one later session over an earlier one.
 func enrich(base, add Session) Session {
 	// ID is identity: the earlier source named it and the planned ack/snooze
@@ -159,6 +179,10 @@ func enrich(base, add Session) Session {
 	if base.StartedAt.IsZero() {
 		base.StartedAt = add.StartedAt
 	}
+	if Released(base, add) {
+		// The report's state and its time are both about a dialog that is gone.
+		return base
+	}
 	if add.LastChange.After(base.LastChange) {
 		base.LastChange = add.LastChange
 	}
@@ -168,6 +192,7 @@ func enrich(base, add Session) Session {
 	if add.State != "" && add.State != StateUnknown {
 		base.State, base.StateReason = add.State, add.StateReason
 		base.CompletedPromptAt = add.CompletedPromptAt
+		base.ScreenAt, base.PermissionPrompt = add.ScreenAt, add.PermissionPrompt
 	} else if base.State == "" || base.State == StateUnknown {
 		base.State = StateUnknown
 		base.StateReason = firstNonEmpty(base.StateReason, add.StateReason)
