@@ -56,6 +56,7 @@ func attachTo(c *daemon.Client, id string) int {
 		ProjectRoots: cfg.Roots(),
 		PaneCommand:  cfg.PaneCommand(),
 		Sources:      srcs,
+		Usage:        readUsage,
 		Runner:       actions.NewCLIRunner(),
 		Manager:      mgr,
 		Client:       clientName(),

@@ -97,6 +97,10 @@ func main() {
 			os.Exit(runWait(os.Args[2:]))
 		case "usage":
 			os.Exit(runUsage(os.Args[2:]))
+		case "overseer":
+			os.Exit(runOverseer(os.Args[2:]))
+		case "overseer-gate":
+			os.Exit(runOverseerGate(os.Stdin, os.Stdout, overseerMode()))
 		case "mcp":
 			os.Exit(runMCP(os.Args[2:]))
 		case "completion":
