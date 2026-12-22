@@ -27,6 +27,7 @@ type Tracker struct {
 type trackEntry struct {
 	state fleet.State
 	since time.Time // when state began
+	floor bool      // since is only when the state was first SEEN
 	last  time.Time // when the session was last in a scan
 }
 
@@ -49,7 +50,8 @@ func NewTracker() *Tracker { return &Tracker{seen: map[string]trackEntry{}} }
 //     screen that could not be read for one poll does not restart "waiting
 //     12m" at zero.
 //   - First sight: the hook's time when a hook reported the state (that is the
-//     moment it began), otherwise now.
+//     moment it began), otherwise now, marked ChangeAtLeast: the state was
+//     already there, so now is a lower bound and not when it began.
 //   - Same state as last scan: the clock keeps running from when it began.
 //   - A transition: now — or the hook's own time when it is later than the
 //     previous state's start, because the hook fired ON the transition, up to
@@ -82,23 +84,26 @@ func (t *Tracker) Stamp(sessions []fleet.Session, now time.Time) []fleet.Session
 			}
 			continue
 		}
-		var since time.Time
+		var (
+			since time.Time
+			floor bool
+		)
 		switch {
 		case !known:
-			since = now
+			since, floor = now, src.IsZero()
 			if !src.IsZero() {
 				since = src
 			}
 		case prev.state == s.State:
-			since = prev.since
+			since, floor = prev.since, prev.floor
 		default:
 			since = now
 			if !src.IsZero() && src.After(prev.since) {
 				since = src
 			}
 		}
-		s.LastChange = since
-		t.seen[s.ID] = trackEntry{state: s.State, since: since, last: now}
+		s.LastChange, s.ChangeAtLeast = since, floor
+		t.seen[s.ID] = trackEntry{state: s.State, since: since, floor: floor, last: now}
 	}
 	for id, e := range t.seen {
 		if now.Sub(e.last) > trackerForget {

@@ -401,6 +401,7 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 	// Identify the harness from the pane's command, and classify the screen,
 	// through fleet.HarnessSource — the code `hv -json` uses — so the two
 	// report the same state for the same screen with the same words.
+	var screen fleet.Session
 	if reg := a.registry(); reg != nil && len(p.Command) > 0 {
 		hs := &fleet.HarnessSource{
 			Registry: reg,
@@ -423,6 +424,7 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 			}
 		}
 		if len(got) == 1 {
+			screen = got[0]
 			ag.Harness = got[0].Harness
 			if !p.Exited && (r.snap != nil || ag.Why == "") {
 				ag.State, ag.Why = string(got[0].State), got[0].StateReason
@@ -440,6 +442,9 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 	if !p.Exited && p.PID > 0 {
 		for _, h := range hooks {
 			if h.PID == p.PID && h.State != "" && h.State != fleet.StateUnknown {
+				if fleet.Released(screen, h) {
+					break
+				}
 				ag.State, ag.Source = string(h.State), SourceHook
 				ag.setSince(h.LastChange, a.now())
 				ag.CompletedPromptAt = h.CompletedPromptAt

@@ -498,6 +498,20 @@ func elapsed(s fleet.Session, now time.Time) string {
 	if d < 0 {
 		d = 0
 	}
+	if s.ChangeAtLeast {
+		// "At least": already in this state when hv first saw it. One unit, so
+		// the mark fits the column.
+		switch {
+		case d < time.Minute:
+			return fmt.Sprintf("%ds+", int(d.Seconds()))
+		case d < time.Hour:
+			return fmt.Sprintf("%dm+", int(d.Minutes()))
+		case d < 24*time.Hour:
+			return fmt.Sprintf("%dh+", int(d.Hours()))
+		default:
+			return fmt.Sprintf("%dd+", int(d.Hours())/24)
+		}
+	}
 	switch {
 	case d < time.Minute:
 		return fmt.Sprintf("%ds", int(d.Seconds()))

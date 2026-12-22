@@ -112,8 +112,10 @@ func Handle(harnessName, event string, data []byte, dir string) error {
 		Reason:     cls.reason,
 		Event:      ev,
 		PromptKind: cls.promptKind,
-		Ended:      cls.ended,
-		At:         time.Now(),
+
+		NotificationType: clean(p.NotificationType, 40),
+		Ended:            cls.ended,
+		At:               time.Now(),
 	}
 	e.PID, e.StartTicks = agentProcess()
 

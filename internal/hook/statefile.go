@@ -105,6 +105,11 @@ type Entry struct {
 	// screen-scraped block say the same word.
 	PromptKind string `json:"prompt_kind,omitempty"`
 
+	// NotificationType is the payload's notification_type on a Notification
+	// event. It tells a permission dialog, which the screen can show was
+	// answered, from a report such as agent_needs_input, which it cannot.
+	NotificationType string `json:"notification_type,omitempty"`
+
 	// Ended records a terminal event (SessionEnd). An ended session is not a
 	// fleet member and is never reported by Source, however fresh its file.
 	Ended bool `json:"ended,omitempty"`

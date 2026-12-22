@@ -180,6 +180,7 @@ func main() {
 			// Partial results are still worth printing — that is the Source contract.
 			fmt.Fprintf(os.Stderr, "hv: scan incomplete: %v\n", err)
 		}
+		nameOwned(ctx, items, screens)
 		if *asJSON {
 			if err := emitJSON(items); err != nil {
 				fatal(err)
@@ -402,6 +403,34 @@ func scan(ctx context.Context, srcs []fleet.Source) ([]rank.Item, error) {
 	}
 
 	return rank.Inbox(merged, time.Now()), errors.Join(errs...)
+}
+
+// nameOwned gives every agent in an hv pane its hv name, as the Console and
+// `hv status` do. The scan can only offer the title Claude Code gave the
+// conversation, which is not a name any other hv command accepts. Matched by
+// the pane's process id, as paneScreen is. A Manager that cannot answer leaves
+// the names as they were.
+func nameOwned(ctx context.Context, items []rank.Item, mgr session.Manager) {
+	if mgr == nil {
+		return
+	}
+	list, err := mgr.List(ctx)
+	if err != nil {
+		return
+	}
+	names := map[int]string{}
+	for _, in := range list {
+		for _, p := range in.Panes {
+			if p.Pid > 0 && !p.Exited && in.Name != "" {
+				names[p.Pid] = in.Name
+			}
+		}
+	}
+	for i := range items {
+		if n, ok := names[items[i].Session.PID]; ok {
+			items[i].Session.Name = n
+		}
+	}
 }
 
 type jsonItem struct {

@@ -57,7 +57,7 @@ func Inbox(sessions []fleet.Session, now time.Time) []Item {
 			Session: s,
 			Bucket:  b,
 			Score:   scoreFor(b, st, age),
-			Why:     why(s, age),
+			Why:     why(s, age, now),
 		})
 	}
 
