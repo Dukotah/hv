@@ -102,9 +102,10 @@ func TestNudger(t *testing.T) {
 		}
 		return fail
 	}
-	n, mode := &nudger{}, overseer.Semi
+	n, mode, clock := &nudger{}, overseer.Semi, time.Now()
 	step := func(list ...agentapi.Agent) {
-		n.step(context.Background(), list, time.Now(), mode, send)
+		clock = clock.Add(2 * time.Second) // the daemon's poll; Windows' own clock may not move between steps
+		n.step(context.Background(), list, clock, clock, mode, send)
 	}
 	step(api)
 	if len(sent) != 0 {

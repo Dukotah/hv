@@ -300,7 +300,7 @@ const maxPending = 20
 
 type sendFunc func(ctx context.Context, ref, text string) error
 
-func (n *nudger) step(ctx context.Context, agents []agentapi.Agent, started time.Time, mode overseer.Mode, send sendFunc) {
+func (n *nudger) step(ctx context.Context, agents []agentapi.Agent, started, now time.Time, mode overseer.Mode, send sendFunc) {
 	var ov *agentapi.Agent
 	others := make([]agentapi.Agent, 0, len(agents))
 	for i := range agents {
@@ -317,7 +317,7 @@ func (n *nudger) step(ctx context.Context, agents []agentapi.Agent, started time
 		return
 	}
 	var ns []notify.Notification
-	n.mem, ns = notify.Decide(n.mem, agentObservations(others), time.Now(), notify.Policy{
+	n.mem, ns = notify.Decide(n.mem, agentObservations(others), now, notify.Policy{
 		Finished: true, PollStartedAt: started,
 		// No rate limit: Decide drops what it holds back, and an agent's
 		// second question matters as much as its first.

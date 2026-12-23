@@ -92,7 +92,7 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		srv.RecordPaneStates(paneReadings(agents), time.Now()) // heldstates.go
 
 		nctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		nudge.step(nctx, agents, started, overseerMode(), func(ctx context.Context, ref, text string) error {
+		nudge.step(nctx, agents, started, time.Now(), overseerMode(), func(ctx context.Context, ref, text string) error {
 			_, err := api.Send(ctx, ref, text, agentapi.SendOptions{})
 			return err
 		})
