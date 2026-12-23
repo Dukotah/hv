@@ -260,8 +260,8 @@ goes; default `$TMPDIR/hv-<uid>/hv.sock`, mode `0600` in a `0700` directory).
 ## The overseer
 
 `hv overseer` opens an agent whose job is the other agents. It sees every chat on
-the machine (`hv usage` shows the same list), says what needs you, and gives
-agents in hv the work you ask it to. hv types a line beginning `[hv]` into it when
+the machine (`hv usage` shows the same list), says what needs you, and starts
+agents for the work you give it. hv types a line beginning `[hv]` into it when
 an agent finishes or starts waiting, so it need not poll; it never types over a
 draft of yours. There is one overseer at a time, and `hv overseer` again reopens it.
 
@@ -282,7 +282,8 @@ tries, with no restart. A mode hv cannot read counts as `watch`.
   Choosing "don't ask again" in Claude's prompt does not loosen a mode.
 - The mode limits the overseer, not the agents it gives work to. An agent with a
   shell can run any `hv` command you can, `hv overseer mode` included.
-- It can only watch chats in windows hv did not start.
+- It acts only on agents it started itself. Your own sessions, in hv or in any
+  other window, it can look at and never type into or stop, whatever the mode.
 - An agent it starts runs your configured command, so with "skip permission
   prompts" on, that agent runs without prompts too.
 - Permission prompts stay yours. hv's `auto` would let the overseer answer

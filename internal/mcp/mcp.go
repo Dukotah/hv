@@ -49,6 +49,8 @@ type Server struct {
 	// Guard, when set, may refuse a call before it runs: its error is the
 	// tool's result.
 	Guard func(ctx context.Context, tool string, args json.RawMessage) error
+	// Started, when set, is told of each agent start_agent has created.
+	Started func(agentapi.Agent) error
 	// Chats lists every agent chat on the machine as a JSON document, with how
 	// many there are. nil leaves list_chats answering that it cannot.
 	Chats   func(ctx context.Context) (doc json.RawMessage, n int, err error)

@@ -16,6 +16,7 @@ from conventional-commit messages.
 - `hv overseer`: an agent that looks after the other agents. It sees every chat
   on the machine, tells you when one finishes or needs you, and hands out the
   work you give it. Its only tools are hv's; it has no shell and no file access.
+  It acts only on agents it started: your own sessions it can look at, not touch.
 - Four overseer modes, for how much it may do unasked: `watch`, `cautious`,
   `semi` (the default) and `auto`. Switch with `hv overseer mode <mode>` or in
   the Console's settings (`,`), while it runs. hv enforces the mode in code, in

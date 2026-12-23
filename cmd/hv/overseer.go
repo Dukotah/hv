@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/Dukotah/hv/internal/agentapi"
+	"github.com/Dukotah/hv/internal/atomicio"
 	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/notify"
@@ -168,7 +169,7 @@ func runOverseerMode(args []string, w io.Writer) int {
 // call on stdin and does what it answers. If it fails to answer, Claude Code
 // falls back to asking the person, because the overseer runs with permission
 // prompts on.
-func runOverseerGate(in io.Reader, out io.Writer, mode overseer.Mode) int {
+func runOverseerGate(in io.Reader, out io.Writer, mode overseer.Mode, mayTouch func(context.Context, string, json.RawMessage) error) int {
 	var call struct {
 		Tool  string          `json:"tool_name"`
 		Input json.RawMessage `json:"tool_input"`
@@ -179,6 +180,14 @@ func runOverseerGate(in io.Reader, out io.Writer, mode overseer.Mode) int {
 		tool = "" // some other server's list_agents is not ours
 	}
 	d, why := overseer.Decide(mode, tool, call.Input)
+	if d != overseer.Deny {
+		// Refused here too, so nobody is asked to OK what cannot happen.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := mayTouch(ctx, tool, call.Input); err != nil {
+			d, why = overseer.Deny, err.Error()
+		}
+		cancel()
+	}
 	_ = json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PreToolUse", "permissionDecision": d, "permissionDecisionReason": "hv: " + why,
 	}})
@@ -192,6 +201,13 @@ func overseerGuard(ctx context.Context, tool string, args json.RawMessage) error
 	if d, why := overseer.Decide(overseerMode(), tool, args); d == overseer.Deny {
 		return fmt.Errorf("refused: %s", why)
 	}
+	return overseerMayTouch(ctx, tool, args)
+}
+
+// overseerMayTouch refuses anything done to an agent the overseer did not
+// start itself. Every other session is a person's, in every mode, and what
+// cannot be checked is refused.
+func overseerMayTouch(ctx context.Context, tool string, args json.RawMessage) error {
 	if tool != "send_to_agent" && tool != "stop_agent" {
 		return nil
 	}
@@ -199,21 +215,74 @@ func overseerGuard(ctx context.Context, tool string, args json.RawMessage) error
 		Agent string `json:"agent"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
-		return nil // the tool itself reports bad arguments, and does nothing
+		return fmt.Errorf("refused: unreadable arguments: %w", err)
 	}
 	c, err := dialDaemon(ctx)
 	if err != nil {
-		return nil // no daemon: the tool says so
+		return err
 	}
 	defer func() { _ = c.Close() }()
 	list, err := c.ListSessions(ctx)
 	if err != nil {
 		return err
 	}
-	if s, err := agentapi.Resolve(list, a.Agent); err == nil && isOverseer(s) {
-		return errors.New("refused: that is you, the overseer")
+	s, err := agentapi.Resolve(list, a.Agent)
+	if err != nil {
+		return err
 	}
-	return nil
+	if len(s.Panes) == 1 && !isOverseer(s) {
+		for _, x := range startedAgents() {
+			if x.ID == s.ID && x.PID == s.Panes[0].PID && x.PID != 0 {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("refused: you did not start %s, so it is the person's: you may look at it, never act on it", s.ID)
+}
+
+// startedAgent is an agent the overseer started. The process is part of it:
+// session ids are used again after a daemon restart, and an agent that was
+// restarted or restored since is the person's.
+type startedAgent struct {
+	ID  string `json:"id"`
+	PID int    `json:"pid"`
+}
+
+// maxStarted bounds the record; the oldest fall off and become look-only.
+const maxStarted = 200
+
+func startedPath() (string, error) {
+	dir, err := overseerDir()
+	return filepath.Join(dir, "started.json"), err
+}
+
+func startedAgents() []startedAgent {
+	path, err := startedPath()
+	if err != nil {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var out []startedAgent
+	if json.Unmarshal(b, &out) != nil {
+		return nil
+	}
+	return out
+}
+
+func recordStarted(a agentapi.Agent) error {
+	path, err := startedPath()
+	if err != nil {
+		return err
+	}
+	list := append(startedAgents(), startedAgent{ID: a.ID, PID: a.PID})
+	b, err := json.Marshal(list[max(0, len(list)-maxStarted):])
+	if err != nil {
+		return err
+	}
+	return atomicio.WriteFile(path, b, 0o600)
 }
 
 // nudger tells the overseer when another agent finishes or starts waiting, so

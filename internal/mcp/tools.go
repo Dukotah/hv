@@ -454,6 +454,11 @@ func runStart(ctx context.Context, s *Server, args json.RawMessage, _ func(strin
 	if err != nil {
 		return errorResult(err)
 	}
+	if s.Started != nil {
+		if err := s.Started(res.Agent); err != nil {
+			s.logf("recording %s: %v", res.Agent.ID, err)
+		}
+	}
 	summary := fmt.Sprintf("Started %s (%s) in %s.", res.Agent.Name, res.Agent.ID, res.Agent.CWD)
 	switch {
 	case res.PromptSent:

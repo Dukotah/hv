@@ -100,7 +100,7 @@ func main() {
 		case "overseer":
 			os.Exit(runOverseer(os.Args[2:]))
 		case "overseer-gate":
-			os.Exit(runOverseerGate(os.Stdin, os.Stdout, overseerMode()))
+			os.Exit(runOverseerGate(os.Stdin, os.Stdout, overseerMode(), overseerMayTouch))
 		case "mcp":
 			os.Exit(runMCP(os.Args[2:]))
 		case "completion":

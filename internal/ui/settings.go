@@ -72,7 +72,7 @@ var settings = []setting{
 		name: "Overseer mode",
 		help: "What `hv overseer`, the agent that looks after the others, may do unasked. watch: only look. cautious: ask you before every action. " +
 			"semi: give tasks and start agents, ask before stopping one or answering its menus. auto: all of that unasked. Claude leaves permission prompts to you in every mode. " +
-			"Applies to the next thing it tries.",
+			"It never touches sessions you started. Applies to the next thing it tries.",
 		value: func(c config.Config) string { m, _ := overseer.Parse(c.OverseerMode); return string(m) },
 		flip:  func(c *config.Config) { m, _ := overseer.Parse(c.OverseerMode); c.OverseerMode = string(m.Next()) },
 	},

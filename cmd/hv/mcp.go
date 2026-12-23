@@ -33,6 +33,7 @@ func runMCP(args []string) int {
 	}
 	if *asOverseer {
 		srv.Guard = overseerGuard
+		srv.Started = recordStarted
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

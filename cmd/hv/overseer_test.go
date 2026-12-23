@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -18,7 +19,12 @@ import (
 func gate(t *testing.T, mode overseer.Mode, in string) string {
 	t.Helper()
 	var b bytes.Buffer
-	if code := runOverseerGate(strings.NewReader(in), &b, mode); code != 0 {
+	if code := runOverseerGate(strings.NewReader(in), &b, mode, func(_ context.Context, _ string, args json.RawMessage) error {
+		if strings.Contains(string(args), "mine") {
+			return errors.New("refused")
+		}
+		return nil
+	}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	for _, d := range []string{"allow", "ask", "deny"} {
@@ -39,6 +45,9 @@ func TestOverseerGate(t *testing.T) {
 		{overseer.Auto, `{"tool_name":"mcp__hv__stop_agent","tool_input":{"agent":"a"}}`, "allow"},
 		{overseer.Watch, `{"tool_name":"mcp__hv__send_to_agent","tool_input":{"agent":"a","text":"x"}}`, "deny"},
 		{overseer.Watch, `{"tool_name":"mcp__hv__list_chats","tool_input":{}}`, "allow"},
+		// A person's own session, whatever the mode.
+		{overseer.Auto, `{"tool_name":"mcp__hv__stop_agent","tool_input":{"agent":"mine"}}`, "deny"},
+		{overseer.Semi, `{"tool_name":"mcp__hv__send_to_agent","tool_input":{"agent":"mine","text":"x"}}`, "deny"},
 		// Not hv's tools, whatever they are called, and no input at all.
 		{overseer.Auto, `{"tool_name":"mcp__other__list_agents","tool_input":{}}`, "ask"},
 		{overseer.Auto, `{"tool_name":"Bash","tool_input":{"command":"hv kill a"}}`, "ask"},
