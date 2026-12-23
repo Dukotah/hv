@@ -70,6 +70,11 @@ field pair (`heldState`/`heldSince`).
   carried, not inferred (#52).
 - Shell completions for PowerShell, bash, zsh and fish (#51).
 
+### v0.3.0 — the overseer (released 2026-12-22)
+
+`hv overseer`, an agent that looks after the others under a mode hv enforces and
+never touches sessions a person started, and `hv usage`. See the changelog.
+
 ### v0.2.1 — true times (released 2026-12-22)
 
 - No duration is claimed for a state hv did not see begin.

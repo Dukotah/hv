@@ -11,6 +11,12 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+An agent that looks after the others. No protocol changes; the daemon must be
+from this version for the overseer to hear about events (`hv restart`, which
+stops running agents and brings them back).
+
 ### Added
 
 - `hv overseer`: an agent that looks after the other agents. It sees every chat
@@ -319,7 +325,8 @@ The first public release.
   three platforms, govulncheck, and a cross-compile of every release target.
 - LICENSE (MIT), CONTRIBUTING, SECURITY and issue templates.
 
-[Unreleased]: https://github.com/Dukotah/hv/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Dukotah/hv/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Dukotah/hv/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Dukotah/hv/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Dukotah/hv/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/Dukotah/hv/compare/v0.1.2...v0.1.3
