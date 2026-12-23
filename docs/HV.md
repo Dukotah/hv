@@ -257,6 +257,45 @@ touching the agents the real one is running), `HV_AWAKE_HELPER` (the Windows kee
 `~/.cache/hv/agents`), `XDG_RUNTIME_DIR` (where the daemon's control socket
 goes; default `$TMPDIR/hv-<uid>/hv.sock`, mode `0600` in a `0700` directory).
 
+## The overseer
+
+`hv overseer` opens an agent whose job is the other agents. It sees every chat on
+the machine (`hv usage` shows the same list), says what needs you, and starts
+agents for the work you give it. hv types a line beginning `[hv]` into it when
+an agent finishes or starts waiting, so it need not poll; it never types over a
+draft of yours. There is one overseer at a time, and `hv overseer` again reopens it.
+
+| Mode | Look | Give tasks, start agents | Stop agents, answer their menus |
+| --- | --- | --- | --- |
+| `watch` | yes | never | never |
+| `cautious` | yes | asks you | asks you |
+| `semi` (default) | yes | yes | asks you |
+| `auto` | yes | yes | yes |
+
+`hv overseer mode` shows the mode and `hv overseer mode semi` sets it; so does the
+last row of the Console's settings (`,`). A change applies to the next thing it
+tries, with no restart. A mode hv cannot read counts as `watch`.
+
+- hv decides, not the model: a hook answers before every call, and the MCP server
+  refuses again what the mode never allows. The overseer has no shell and no file
+  tools, and your own allow-lists and skip-permissions setting do not reach it.
+  Choosing "don't ask again" in Claude's prompt does not loosen a mode.
+- The mode limits the overseer, not the agents it gives work to. An agent with a
+  shell can run any `hv` command you can, `hv overseer mode` included.
+- It acts only on agents it started itself. Your own sessions, in hv or in any
+  other window, it can look at and never type into or stop, whatever the mode.
+- An agent it starts runs your configured command, so with "skip permission
+  prompts" on, that agent runs without prompts too.
+- Permission prompts stay yours. hv's `auto` would let the overseer answer
+  one, but Claude itself declines to approve another agent's permission prompt:
+  it tells you what is asked and what it would answer. For agents that should not
+  stop to ask, start them in a permission mode of their own that you trust.
+- It reads other agents' screens, and a screen can hold text somebody else wrote.
+  Keep that in mind before choosing `auto`.
+- It is a Claude chat, so each `[hv]` line costs a short turn. `-model` picks a
+  smaller model for it.
+- It needs a daemon from the same version: after updating hv, `hv restart` once.
+
 Scripting and agent orchestration — `hv status`, `hv peek`, `hv send`, `hv wait` and the `hv mcp` server — are documented in [AGENT-API.md](AGENT-API.md).
 
 If a pane write stalls for 10 seconds, `hv send` reports `pane_write_timeout` and exits non-zero. Input may still arrive. Check the pane before sending again; hv never retries the write.

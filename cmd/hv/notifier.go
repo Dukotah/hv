@@ -10,6 +10,7 @@ import (
 	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/notify"
+	"github.com/Dukotah/hv/internal/overseer"
 )
 
 // Who notifies.
@@ -41,6 +42,7 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		mem       notify.Memory
 		warnedCfg bool
 		cfg       config.Config
+		nudge     nudger
 		health    = &notify.Health{Path: notify.StatusPath(), Log: log, By: "daemon"}
 	)
 	defer func() {
@@ -89,6 +91,13 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		}
 		srv.RecordPaneStates(paneReadings(agents), time.Now()) // heldstates.go
 
+		nctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		nudge.step(nctx, agents, started, time.Now(), overseerMode(), func(ctx context.Context, ref, text string) error {
+			_, err := api.Send(ctx, ref, text, agentapi.SendOptions{})
+			return err
+		})
+		cancel()
+
 		var ns []notify.Notification
 		mem, ns = notify.Decide(mem, agentObservations(agents), time.Now(),
 			notify.Policy{Finished: cfg.NotifiesFinished(), PollStartedAt: started})
@@ -126,6 +135,9 @@ func agentObservations(agents []agentapi.Agent) []notify.Observation {
 }
 
 func agentStatus(a agentapi.Agent) notify.Status {
+	if overseer.Is(a.Command) && a.Bucket == agentapi.BucketFinished {
+		return notify.StatusOther // it ends a turn each time it is told something
+	}
 	switch a.Bucket {
 	case agentapi.BucketWaiting:
 		return notify.StatusWaiting

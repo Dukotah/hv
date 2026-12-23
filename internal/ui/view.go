@@ -10,6 +10,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/rank"
+	"github.com/Dukotah/hv/internal/usage"
 )
 
 // bucketOrder is rank's documented significance order, repeated here only so the
@@ -553,6 +554,7 @@ func (m *model) renderPreview(width, height int) string {
 			head = append(head, bucketStyle(it.Bucket).Render(l))
 		}
 	}
+	head = append(head, m.usageLines(s.ID, width)...)
 	head = append(head, "")
 	head = append(head, m.answerLines(it, width)...)
 
@@ -595,6 +597,23 @@ func (m *model) renderPreview(width, height int) string {
 	}
 
 	return block(append(head, bodyLines...), width, height)
+}
+
+// usageLines is what the chat has used, and a warning when it is making the
+// same tool call over and over. Nothing when its usage could not be read.
+func (m *model) usageLines(id string, width int) []string {
+	u, ok := m.usage[id]
+	if !ok {
+		return nil
+	}
+	text := fmt.Sprintf("%s new tokens · %s written · %s in 5m",
+		usage.Short(u.Tokens.New()), usage.Short(u.Tokens.Output), usage.Short(u.Recent))
+	out := []string{styDim.Render(truncate(text, width))}
+	if u.Repeats > 0 {
+		warn := fmt.Sprintf("may be stuck: same %s call %d times in a row", u.RepeatTool, u.Repeats)
+		out = append(out, styErr.Render(truncate(warn, width)))
+	}
+	return out
 }
 
 // renderHelp is the `?` overlay. Every row comes from keys.go's `bindings`, the

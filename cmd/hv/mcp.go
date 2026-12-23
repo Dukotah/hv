@@ -21,13 +21,19 @@ import (
 // stdout carries protocol messages only; every diagnostic goes to stderr.
 func runMCP(args []string) int {
 	fs := newFlagSet("mcp")
+	asOverseer := fs.Bool("overseer", false, "keep to the overseer's mode (`hv overseer` sets this)")
 	if code, done := parseFlags(fs, args); done {
 		return code
 	}
 	srv := &mcp.Server{
 		Open:    mcpOpener,
+		Chats:   mcpChats,
 		Version: daemonClientVersion(),
 		Log:     os.Stderr,
+	}
+	if *asOverseer {
+		srv.Guard = overseerGuard
+		srv.Started = recordStarted
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

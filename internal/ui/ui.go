@@ -22,6 +22,7 @@ package ui
 
 import (
 	"log/slog"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -30,6 +31,7 @@ import (
 	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/roster"
 	"github.com/Dukotah/hv/internal/session"
+	"github.com/Dukotah/hv/internal/usage"
 )
 
 // Options wires the console to its collaborators. Everything is an interface so the
@@ -57,6 +59,9 @@ type Options struct {
 	// instead of the Inbox. This is `hv attach <id>`.
 	Session session.ID
 
+	// Usage returns what a session's chat has used, or nil when that cannot be
+	// read. nil shows no usage. It is called from the scan, never while drawing.
+	Usage func(s fleet.Session, now time.Time) *usage.Report
 	// ProjectRoots is where the project picker (`o`) looks for repositories.
 	ProjectRoots []string
 	// PaneCommand is what a new hv pane runs; empty keeps the built-in default.

@@ -45,7 +45,15 @@ type Opener func(ctx context.Context, start bool) (api *agentapi.API, release fu
 
 // Server is one MCP session over a pair of streams.
 type Server struct {
-	Open    Opener
+	Open Opener
+	// Guard, when set, may refuse a call before it runs: its error is the
+	// tool's result.
+	Guard func(ctx context.Context, tool string, args json.RawMessage) error
+	// Started, when set, is told of each agent start_agent has created.
+	Started func(agentapi.Agent) error
+	// Chats lists every agent chat on the machine as a JSON document, with how
+	// many there are. nil leaves list_chats answering that it cannot.
+	Chats   func(ctx context.Context) (doc json.RawMessage, n int, err error)
 	Version string    // reported as serverInfo.version
 	Log     io.Writer // diagnostics; nil discards
 
@@ -354,6 +362,11 @@ func (s *Server) call(ctx context.Context, t tool, args json.RawMessage, progres
 	}()
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage("{}")
+	}
+	if s.Guard != nil {
+		if err := s.Guard(ctx, t.Name, args); err != nil {
+			return errorResult(err)
+		}
 	}
 	return t.run(ctx, s, args, progress)
 }

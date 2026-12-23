@@ -75,6 +75,9 @@ type Config struct {
 	// NotifyFinished also notifies when a working agent finishes its turn.
 	// Absent means on: see [Config.NotifiesFinished].
 	NotifyFinished *bool `json:"notify_finished,omitempty"`
+	// OverseerMode is what `hv overseer` may do unasked: "watch", "cautious",
+	// "semi" or "auto". Empty means semi. See internal/overseer.
+	OverseerMode string `json:"overseer_mode,omitempty"`
 }
 
 // NotifyEnv overrides the file's "notify" for one shell.

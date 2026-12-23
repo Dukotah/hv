@@ -8,6 +8,7 @@ import (
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/rank"
 	"github.com/Dukotah/hv/internal/session"
+	"github.com/Dukotah/hv/internal/usage"
 )
 
 // scanTimeout bounds one poll. A source that hangs must not freeze the console,
@@ -23,6 +24,7 @@ type scanResult struct {
 	Items []rank.Item
 	Count map[rank.Bucket]int
 	Err   error
+	Usage map[string]usage.Report // by session id; nil when not read
 }
 
 // scanOnce walks every source, merges by ID, and ranks.

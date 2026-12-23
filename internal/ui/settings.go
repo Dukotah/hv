@@ -8,6 +8,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/notify"
+	"github.com/Dukotah/hv/internal/overseer"
 )
 
 // The settings screen: `,` in the Console.
@@ -21,6 +22,8 @@ type setting struct {
 	help string
 	get  func(config.Config) bool
 	flip func(*config.Config)
+	// value, when set, is shown instead of a tick box: a choice of several.
+	value func(config.Config) string
 }
 
 var settings = []setting{
@@ -64,6 +67,14 @@ var settings = []setting{
 		help: "Also notify when a working agent finishes its turn and is ready for the next task, not only when it asks you something.",
 		get:  func(c config.Config) bool { return c.NotifiesFinished() },
 		flip: func(c *config.Config) { v := !c.NotifiesFinished(); c.NotifyFinished = &v },
+	},
+	{
+		name: "Overseer mode",
+		help: "What `hv overseer`, the agent that looks after the others, may do unasked. watch: only look. cautious: ask you before every action. " +
+			"semi: give tasks and start agents, ask before stopping one or answering its menus. auto: all of that unasked. Claude leaves permission prompts to you in every mode. " +
+			"It never touches sessions you started. Applies to the next thing it tries.",
+		value: func(c config.Config) string { m, _ := overseer.Parse(c.OverseerMode); return string(m) },
+		flip:  func(c *config.Config) { m, _ := overseer.Parse(c.OverseerMode); c.OverseerMode = string(m.Next()) },
 	},
 }
 
@@ -128,15 +139,18 @@ const settingsRowY = 2
 func (m *model) renderSettings(width, height int) string {
 	out := []string{styTitle.Render(truncate("settings", width)), ""}
 	for i, s := range settings {
-		box := "[ ]"
-		if s.get(m.cfg) {
+		box, name := "[ ]", s.name
+		switch {
+		case s.value != nil:
+			box, name = " ◆ ", s.name+": "+s.value(m.cfg)
+		case s.get(m.cfg):
 			box = "[x]"
 		}
 		cursor := "  "
 		if i == m.setIdx {
 			cursor = "▶ "
 		}
-		text := truncate(fmt.Sprintf("%s %s", box, s.name), width-2)
+		text := truncate(fmt.Sprintf("%s %s", box, name), width-2)
 		if i == m.setIdx {
 			out = append(out, styCursor.Render(cursor)+styText.Bold(true).Render(text))
 		} else {

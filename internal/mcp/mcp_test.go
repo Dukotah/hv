@@ -184,7 +184,7 @@ func TestProtocolHandshakeAndToolList(t *testing.T) {
 
 	id = c.request("tools/list", nil)
 	list := c.response(id, 5*time.Second)["result"].(map[string]any)["tools"].([]any)
-	want := map[string]bool{"list_agents": false, "agent_status": false, "peek_agent": false, "send_to_agent": false, "wait_for_agent": false, "start_agent": false, "stop_agent": false}
+	want := map[string]bool{"list_agents": false, "list_chats": false, "agent_status": false, "peek_agent": false, "send_to_agent": false, "wait_for_agent": false, "start_agent": false, "stop_agent": false}
 	for _, raw := range list {
 		tl := raw.(map[string]any)
 		name := tl["name"].(string)

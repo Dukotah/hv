@@ -11,6 +11,23 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+### Added
+
+- `hv overseer`: an agent that looks after the other agents. It sees every chat
+  on the machine, tells you when one finishes or needs you, and hands out the
+  work you give it. Its only tools are hv's; it has no shell and no file access.
+  It acts only on agents it started: your own sessions it can look at, not touch.
+- Four overseer modes, for how much it may do unasked: `watch`, `cautious`,
+  `semi` (the default) and `auto`. Switch with `hv overseer mode <mode>` or in
+  the Console's settings (`,`), while it runs. hv enforces the mode in code, in
+  a hook before each call and again in the MCP server.
+- `hv usage [-json]`: the tokens every Claude Code chat on the machine has used,
+  including chats in windows hv did not start and their subagents, with what the
+  last five minutes cost. The Console shows the same for the selected agent.
+- A warning when a chat makes the same tool call six or more times in a row.
+- `hv mcp` has a `list_chats` tool, so an agent that manages the others can see
+  every chat on the machine and not only the ones in hv panes.
+
 ## [0.2.1] - 2026-12-22
 
 Fixes to things hv said that were not so. No protocol changes.

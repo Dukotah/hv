@@ -8,7 +8,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Dukotah/hv/internal/config"
+	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/notify"
+	"github.com/Dukotah/hv/internal/overseer"
 	"github.com/Dukotah/hv/internal/rank"
 )
 
@@ -118,6 +120,9 @@ func (m *model) notifyObservations() []notify.Observation {
 	out := make([]notify.Observation, 0, len(m.items))
 	for _, it := range m.items {
 		o := notify.Observation{ID: it.Session.ID, Name: m.label(it.Session), Why: it.Why, Status: bucketStatus(it.Bucket), CompletedPromptAt: it.Session.CompletedPromptAt}
+		if o.Status == notify.StatusFinished && m.isOverseer(it.Session) {
+			o.Status = notify.StatusOther // it ends a turn each time it is told something
+		}
 		if fg != "" {
 			if sid, ok := m.ownedSession(it.Session); ok && string(sid) == fg {
 				o.Foreground = true
@@ -126,6 +131,20 @@ func (m *model) notifyObservations() []notify.Observation {
 		out = append(out, o)
 	}
 	return out
+}
+
+// isOverseer reports whether s is the overseer's row.
+func (m *model) isOverseer(s fleet.Session) bool {
+	sid, ok := m.ownedSession(s)
+	if !ok {
+		return false
+	}
+	for _, in := range m.sessions {
+		if in.ID == sid {
+			return len(in.Panes) > 0 && overseer.Is(in.Panes[0].Command)
+		}
+	}
+	return false
 }
 
 // notifyHas reports whether the effective mode includes desktop

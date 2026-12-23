@@ -70,6 +70,7 @@ hv                  # the Console: every agent, and which are waiting on you
 hv open myproject   # the agent in that repo — started if it is not running
 hv new -agent codex # start any supported agent CLI in a daemon-owned pane
 hv ls               # what hv is running
+hv overseer         # an agent that looks after the others (hv overseer mode)
 hv hooks install    # optional: Claude Code reports its exact state
 ```
 
@@ -92,6 +93,9 @@ between agents, `alt+g` shows the grid and `alt+0` goes back to the list.
 - **Tells you when you are needed.** A desktop notification when an agent starts
   waiting on you or finishes, even with hv closed (`"notify"` in the config:
   `off`, `bell`, `desktop`, `both`). Whoever has waited longest is listed first.
+- **An overseer, on a leash you choose.** `hv overseer` is an agent that watches
+  the others, tells you what needs you and hands out work. Four modes set what it
+  may do unasked, from `watch` to `auto`, and hv enforces them, not the prompt.
 - **Exited is not the end.** A dead agent says how it ended (`finished: exit 0`,
   `failed: exit 3`); press `r` on it to start it again in the same folder.
 - **Projects, not paths.** `hv open api` finds the repo, and either takes you to
