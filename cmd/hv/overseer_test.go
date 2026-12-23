@@ -85,15 +85,17 @@ func TestNudger(t *testing.T) {
 	api := agentapi.Agent{ID: "s1", PID: 1, Name: "api\x1b", Command: []string{"claude"}, Bucket: agentapi.BucketWorking}
 	var sent []string
 	var fail error
+	tries := 0
 	send := func(_ context.Context, ref, text string) error {
+		tries++
 		if fail == nil {
 			sent = append(sent, ref+" "+text)
 		}
 		return fail
 	}
-	n := &nudger{}
+	n, mode := &nudger{}, overseer.Semi
 	step := func(list ...agentapi.Agent) {
-		n.step(context.Background(), list, time.Now(), overseer.Semi, send)
+		n.step(context.Background(), list, time.Now(), mode, send)
 	}
 	step(api)
 	if len(sent) != 0 {
@@ -120,14 +122,23 @@ func TestNudger(t *testing.T) {
 	if len(sent) != 2 || sent[1] != "s9 [hv] api  finished" {
 		t.Fatalf("news = %q", sent)
 	}
+	mode = overseer.Auto
+	step(api, ov)
+	step(api, ov)
+	if len(sent) != 3 || !strings.Contains(sent[2], "[hv] your mode is now auto") {
+		t.Fatalf("mode change = %q", sent)
+	}
 	// A failure that may have typed it is not repeated.
 	api.Bucket = agentapi.BucketWaiting
-	n.mem = nudger{}.mem
 	fail = errors.New("write failed")
+	before := tries
 	step(api, ov)
+	if tries != before+1 {
+		t.Fatal("a second event from the same agent was dropped")
+	}
 	fail = nil
 	step(api, ov)
-	if len(sent) != 2 {
+	if len(sent) != 3 {
 		t.Fatalf("delivered twice: %q", sent)
 	}
 }

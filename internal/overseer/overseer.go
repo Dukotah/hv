@@ -48,9 +48,9 @@ func (m Mode) Describe() string {
 	case Cautious:
 		return "asks you before every action"
 	case Semi:
-		return "gives tasks and starts agents; asks before stopping one or answering its prompts"
+		return "gives tasks and starts agents; asks before stopping one or answering its menus"
 	case Auto:
-		return "does everything unasked, including approving prompts and stopping agents"
+		return "does all of that unasked, stopping agents and answering their menus included"
 	}
 	return ""
 }
@@ -122,7 +122,7 @@ func Decide(m Mode, tool string, args json.RawMessage) (Decision, string) {
 		return Allow, "overseer mode is auto"
 	case Semi:
 		if serious {
-			return Ask, "overseer mode is semi: stopping an agent, or answering its prompt, needs your OK"
+			return Ask, "overseer mode is semi: stopping an agent, or answering its menu, needs your OK"
 		}
 		return Allow, "overseer mode is semi"
 	case Cautious:

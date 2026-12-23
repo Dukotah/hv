@@ -222,6 +222,7 @@ func overseerGuard(ctx context.Context, tool string, args json.RawMessage) error
 type nudger struct {
 	mem     notify.Memory
 	pid     int // the overseer last seen; a new one is greeted
+	mode    overseer.Mode
 	pending []string
 }
 
@@ -247,10 +248,19 @@ func (n *nudger) step(ctx context.Context, agents []agentapi.Agent, started time
 		return
 	}
 	var ns []notify.Notification
-	n.mem, ns = notify.Decide(n.mem, agentObservations(others), time.Now(), notify.Policy{Finished: true, PollStartedAt: started})
+	n.mem, ns = notify.Decide(n.mem, agentObservations(others), time.Now(), notify.Policy{
+		Finished: true, PollStartedAt: started,
+		// No rate limit: Decide drops what it holds back, and an agent's
+		// second question matters as much as its first.
+		Window: time.Nanosecond,
+	})
 	if ov.PID != n.pid {
 		// The greeting asks for a look at everything, which covers ns.
-		n.pid, n.pending, ns = ov.PID, []string{fmt.Sprintf("you have just started, in %s mode (it %s). Look over every chat and say what needs me.", mode, mode.Describe())}, nil
+		n.pid, n.mode, n.pending, ns = ov.PID, mode, []string{fmt.Sprintf("you have just started, in %s mode (it %s). Look over every chat and say what needs me.", mode, mode.Describe())}, nil
+	}
+	if mode != n.mode {
+		n.mode = mode
+		n.pending = append(n.pending, fmt.Sprintf("your mode is now %s (it %s)", mode, mode.Describe()))
 	}
 	for _, x := range ns {
 		n.pending = append(n.pending, plain(x.Title()))

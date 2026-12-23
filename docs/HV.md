@@ -265,7 +265,7 @@ agents in hv the work you ask it to. hv types a line beginning `[hv]` into it wh
 an agent finishes or starts waiting, so it need not poll; it never types over a
 draft of yours. There is one overseer at a time, and `hv overseer` again reopens it.
 
-| Mode | Look | Give tasks, start agents | Stop agents, answer their prompts |
+| Mode | Look | Give tasks, start agents | Stop agents, answer their menus |
 | --- | --- | --- | --- |
 | `watch` | yes | never | never |
 | `cautious` | yes | asks you | asks you |
@@ -280,12 +280,17 @@ tries, with no restart. A mode hv cannot read counts as `watch`.
   refuses again what the mode never allows. The overseer has no shell and no file
   tools, and your own allow-lists and skip-permissions setting do not reach it.
   Choosing "don't ask again" in Claude's prompt does not loosen a mode.
+- The mode limits the overseer, not the agents it gives work to. An agent with a
+  shell can run any `hv` command you can, `hv overseer mode` included.
 - It can only watch chats in windows hv did not start.
 - An agent it starts runs your configured command, so with "skip permission
   prompts" on, that agent runs without prompts too.
-- In `auto` it approves other agents' prompts after reading their screens, and a
-  screen can hold text somebody else wrote. Use it where you would skip
-  permission prompts anyway.
+- Permission prompts stay yours. hv's `auto` would let the overseer answer
+  one, but Claude itself declines to approve another agent's permission prompt:
+  it tells you what is asked and what it would answer. For agents that should not
+  stop to ask, start them in a permission mode of their own that you trust.
+- It reads other agents' screens, and a screen can hold text somebody else wrote.
+  Keep that in mind before choosing `auto`.
 - It is a Claude chat, so each `[hv]` line costs a short turn. `-model` picks a
   smaller model for it.
 - It needs a daemon from the same version: after updating hv, `hv restart` once.
