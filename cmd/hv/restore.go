@@ -107,3 +107,8 @@ func totalPanes(list []roster.Entry) int {
 	}
 	return n
 }
+
+func isDir(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
