@@ -11,6 +11,17 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+### Added
+
+- `hv doctor [-json]`: one command for when something is off. It checks the
+  daemon (reachable, same build as this `hv`, control socket or pipe private,
+  stale socket), the config file (parses, unknown keys, bad values), Claude
+  Code's hooks, the agent CLIs on `PATH` and their versions, the cache
+  directory, keep-awake, the terminal, WSL and `hv-awake.exe`, notifications,
+  and the restore list, and prints `✓`/`!`/`✗` with a fix for each. Read-only:
+  it never starts, stops, restarts or upgrades a daemon and never edits
+  settings. Exits `1` when any check fails.
+
 ### Changed
 
 - The daemon coalesces change-only events (`pane.state`, `layout`) sent through
