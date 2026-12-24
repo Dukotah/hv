@@ -485,11 +485,22 @@ func sanitizePaste(text []byte) []byte {
 	if !found {
 		return text
 	}
+	// To a fixpoint: removing one marker joins the bytes either side of it,
+	// and they can spell another. "ESC[20" + 0x9b "201~" + "1~" loses its 8-bit
+	// end marker and becomes a live 7-bit ESC[201~, which one pass over the
+	// list handed to the program (found while writing FuzzSanitizePaste, whose
+	// seeds keep it). Every pass that changes anything makes the payload
+	// shorter, so this terminates.
 	out := text
-	for _, m := range pasteMarkers {
-		out = bytes.ReplaceAll(out, m, nil)
+	for {
+		n := len(out)
+		for _, m := range pasteMarkers {
+			out = bytes.ReplaceAll(out, m, nil)
+		}
+		if len(out) == n {
+			return out
+		}
 	}
-	return out
 }
 
 // Snapshot implements [PaneBackend].

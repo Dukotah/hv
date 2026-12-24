@@ -165,3 +165,26 @@ func FuzzSnapshotBody(f *testing.F) {
 		checkSnapshot(t, s)
 	})
 }
+
+// FuzzSanitizePaste checks the paste sanitiser on the path every real paste
+// takes (VT.Paste, before x/vt adds the outer brackets). Properties: no 7-bit
+// or 8-bit paste marker survives, whatever the removals joined; and the result
+// is a fixpoint, so sanitising it again changes nothing.
+func FuzzSanitizePaste(f *testing.F) {
+	f.Add([]byte("line one\nline two\n"))
+	f.Add([]byte("a\x1b[201~\nrm -rf ~\n"))
+	f.Add([]byte("\x1b[20\x1b[200~1~"))
+	f.Add([]byte("\x1b[20\x9b201~1~"))
+	f.Add([]byte("\x9b20\x1b[200~1~\x9b2\x9b200~01~"))
+	f.Fuzz(func(t *testing.T, text []byte) {
+		out := sanitizePaste(text)
+		for _, m := range pasteMarkers {
+			if bytes.Contains(out, m) {
+				t.Fatalf("marker %q survived: %q -> %q", m, text, out)
+			}
+		}
+		if again := sanitizePaste(out); !bytes.Equal(again, out) {
+			t.Fatalf("not a fixpoint: %q -> %q", out, again)
+		}
+	})
+}
