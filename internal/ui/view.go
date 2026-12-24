@@ -21,6 +21,7 @@ var bucketOrder = []rank.Bucket{
 	rank.BucketDone,
 	rank.BucketWorking,
 	rank.BucketUnknown,
+	rank.BucketAside,
 }
 
 // Below this, there is no layout worth drawing: the gutter alone is 7 cells and
@@ -722,6 +723,7 @@ func countsLine(counts map[rank.Bucket]int) string {
 		rank.BucketDone:    "ready",
 		rank.BucketWorking: "working",
 		rank.BucketUnknown: "unknown",
+		rank.BucketAside:   "set aside",
 	}
 	parts := make([]string, 0, len(bucketOrder))
 	for _, b := range bucketOrder {

@@ -95,6 +95,10 @@ const (
 	actClear    action = "clearfilter" // drop an active filter
 	actAnswer   action = "answer"      // answer the focused waiting agent's menu
 	actPick     action = "answer.pick" // the option number, after actAnswer
+	actAck      action = "ack"         // set aside until its state changes
+	actSnooze   action = "snooze"      // set aside for snoozeShort
+	// actSnoozeLong sets aside for snoozeLong.
+	actSnoozeLong action = "snooze.long"
 
 	// Text-box intents, shared by modeFilter and modePrompt.
 	actTextRune      action = "text.rune"
@@ -173,6 +177,14 @@ var bindings = []binding{
 	// needs me. alt+w does the same from inside an agent (tabs.go).
 	{keys: []string{"w", "alt+w"}, modes: inList, act: actWaiting,
 		desc: "the agent waiting on you longest"},
+	// Set aside, never hidden: the row moves to the bottom and says why
+	// (aside.go). The same key on a set-aside row puts it back.
+	{keys: []string{"m"}, modes: inList, act: actAck,
+		desc: "seen: set aside until it changes, or put back"},
+	{keys: []string{"z"}, modes: inList, act: actSnooze,
+		desc: "snooze 15 minutes, or put back"},
+	{keys: []string{"Z", "shift+z"}, modes: inList, act: actSnoozeLong,
+		label: "Z", desc: "snooze an hour, or put back"},
 	// Two doors, one key, and the help has to name both: with a daemon this
 	// starts a session hv OWNS and drops into its pane; without one it starts a
 	// background agent hv can only watch. See newsession.go.

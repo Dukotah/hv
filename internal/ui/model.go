@@ -13,6 +13,7 @@ import (
 	"tuios.dev/harness"
 
 	"github.com/Dukotah/hv/internal/actions"
+	"github.com/Dukotah/hv/internal/aside"
 	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/projects"
@@ -109,6 +110,10 @@ type model struct {
 	// notifier decides and sends "an agent is waiting" notifications
 	// (notify.go).
 	notifier consoleNotifier
+	// asides is the agents set aside with m, z or Z (aside.go), by session
+	// ID; asidePath the cache file they are shared through, "" in a test.
+	asides    aside.Marks
+	asidePath string
 
 	logID   string
 	logText string
@@ -797,6 +802,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.lastOK = res.At
 			m.synth = nil
 			m.worktrees = map[string]*worktree.Worktree{}
+			m.applyAsides(res.At) // aside.go
 			m.mergeOwned()
 		}
 		// Re-pin: resolveFocus keeps the same ID if it is still there.
@@ -1024,6 +1030,13 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	case actAnswer:
 		return m, m.startAnswer(items)
+
+	case actAck:
+		return m, m.toggleAside(items, 0) // aside.go
+	case actSnooze:
+		return m, m.toggleAside(items, snoozeShort)
+	case actSnoozeLong:
+		return m, m.toggleAside(items, snoozeLong)
 
 	case actNew:
 		m.mode, m.prompt = modePrompt, ""

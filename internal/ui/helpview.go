@@ -110,18 +110,37 @@ func flowHelp(rows []helpRow, width, height int) []string {
 	for c := range columns {
 		columns[c] = alignHelp(rows[min(c*per, len(rows)):min((c+1)*per, len(rows))])
 	}
+	// Each column as wide as its longest row when they all fit side by side:
+	// equal halves cut a long row in one column while the other had room to
+	// spare. Equal widths only when they do not fit.
+	widths := make([]int, cols)
+	total := 0
+	for c, col := range columns {
+		for _, l := range col {
+			widths[c] = max(widths[c], displayWidth(l))
+		}
+		widths[c] += 2
+		total += widths[c]
+	}
+	if total-2 > width {
+		for c := range widths {
+			widths[c] = colW
+		}
+	}
 	out := make([]string, 0, per)
 	for r := 0; r < per; r++ {
 		var b strings.Builder
+		left := 0
 		for c := 0; c < cols; c++ {
 			if r >= len(columns[c]) {
 				break
 			}
 			if c < cols-1 {
-				b.WriteString(padRight(truncate(columns[c][r], colW-2), colW))
+				b.WriteString(padRight(truncate(columns[c][r], widths[c]-2), widths[c]))
 			} else {
-				b.WriteString(truncate(columns[c][r], width-c*colW))
+				b.WriteString(truncate(columns[c][r], width-left))
 			}
+			left += widths[c]
 		}
 		out = append(out, strings.TrimRight(b.String(), " "))
 	}

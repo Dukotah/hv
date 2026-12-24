@@ -27,6 +27,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Dukotah/hv/internal/actions"
+	"github.com/Dukotah/hv/internal/aside"
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/roster"
@@ -85,6 +86,7 @@ type Options struct {
 func Run(opts Options) error {
 	m := newModel(opts)
 	m.notifier.live = true // only the real Console notifies; see notify.go
+	m.asidePath = aside.Path()
 	m.notifier.health = &notify.Health{Path: notify.StatusPath(), Log: opts.Logger, By: "console"}
 	_, err := tea.NewProgram(m).Run()
 	return err
