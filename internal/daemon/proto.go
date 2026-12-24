@@ -638,6 +638,9 @@ type LayoutEvent struct {
 
 // ResyncEvent is [EventResync]'s payload: the daemon dropped Dropped events for
 // this attachment, and the client must repaint from snapshot.fetch.
+//
+// An empty SessionID means every session the connection follows: the daemon's
+// broadcast queue is per connection, so a drop there cannot be pinned to one.
 type ResyncEvent struct {
 	SessionID string `json:"sessionId"`
 	// PaneID is set when the gap is known to be one pane's output, which is

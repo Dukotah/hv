@@ -55,6 +55,15 @@ type Conn struct {
 	hello     *HelloRequest
 	attached  map[string]string // attachID -> sessionID
 	closeOnce sync.Once
+
+	// events is this connection's queue for [Server.Broadcast], drained by
+	// one writer goroutine started on first use. Broadcast only ever
+	// enqueues, without blocking: a client that has stopped reading costs its
+	// own events (and, past the write deadline, its connection) and never
+	// holds up the broadcaster or another client.
+	eventsOnce sync.Once
+	events     chan *Frame
+	eventDrops atomic.Uint64
 }
 
 // writeFrame writes one frame under a bounded deadline, closing the connection
@@ -128,6 +137,69 @@ func (c *Conn) SendEvent(kind EventKind, payload any) error {
 		return err
 	}
 	return c.writeFrame(&Frame{Proto: ProtoVersion, Type: FrameEvent, Event: kind, Payload: raw})
+}
+
+// enqueueEvent queues a broadcast frame for this connection, or counts it as
+// dropped when the queue is full. It never blocks.
+func (c *Conn) enqueueEvent(f *Frame) {
+	c.eventsOnce.Do(func() {
+		n := c.srv.opts.EventQueue
+		if n <= 0 {
+			n = defaultEventQueue
+		}
+		c.events = make(chan *Frame, n)
+		go c.eventWriter()
+	})
+	select {
+	case <-c.done:
+	case c.events <- f:
+	default:
+		c.eventDrops.Add(1)
+	}
+}
+
+// eventWriter writes this connection's broadcast events. Each write is bounded
+// by the server's write deadline, and a write that misses it closes the
+// connection: the client is dropped, and resyncs when it reconnects.
+func (c *Conn) eventWriter() {
+	t := time.NewTicker(resyncFlush)
+	defer t.Stop()
+	for {
+		select {
+		case <-c.done:
+			return
+		case f := <-c.events:
+			if !c.flushEventDrops() {
+				return
+			}
+			if err := c.writeFrame(f); err != nil {
+				return
+			}
+		case <-t.C:
+			if !c.flushEventDrops() {
+				return
+			}
+		}
+	}
+}
+
+// flushEventDrops tells the client that broadcast events were dropped for it.
+// The resync names no session: the queue is per connection, so every session
+// the client follows is suspect. It reports false when the connection is gone.
+func (c *Conn) flushEventDrops() bool {
+	n := c.eventDrops.Swap(0)
+	if n == 0 {
+		return true
+	}
+	c.srv.log.Debug("hv daemon: dropped broadcast events for a slow client", "conn", c.ID, "dropped", n)
+	if err := c.SendEvent(EventResync, &ResyncEvent{
+		Dropped: n,
+		Reason:  "the daemon dropped events for this client; repaint from snapshot.fetch",
+	}); err != nil {
+		c.eventDrops.Add(n)
+		return false
+	}
+	return true
 }
 
 func (c *Conn) close() {
@@ -223,6 +295,9 @@ type Server struct {
 	// held is when each pane entered its agent state, as the daemon's watcher
 	// has seen it (heldstates.go). In memory only.
 	held heldStates
+
+	// coal merges change-only broadcast events (coalesce.go).
+	coal *coalescer
 }
 
 // NewServer returns a server. It does not bind anything; call [Server.Listen].
@@ -251,6 +326,7 @@ func NewServer(opts ServerOptions) *Server {
 		attachments: map[string]*attachment{},
 		shutdown:    make(chan struct{}),
 	}
+	s.coal = newCoalescer(CoalesceWindow, opts.Now, nil, s.fanout)
 	s.registerBuiltins()
 	if opts.Manager != nil {
 		RegisterManagerHandlers(s, opts.Manager)
@@ -486,9 +562,28 @@ func (s *Server) Conns() []*Conn {
 }
 
 // Broadcast sends an event to every connection attached to sessionID. An empty
-// sessionID sends to every connection. Errors are logged and swallowed: one
-// wedged client may not stop the others hearing about a blocked agent.
+// sessionID sends to every connection.
+//
+// It never blocks on a client. Each connection has its own bounded queue and
+// writer; a client that cannot keep up has events dropped and is told to
+// resync, and one that stops reading past the write deadline is disconnected.
+// One wedged client may not stop the others hearing about a blocked agent.
+//
+// Change-only kinds ([EventPaneState], [EventLayout]) are coalesced per pane
+// (layout: per session) over [CoalesceWindow]; see coalesce.go for the exact
+// rules. Every other kind goes out at once and in order.
 func (s *Server) Broadcast(sessionID string, kind EventKind, payload any) {
+	s.coal.submit(sessionID, kind, payload)
+}
+
+// fanout queues one event for every matching connection. It is the
+// coalescer's emit and must not block: it runs under the coalescer's lock.
+func (s *Server) fanout(sessionID string, kind EventKind, payload any) {
+	raw, err := MarshalPayload(payload)
+	if err != nil {
+		s.log.Debug("hv daemon: marshalling a broadcast failed", "kind", string(kind), "err", err)
+		return
+	}
 	for _, c := range s.Conns() {
 		if sessionID != "" {
 			match := false
@@ -502,9 +597,7 @@ func (s *Server) Broadcast(sessionID string, kind EventKind, payload any) {
 				continue
 			}
 		}
-		if err := c.SendEvent(kind, payload); err != nil {
-			s.log.Debug("hv daemon: dropping client", "conn", c.ID, "err", err)
-		}
+		c.enqueueEvent(&Frame{Proto: ProtoVersion, Type: FrameEvent, Event: kind, Payload: raw})
 	}
 }
 
@@ -685,6 +778,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	if ln != nil {
 		_ = ln.Close()
 	}
+	// Nothing is held past shutdown. What was held is queued now; whether it
+	// is written before the going-away event below is not promised, since
+	// the client is about to lose the connection either way.
+	s.coal.close()
 	conns := s.Conns()
 	for _, c := range conns {
 		_ = c.SendEvent(EventShuttingDown, &ShuttingDownEvent{Reason: "daemon shutting down"})
