@@ -54,9 +54,10 @@ package daemon
 //       the socket and touches no process, because this package owns no
 //       processes. The idle-exit timer the roadmap asks for belongs with
 //       whoever owns sessions, and it should call [Server.Shutdown].
-//     - Event coalescing. Phase 3's risk table wants hook storms debounced per
-//       session in the daemon, not in the hook binary. [Server.Broadcast] is
-//       the obvious place to put it and does not do it yet.
+//     - Event coalescing. Done in [Server.Broadcast] (coalesce.go, #42), for
+//       the change-only kinds. Nothing in production broadcasts pane.state yet;
+//       layout still reaches clients through each attachment's FIFO queue,
+//       where it is not merged.
 //
 //  4. [PaneOutputEvent].Seq is defined and nothing increments it. Whoever emits
 //     output events must make it monotonic per pane, because a client uses a gap
