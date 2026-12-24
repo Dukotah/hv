@@ -10,6 +10,8 @@ orchestrating AI agent that supervises a fleet of other agents.
 | `hv peek <name\|id> [-lines N] [-scrollback N] [-json] [-ansi]` | what is on an agent's screen right now |
 | `hv send <name\|id> [-no-submit] [-force] [-confirm D] [-json] [--] <text...>` | type into an agent and submit (`-` reads stdin) |
 | `hv send -option <label> <name\|id>` | answer the menu on an agent's screen by naming an option |
+| `hv send -queue <name\|id> <text...>` | hold the text until the agent is at rest, then deliver it once |
+| `hv queue [-json] [name\|id...]`, `hv queue cancel <name\|id> <id\|all>` | list held messages and what became of them; take one back |
 | `hv wait [name\|id...] [-for C] [-timeout D] [-edge] [-settle D] [-interval D] [-json]` | sleep until an agent reaches a state |
 | `hv mcp` | all of the above as an MCP server on stdio |
 
@@ -113,7 +115,8 @@ Windows a crash status is spelled out, e.g.
 `lastChange` (RFC 3339) and `sinceSeconds` say when the agent entered its
 current state and how long ago, when something knows: a hook's event time, the
 moment the process ended, or — in `hv wait` — the poll that saw the change.
-Both are absent when nothing does.
+Both are absent when nothing does. `queued` is how many messages
+`hv send -queue` holds for the agent (absent when none).
 `worktree` appears only when the agent works in a git worktree hv made
 (`hv new -worktree`, `start_agent` with `worktree`):
 
@@ -188,6 +191,10 @@ queries and when no daemon is running.
 }
 ```
 
+A message held by `-queue` carries `"queued": true`, `"queueId"` (for
+`hv queue cancel`) and `"pending"` (how many are held now, this one included),
+with `"sent": false`.
+
 `agent` is the agent as read just **before** typing. A forced option number
 that answered a menu (below) carries `"answered": true` and `"keys"`, the keys
 pressed, instead of a paste. `stateAfter`/`confirmed`
@@ -234,7 +241,8 @@ agent's input box as **one paste**, then presses the agent's submit key once.
   whether the agent is at rest, as it does in `hv status`; the screen is the
   fallback. The screen is still read for an unsent draft in the input box, and
   a menu or form on the screen keeps the agent from rest whatever the hook last
-  said. `rest` names which source decided.
+  said; a hook's `needs_input` (Claude Code's idle reminder is one) leaves the
+  decision to the screen. `rest` names which source decided.
 - **Answering a menu.** `hv send -force api 1`, on an agent whose screen shows
   a numbered menu hv can read (`hv peek` lists its `prompt.options`), presses
   that option's key — the one the agent's manifest names — and nothing else:
@@ -266,6 +274,56 @@ agent's input box as **one paste**, then presses the agent's submit key once.
   `hv wait -for idle` mean "the end of *this* task" rather than returning at
   once because the agent had not started yet. `-confirm 0` skips it.
 - `-no-submit` pastes without pressing submit.
+
+## `hv send -queue` and `hv queue` — hold a message until the agent is at rest
+
+`hv send -queue api "now open a PR"` returns at once. If `api` is at rest and
+nothing is already held for it, the text is sent now, as above. Otherwise it is
+**held**, and the daemon types it — as one paste and one submit — the first
+time it reads the agent at rest with an empty input box (it looks every 2 s).
+Messages for one agent go in the order they were queued, one per rest: each
+delivery starts a turn, and the next waits for that turn to end.
+
+- **At most once.** A message is marked as being delivered on disk before a
+  byte is typed, and is never retried. If hv stops in the middle, it is written
+  off as `abandoned` rather than sent a second time.
+- **Never silently dropped.** A message whose agent exits, or whose session
+  closes, is settled `undelivered`. `hv queue` lists what is held and what
+  became of the last few (`delivered`, `cancelled`, `undelivered`,
+  `abandoned`, `failed`), and `hv status <agent>` says how many are held.
+- **The same gates.** A held message is typed only when `hv send` would type it
+  without `-force`. The paste gate is checked when the message is queued (a
+  multi-line message for a pane without bracketed paste is refused, exit `4`)
+  and again before delivery, when a refusal leaves it held.
+  `-queue` cannot be combined with `-force` or `-no-submit`.
+- **Keyed to the agent's process**, not only its session id: ids are reused
+  after a daemon restart, and a message is never delivered to a different
+  agent that got the same id.
+- `hv queue cancel <agent> <id>` takes a held message back (`all` for every
+  one); exit `3` if it is not held (already delivered, or never queued). One
+  already being typed cannot be cancelled.
+- Queues are files in hv's cache directory (`queue/`, or `queue-<name>` under
+  `HV_INSTANCE`), so they survive the CLI process, but only the daemon
+  delivers.
+
+`hv queue -json`:
+
+```json
+{
+  "schema": 1,
+  "queues": [
+    {
+      "agent": Agent,
+      "key": "s1-41822",
+      "pending": [ { "id": "a3b81737035f725d", "text": "now open a PR", "queued_at": "2026-12-24T15:38:14Z" } ],
+      "history": [ { "item": { "id": "…", "text": "…", "queued_at": "…" }, "at": "…", "outcome": "delivered", "detail": "…" } ]
+    }
+  ]
+}
+```
+
+`agent` is absent for a session that no longer exists; `claimed` appears while
+a message is being typed.
 
 ## `hv wait` — sleep instead of polling
 
@@ -343,7 +401,9 @@ For a non-default daemon instance, give the server its environment:
 | `agent_status` | `agent` | no (read-only) |
 | `peek_agent` | `agent`, `lines?`, `scrollback?` | no (read-only) |
 | `wait_for_agent` | `agents?[]`, `for?`, `timeout_seconds?` (default 120, max 3600), `edge?`, `settle_seconds?`, `interval_seconds?` | no (read-only) |
-| `send_to_agent` | `agent`, `text`, `submit?` (default true), `force?`, `option?` (instead of `text`) | **yes** — `destructiveHint` |
+| `send_to_agent` | `agent`, `text`, `submit?` (default true), `force?`, `option?` (instead of `text`), `queue?` | **yes** — `destructiveHint` |
+| `list_queued` | `agent?` | no (read-only) |
+| `cancel_queued` | `agent`, `id` (or `all`) | takes back a held message; types nothing |
 | `start_agent` | `dir`, `prompt?`, `name?`, `worktree?` (`"auto"`, or a name) | starts one (and the daemon, if needed) |
 | `stop_agent` | `agent`, `force?` | **yes** — `destructiveHint` |
 | `list_worktrees` | `dir` | no (read-only) |

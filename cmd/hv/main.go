@@ -98,6 +98,8 @@ func main() {
 			os.Exit(runSend(os.Args[2:]))
 		case "wait":
 			os.Exit(runWait(os.Args[2:]))
+		case "queue":
+			os.Exit(runQueue(os.Args[2:]))
 		case "usage":
 			os.Exit(runUsage(os.Args[2:]))
 		case "overseer":

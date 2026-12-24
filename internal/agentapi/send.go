@@ -30,6 +30,10 @@ type SendOptions struct {
 	Confirm time.Duration
 	// Poll is the confirm poll interval; 0 means 200ms.
 	Poll time.Duration
+	// Queue holds the text when the agent is not at rest, for the daemon to
+	// deliver once when it is (issue #53). An agent already at rest with
+	// nothing held gets it now. It cannot be combined with Force or NoSubmit.
+	Queue bool
 }
 
 // SendResult is what [API.Send] did.
@@ -52,6 +56,12 @@ type SendResult struct {
 	// manifest's own), and nothing was pasted or submitted.
 	Answered bool     `json:"answered,omitempty"`
 	Keys     []string `json:"keys,omitempty"`
+	// Queued is true when the text was held rather than typed (SendOptions
+	// .Queue): QueueID names it for `hv queue cancel`, and Pending is how many
+	// messages are now held for the agent, this one included.
+	Queued  bool   `json:"queued,omitempty"`
+	QueueID string `json:"queueId,omitempty"`
+	Pending int    `json:"pending,omitempty"`
 }
 
 // Send types text into an agent as ONE paste and submits it with the harness's
@@ -71,6 +81,12 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 	msg, err := respond.CheckText(text)
 	if err != nil {
 		return out, fmt.Errorf("%w: %w", ErrBadInput, err)
+	}
+	if o.Queue && (o.Force || o.NoSubmit) {
+		return out, fmt.Errorf("%w: a queued message is always submitted, and only to an agent at rest: drop force and no-submit", ErrBadInput)
+	}
+	if o.Queue && a.Queue == nil {
+		return out, ErrNoQueue
 	}
 	r, err := a.readRef(ctx, ref, 0)
 	if err != nil {
@@ -98,16 +114,33 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		return out, err
 	}
 	out.Rest = rest.Reason
+
+	t := &paneTypist{
+		c: a.Conn, ctx: ctx, sid: r.agent.ID, pid: r.agent.PaneID,
+		modes: r.snap.Modes,
+	}
+
+	// Queued: held unless the agent is at rest now with nothing held before
+	// it, so a message never overtakes an older one.
+	if o.Queue {
+		held := 0
+		if key, ok := QueueKey(r.agent); ok {
+			p, err := a.Queue.Pending(key)
+			if err != nil {
+				return out, err
+			}
+			held = len(p)
+		}
+		if held > 0 || !rest.AtRest {
+			return out, a.hold(r, t, msg, rest, &out)
+		}
+	}
+
 	if !rest.AtRest {
 		if !o.Force {
 			return out, fmt.Errorf("%w: %s is not at rest (state %s): %s — wait for it, or pass force to type anyway", ErrRefused, r.agent.Name, r.agent.State, rest.Reason)
 		}
 		out.Forced = true
-	}
-
-	t := &paneTypist{
-		c: a.Conn, ctx: ctx, sid: r.agent.ID, pid: r.agent.PaneID,
-		modes: r.snap.Modes,
 	}
 
 	// A bare option number forced into an agent sitting on a numbered menu is

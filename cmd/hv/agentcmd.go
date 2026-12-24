@@ -25,6 +25,7 @@ import (
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/hook"
+	"github.com/Dukotah/hv/internal/respond"
 	"github.com/Dukotah/hv/internal/ui"
 	"tuios.dev/harness"
 )
@@ -68,6 +69,7 @@ func newAPI(c *daemon.Client) *agentapi.API {
 		Hooks:          hookReports,
 		DefaultCommand: cfg.PaneCommand(),
 		WorktreeDir:    cfg.WorktreeDir,
+		Queue:          &respond.Queue{},
 	}
 }
 
@@ -308,6 +310,9 @@ func printAgent(w io.Writer, a agentapi.Agent) {
 	if a.SinceSeconds != nil {
 		row("since", fmt.Sprintf("%s (%s ago)", a.LastChange.Local().Format(time.RFC3339), time.Duration(*a.SinceSeconds)*time.Second))
 	}
+	if a.Queued > 0 {
+		row("queued", fmt.Sprintf("%d message(s) held for delivery at rest (hv queue %s)", a.Queued, a.Name))
+	}
 	_ = tw.Flush()
 }
 
@@ -365,7 +370,7 @@ func runPeek(args []string) int {
 // hv send
 // ---------------------------------------------------------------------------
 
-// runSend implements `hv send <name|id> [-no-submit] [-force] [--] <text...>`,
+// runSend implements `hv send <name|id> [-no-submit] [-force] [-queue] [--] <text...>`,
 // `hv send <name|id> -` to read the text from stdin, and
 // `hv send -option <label> <name|id>` to answer a menu by naming an option.
 func runSend(args []string) int {
@@ -374,6 +379,7 @@ func runSend(args []string) int {
 	force := fs.Bool("force", false, "type even if the agent is not at rest (working, on a prompt, unidentified)")
 	confirm := fs.Duration("confirm", 3*time.Second, "after submitting, wait up to this long to see the agent start working (0 = do not wait)")
 	asJSON := fs.Bool("json", false, "print JSON (schema in docs/AGENT-API.md)")
+	queue := fs.Bool("queue", false, "if the agent is not at rest, hold the text and let the daemon deliver it once, when it is")
 	option := fs.String("option", "", "answer the menu on the agent's screen with the option of this exact `label` (for example a folder-trust dialog); no text is typed")
 	pos, code, done := parseOrExit(fs, args)
 	if done {
@@ -406,12 +412,17 @@ func runSend(args []string) int {
 	if err != nil {
 		return exitFor(noDaemon(err, "no agent "+ref))
 	}
-	res, err := api.Send(ctx, ref, text, agentapi.SendOptions{NoSubmit: *noSubmit, Force: *force, Confirm: *confirm})
+	res, err := api.Send(ctx, ref, text, agentapi.SendOptions{NoSubmit: *noSubmit, Force: *force, Confirm: *confirm, Queue: *queue})
 	if *asJSON && (err == nil || res.Agent.ID != "") {
 		_ = writeJSON(os.Stdout, res)
 	}
 	if err != nil {
 		return exitFor(err)
+	}
+	if !*asJSON && res.Queued {
+		fmt.Printf("held %d bytes for %s as message %s (it is %s; %d held): the daemon types it once, when the agent is at rest with an empty box. Cancel: hv queue cancel %s %s\n",
+			res.Bytes, res.Agent.Name, res.QueueID, res.Agent.State, res.Pending, res.Agent.Name, res.QueueID)
+		return exitOK
 	}
 	if !*asJSON {
 		what := "sent"
@@ -457,6 +468,108 @@ func runSendOption(pos []string, label string, confirm time.Duration, asJSON boo
 			line += ", now " + res.StateAfter
 		}
 		fmt.Println(line + ")")
+	}
+	return exitOK
+}
+
+// ---------------------------------------------------------------------------
+// hv queue
+// ---------------------------------------------------------------------------
+
+// runQueue implements `hv queue [-json] [name|id...]`, which lists the
+// messages `hv send -queue` holds and what became of recent ones, and
+// `hv queue cancel <name|id> <message-id|all>`.
+func runQueue(args []string) int {
+	if len(args) > 0 && args[0] == "cancel" {
+		return runQueueCancel(args[1:])
+	}
+	fs := newFlagSet("queue")
+	asJSON := fs.Bool("json", false, "print JSON (schema in docs/AGENT-API.md)")
+	refs, code, done := parseOrExit(fs, args)
+	if done {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	api, release, err := openAPI(ctx)
+	defer release()
+	if err != nil {
+		return exitFor(noDaemon(err, "nothing queued"))
+	}
+	doc, err := api.Queued(ctx, refs)
+	if err != nil && (len(refs) > 0 || len(doc.Queues) == 0) {
+		return exitFor(err)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+	}
+	if *asJSON {
+		if err := writeJSON(os.Stdout, doc); err != nil {
+			return exitFor(err)
+		}
+		return exitOK
+	}
+	printQueues(os.Stdout, doc)
+	return exitOK
+}
+
+func printQueues(w io.Writer, doc agentapi.QueueDoc) {
+	if len(doc.Queues) == 0 {
+		fmt.Fprintln(w, "nothing queued")
+		return
+	}
+	for _, q := range doc.Queues {
+		name := "(gone session " + q.Key + ")"
+		if q.Agent != nil {
+			name = fmt.Sprintf("%s (%s, %s)", q.Agent.Name, q.Agent.ID, q.Agent.State)
+		}
+		fmt.Fprintln(w, name)
+		if q.Claimed != nil {
+			fmt.Fprintf(w, "  %s  being delivered  %s\n", q.Claimed.Item.ID, ui.Truncate(oneLine(q.Claimed.Item.Text), 60))
+		}
+		for _, it := range q.Pending {
+			fmt.Fprintf(w, "  %s  held since %s  %s\n", it.ID, it.QueuedAt.Local().Format("15:04:05"), ui.Truncate(oneLine(it.Text), 60))
+		}
+		for i := len(q.History) - 1; i >= 0 && i >= len(q.History)-5; i-- {
+			r := q.History[i]
+			line := fmt.Sprintf("  %s  %s at %s  %s", r.Item.ID, r.Outcome, r.At.Local().Format("15:04:05"), ui.Truncate(oneLine(r.Item.Text), 40))
+			if r.Outcome != respond.OutcomeDelivered && r.Detail != "" {
+				line += " — " + ui.Truncate(r.Detail, 80)
+			}
+			fmt.Fprintln(w, line)
+		}
+	}
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func runQueueCancel(args []string) int {
+	fs := newFlagSet("queue cancel")
+	pos, code, done := parseOrExit(fs, args)
+	if done {
+		return code
+	}
+	if len(pos) != 2 {
+		fmt.Fprintln(os.Stderr, "hv: queue cancel needs an agent and a message id (or all): hv queue cancel <name|id> <message-id|all>")
+		return exitUsage
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	api, release, err := openAPI(ctx)
+	defer release()
+	if err != nil {
+		return exitFor(noDaemon(err, "no agent "+pos[0]))
+	}
+	got, err := api.CancelQueued(ctx, pos[0], pos[1])
+	if err != nil {
+		return exitFor(err)
+	}
+	if len(got) == 0 {
+		fmt.Println("nothing was held")
+		return exitOK
+	}
+	for _, it := range got {
+		fmt.Printf("cancelled %s  %s\n", it.ID, ui.Truncate(oneLine(it.Text), 60))
 	}
 	return exitOK
 }

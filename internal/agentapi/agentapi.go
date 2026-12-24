@@ -135,6 +135,9 @@ type Agent struct {
 	// Worktree is the git worktree hv made for the agent (`hv new -worktree`)
 	// when its directory is in one; absent otherwise.
 	Worktree *worktree.Worktree `json:"worktree,omitempty"`
+	// Queued is how many messages `hv send -queue` holds for this agent,
+	// one being delivered included. `hv queue` lists them.
+	Queued int `json:"queued,omitempty"`
 }
 
 // setSince fills LastChange and SinceSeconds from t, relative to now.
@@ -179,6 +182,9 @@ type API struct {
 	WorktreeDir string
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Queue holds messages for agents that are not at rest (`hv send
+	// -queue`). nil means none: queueing is refused and Agent.Queued is 0.
+	Queue *respond.Queue
 }
 
 // Errors. Every error this package returns that a caller may branch on wraps
@@ -506,6 +512,7 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 		ag.Why = "no source could read this agent's state"
 	}
 	ag.Bucket = bucketFor(ag.State)
+	ag.Queued = a.queuedCount(ag)
 	r.agent = ag
 	// With no styling anywhere on the screen (NO_COLOR, issue #66) the faint
 	// test cannot see a placeholder, so the harness's known placeholder text

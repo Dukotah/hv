@@ -99,9 +99,9 @@ const ToolPrefix = "mcp__hv__"
 func Decide(m Mode, tool string, args json.RawMessage) (Decision, string) {
 	serious := false
 	switch tool {
-	case "list_agents", "list_chats", "agent_status", "peek_agent", "wait_for_agent", "list_worktrees":
+	case "list_agents", "list_chats", "agent_status", "peek_agent", "wait_for_agent", "list_worktrees", "list_queued":
 		return Allow, "it only looks"
-	case "start_agent":
+	case "start_agent", "cancel_queued":
 	case "send_to_agent":
 		// force is what answers a permission prompt or types into an agent
 		// that is not at rest, and option answers a menu by label (a

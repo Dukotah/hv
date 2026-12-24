@@ -10,6 +10,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/agentapi"
 	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/respond"
 	"github.com/Dukotah/hv/internal/worktree"
 )
 
@@ -141,6 +142,7 @@ func init() {
 				"A menu with no numbers (Claude Code's folder-trust dialog) is answered with option instead of text: the " +
 				"option's exact label as peek_agent shows it; hv moves the menu's cursor there, checks it arrived, and presses " +
 				"Enter. Trusting a folder lets the agent run code from it: only choose that for a folder you were asked to work in. " +
+				"queue=true holds the text for a busy agent instead of refusing; list_queued shows it, cancel_queued takes it back. " +
 				"After a submit it waits briefly to see the agent start working (stateAfter), so a following wait_for_agent " +
 				"for idle waits for the END of this new turn.",
 			InputSchema: obj(map[string]any{
@@ -149,9 +151,33 @@ func init() {
 				"submit": map[string]any{"type": "boolean", "default": true, "description": "Press the submit key after the text (default true). false leaves the text in the input box."},
 				"force":  map[string]any{"type": "boolean", "default": false, "description": "Type even if the agent is not at rest. Dangerous; see the description."},
 				"option": map[string]any{"type": "string", "description": "Instead of text: answer the menu on the agent's screen with the option of exactly this label. Nothing is typed if the menu has no such option."},
+				"queue":  map[string]any{"type": "boolean", "default": false, "description": "If the agent is not at rest, hold the text (queued=true, queueId) and let hv deliver it once, as one paste and Enter, the first time the agent is at rest with an empty input box. Sent at once if it is already at rest and nothing is held for it. Not with force or submit=false."},
 			}, "agent"),
 			Annotations: annotations("Type into a live agent", false, true, false),
 			run:         runSend,
+		},
+		{
+			Name:  "list_queued",
+			Title: "List queued messages",
+			Description: "List the messages send_to_agent with queue=true is holding for agents that were not at rest, and what " +
+				"became of recent ones (delivered, cancelled, undelivered because the agent exited, abandoned because hv stopped " +
+				"mid-delivery — a queued message is never sent twice). agent narrows it to one agent; omitted, every queue is " +
+				"listed, including those of sessions that are gone. Read-only.",
+			InputSchema: obj(map[string]any{"agent": agentProp}),
+			Annotations: annotations("List queued messages", true, false, true),
+			run:         runListQueued,
+		},
+		{
+			Name:  "cancel_queued",
+			Title: "Cancel a queued message",
+			Description: "Take back a message send_to_agent with queue=true is holding: id is its queueId, or \"all\" for every held " +
+				"message for that agent. A message already being typed cannot be cancelled. Types nothing into the agent.",
+			InputSchema: obj(map[string]any{
+				"agent": agentProp,
+				"id":    map[string]any{"type": "string", "description": "The queueId send_to_agent returned, or all."},
+			}, "agent", "id"),
+			Annotations: annotations("Cancel a queued message", false, false, true),
+			run:         runCancelQueued,
 		},
 		{
 			Name:  "wait_for_agent",
@@ -381,11 +407,12 @@ func runSend(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		Submit *bool  `json:"submit"`
 		Force  bool   `json:"force"`
 		Option string `json:"option"`
+		Queue  bool   `json:"queue"`
 	}{}
 	if err := decode(args, &a); err != nil {
 		return errorResult(err)
 	}
-	if a.Option != "" && (a.Text != "" || a.Force || a.Submit != nil) {
+	if a.Option != "" && (a.Text != "" || a.Force || a.Submit != nil || a.Queue) {
 		return errorResult(errors.New("option answers a menu on its own: give it without text, force or submit"))
 	}
 	api, release, err := s.open(ctx, false)
@@ -405,9 +432,13 @@ func runSend(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		return jsonResult(res, summary)
 	}
 	noSubmit := a.Submit != nil && !*a.Submit
-	res, err := api.Send(ctx, a.Agent, a.Text, agentapi.SendOptions{NoSubmit: noSubmit, Force: a.Force, Confirm: 3 * time.Second})
+	res, err := api.Send(ctx, a.Agent, a.Text, agentapi.SendOptions{NoSubmit: noSubmit, Force: a.Force, Confirm: 3 * time.Second, Queue: a.Queue})
 	if err != nil {
 		return errorResult(err)
+	}
+	if res.Queued {
+		return jsonResult(res, fmt.Sprintf("Held for %s (it is %s) as %s; %d held. hv types it once, when the agent is at rest with an empty input box.",
+			res.Agent.Name, res.Agent.State, res.QueueID, res.Pending))
 	}
 	summary := fmt.Sprintf("Typed %d bytes into %s (it was %s).", res.Bytes, res.Agent.Name, res.Agent.State)
 	if res.Answered {
@@ -417,6 +448,56 @@ func runSend(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		summary += " It is now " + res.StateAfter + "."
 	}
 	return jsonResult(res, summary)
+}
+
+func runListQueued(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
+	var a struct {
+		Agent string `json:"agent"`
+	}
+	if err := decode(args, &a); err != nil {
+		return errorResult(err)
+	}
+	api, release, err := s.open(ctx, false)
+	defer release()
+	if err != nil {
+		return errorResult(err)
+	}
+	var refs []string
+	if a.Agent != "" {
+		refs = []string{a.Agent}
+	}
+	doc, err := api.Queued(ctx, refs)
+	if err != nil && (len(refs) > 0 || len(doc.Queues) == 0) {
+		return errorResult(err)
+	}
+	held := 0
+	for _, q := range doc.Queues {
+		held += len(q.Pending)
+	}
+	return jsonResult(doc, fmt.Sprintf("%d message(s) held across %d queue(s).", held, len(doc.Queues)))
+}
+
+func runCancelQueued(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
+	var a struct {
+		Agent string `json:"agent"`
+		ID    string `json:"id"`
+	}
+	if err := decode(args, &a); err != nil {
+		return errorResult(err)
+	}
+	api, release, err := s.open(ctx, false)
+	defer release()
+	if err != nil {
+		return errorResult(err)
+	}
+	got, err := api.CancelQueued(ctx, a.Agent, a.ID)
+	if err != nil {
+		return errorResult(err)
+	}
+	if got == nil {
+		got = []respond.Item{}
+	}
+	return jsonResult(map[string]any{"schema": agentapi.Schema, "cancelled": got}, fmt.Sprintf("Cancelled %d held message(s).", len(got)))
 }
 
 func runWait(ctx context.Context, s *Server, args json.RawMessage, progress func(string)) toolResult {

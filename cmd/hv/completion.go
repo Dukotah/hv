@@ -13,13 +13,13 @@ import (
 var completionSubcommands = []string{
 	"ack", "agent-hook", "attach", "completion", "config", "daemon", "doctor", "help",
 	"hooks", "keep-awake", "kill", "kill-daemon", "ls", "mcp", "new",
-	"open", "overseer", "overseer-gate", "peek", "restore", "restart", "send", "snooze", "status", "unsnooze", "upgrade", "usage",
+	"open", "overseer", "overseer-gate", "peek", "queue", "restore", "restart", "send", "snooze", "status", "unsnooze", "upgrade", "usage",
 	"version", "wait", "worktree",
 }
 
 // completionAgentCommands are the subcommands whose first argument is an agent
 // name or id: completing them asks `hv ls`, which never starts a daemon.
-var completionAgentCommands = []string{"attach", "kill", "status", "peek", "send", "wait"}
+var completionAgentCommands = []string{"attach", "kill", "status", "peek", "queue", "send", "wait"}
 
 // completionShells are the shells `hv completion` writes a script for.
 var completionShells = []string{"powershell", "bash", "zsh", "fish"}

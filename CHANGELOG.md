@@ -80,7 +80,9 @@ from conventional-commit messages.
   screen when hv's hooks are installed: a `Stop` means the turn ended even if
   the screen still looks busy, and a prompt submitted means it has not, even if
   the screen looks idle. The screen is still read for an unsent draft, and a
-  menu on the screen still blocks typing. The `rest` reason names the source.
+  menu on the screen still blocks typing. A hook's `needs_input` (Claude Code
+  sends one a minute after a turn ends) leaves the decision to the screen. The
+  `rest` reason names the source.
   (#47)
 
 ### Fixed

@@ -33,8 +33,12 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
   agents (Unix). After a crash, reboot or `hv restart`, `hv restore` brings
   agents back in their folders with their Claude conversations continued.
 - **Keep-awake,** including the `hv-awake` Windows helper for WSL.
-- **Peek / respond / queue** (`internal/respond`) as a tested library: read
-  what an agent is blocked on, answer it, hold a message for a busy agent.
+- **Peek / respond / queue** (`internal/respond`): read what an agent is
+  blocked on, answer it, hold a message for a busy agent. `hv send -queue`,
+  `hv queue` and MCP `send_to_agent` `queue` use the queue: the daemon delivers
+  a held message once, at rest, and reports any it could not (#53). `hv send
+  -option` answers a menu by label, including the folder-trust dialog (#37).
+  `hv send` prefers a hook-reported turn state to the screen (#47).
 - **The pane view** (v0.2.0): splits drawn from the real layout tree, dividers
   moved by mouse drag or `ctrl+arrow`, repaint on output instead of a poll, and
   answering a waiting agent from the Inbox with `p` and a number.
@@ -95,8 +99,6 @@ never touches sessions a person started, and `hv usage`. See the changelog.
 - Tests for `cmd/hv` and `internal/platform` (#25, #49).
 - The Inbox: time in state for every pane (#44), a
   notification for a very short turn (#45).
-- Scripting: `hv send -queue` (#53), the folder-trust dialog (#37), a
-  hook-reported Stop before the screen (#47).
 - The daemon: write deadlines (#41), event coalescing (#42).
 - Windows: winget and Scoop (#50; manifests are generated, publishing waits on
   the bucket repository and tokens in `packaging/README.md`), `hv upgrade`
