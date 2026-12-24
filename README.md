@@ -9,6 +9,7 @@
 [![CI](https://github.com/Dukotah/hv/actions/workflows/ci.yml/badge.svg)](https://github.com/Dukotah/hv/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Dukotah/hv)](https://github.com/Dukotah/hv/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Dukotah/hv/badge)](https://scorecard.dev/viewer/?uri=github.com/Dukotah/hv)
 
 **hv is a terminal hypervisor built for coding agents** — Claude Code, Codex,
 Gemini CLI, OpenCode, Aider, Cursor, Copilot, Amp, goose, Qwen Code, or any
@@ -35,6 +36,18 @@ curl -fsSL https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.sh 
 ```powershell
 irm https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.ps1 | iex       # Windows
 ```
+
+Scoop and winget (Windows) are not available yet. The release pipeline builds
+their manifests; they will work from the first release that publishes them
+(see [#50](https://github.com/Dukotah/hv/issues/50)):
+
+```powershell
+scoop bucket add hv https://github.com/Dukotah/scoop-bucket; scoop install hv
+winget install Dukotah.hv
+```
+
+Releases after v0.3.0 are signed and carry SBOMs and build provenance;
+[docs/VERIFY.md](docs/VERIFY.md) shows how to check a download.
 
 With Go 1.26+:
 
