@@ -41,6 +41,36 @@ go test ./...
 - Tests never touch your real daemon: every test that needs one starts its own
   on an endpoint inside `t.TempDir()` (or a per-test pipe on Windows).
 
+### Fuzzing
+
+Every place hv parses bytes it did not write has a native Go fuzz target
+(`func FuzzXxx` in a `fuzz_test.go`): daemon frames and payloads, the daemon's
+request handlers, layout documents, snapshots, the upgrade handoff, prompt
+options and whole peeks off an agent's screen, the harness screen rules, the
+@-mention mask, pasted text, OSC 52, SGR mouse reports, key chords, hook
+payloads and session ids, `settings.json` install/uninstall, and what
+`claude agents --json`, `tmux list-panes`, `/proc/<pid>/stat` and
+`kern.procargs2` return. Each one checks properties (a round trip, a bound, an
+invariant from AGENTS.md), not only "did not panic".
+
+Plain `go test` runs every target's seed corpus, including any saved crasher
+under `<package>/testdata/fuzz/`. To fuzz:
+
+```sh
+go test -run='^$' -fuzz='^FuzzDecodeSnapshot$' -fuzztime=60s ./internal/pane
+scripts/fuzz.sh 30s                    # every target, 30s each
+scripts/fuzz.sh 2m ./internal/hook     # one package's targets
+FUZZ_PARALLEL=2 scripts/fuzz.sh        # fewer workers on a busy machine
+```
+
+`go test -fuzz` takes one target at a time, which is why the script exists.
+CI runs every target for 20s on each PR, split over five jobs, and for 5
+minutes each night (`fuzz-nightly.yml`). When a target fails, Go writes the
+input to `<package>/testdata/fuzz/FuzzXxx/`: fix the bug, and commit that file
+with the fix so it replays as a regression test forever. A new parser gets a
+fuzz target in the same PR, with seeds taken from real captures where hv has
+them.
+
 ## Benchmarks
 
 The hot paths have Go benchmarks: the pane view's frame (idle, one busy pane,

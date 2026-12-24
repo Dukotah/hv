@@ -1,0 +1,59 @@
+name: fuzz-nightly
+
+# The long run of every fuzz target (issue #73). ci.yml gives each target 20s
+# on every PR; this gives each one FUZZ_TIME (5 minutes by default) once a day,
+# with the corpus Go grows kept between runs, so the search picks up where the
+# last night stopped instead of starting from the seeds.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: "time per fuzz target (Go duration, e.g. 5m, 30m)"
+        required: false
+        default: "5m"
+
+permissions:
+  contents: read
+
+env:
+  # Keep in step with ci.yml.
+  GO_VERSION: "1.26.x"
+
+jobs:
+  fuzz:
+    name: fuzz (shard ${{ matrix.shard }}/5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: locate the fuzz cache
+        id: cache-dir
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+      # Go keeps the inputs that found new coverage under $GOCACHE/fuzz. Saved
+      # under a key unique to this run and restored by prefix, so each night
+      # starts from the newest corpus for its shard.
+      - uses: actions/cache@v5
+        with:
+          path: ${{ steps.cache-dir.outputs.dir }}
+          key: fuzz-corpus-${{ matrix.shard }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.shard }}-
+      - name: fuzz
+        env:
+          FUZZ_SHARD: ${{ matrix.shard }}/5
+        run: scripts/fuzz.sh "${{ inputs.fuzztime || '5m' }}" ./...
+      - name: print failing inputs
+        if: failure()
+        run: |
+          git status --porcelain --untracked-files=all | awk '{print $2}' | grep '/testdata/fuzz/' | while read -r f; do
+            echo "::group::$f"; cat "$f"; echo; echo "::endgroup::"
+          done

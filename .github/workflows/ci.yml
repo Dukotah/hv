@@ -145,3 +145,33 @@ jobs:
           done
           GOOS=windows GOARCH=amd64 go build -trimpath -o /dev/null ./cmd/hv-awake
           GOOS=windows GOARCH=arm64 go build -trimpath -o /dev/null ./cmd/hv-awake
+
+  # Every fuzz target, briefly (issue #73). The seed corpora already run in
+  # `go test`; this job mutates past them for 20s per target. The targets are
+  # split over shards by scripts/fuzz.sh itself, so a new FuzzXxx is picked up
+  # without editing this file. fuzz-nightly.yml runs the same targets for longer.
+  fuzz:
+    name: fuzz (shard ${{ matrix.shard }}/5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: fuzz
+        env:
+          FUZZ_SHARD: ${{ matrix.shard }}/5
+        run: scripts/fuzz.sh 20s ./...
+      # A failing target writes its input under testdata/fuzz. Print it, so the
+      # crasher can be copied out of the log and committed as a regression seed.
+      - name: print failing inputs
+        if: failure()
+        run: |
+          git status --porcelain --untracked-files=all | awk '{print $2}' | grep '/testdata/fuzz/' | while read -r f; do
+            echo "::group::$f"; cat "$f"; echo; echo "::endgroup::"
+          done

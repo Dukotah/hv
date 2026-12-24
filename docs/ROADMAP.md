@@ -188,6 +188,12 @@ aspirations; a change that breaks one is a regression.
   change-only kinds are merged, the latest wins, a lone event and a transition
   into needs_input go at once, and nothing waits longer than
   `daemon.CoalesceWindow` (`coalesce_test.go`).
+- **Untrusted bytes fail closed.** A daemon frame, a layout document, a
+  snapshot, an agent's screen, a hook payload, a settings file, pasted text: a
+  parser of any of them returns an error or a value, never a panic, a hang or
+  an allocation sized by the input (a viewport over `pane.MaxDimension`, a
+  snapshot that expands past `pane.MaxSnapshotText`). Each has a fuzz target
+  with property checks (`fuzz_test.go`; CONTRIBUTING.md, "Fuzzing").
 - **The daemon removes its socket** on a clean shutdown and takes over a stale
   one only after a failed connect.
 - **Scrollback must not capture alt-screen frames.**
