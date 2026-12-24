@@ -66,7 +66,9 @@ func Inbox(sessions []fleet.Session, now time.Time) []Item {
 	}
 
 	sort.SliceStable(items, func(i, j int) bool {
-		a, b := items[i], items[j]
+		// Pointers, not copies: an Item carries a whole fleet.Session, and
+		// copying two per comparison was most of the sort's cost.
+		a, b := &items[i], &items[j]
 		if oa, ob := bucketOrder[a.Bucket], bucketOrder[b.Bucket]; oa != ob {
 			return oa < ob
 		}
