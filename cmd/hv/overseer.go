@@ -18,6 +18,7 @@ import (
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/overseer"
+	"github.com/Dukotah/hv/internal/worktree"
 )
 
 // overseerMode is the mode in force now. It is read from the config file each
@@ -208,6 +209,9 @@ func overseerGuard(ctx context.Context, tool string, args json.RawMessage) error
 // start itself. Every other session is a person's, in every mode, and what
 // cannot be checked is refused.
 func overseerMayTouch(ctx context.Context, tool string, args json.RawMessage) error {
+	if tool == "remove_worktree" {
+		return overseerMayRemoveWorktree(ctx, args)
+	}
 	if tool != "send_to_agent" && tool != "stop_agent" {
 		return nil
 	}
@@ -238,6 +242,26 @@ func overseerMayTouch(ctx context.Context, tool string, args json.RawMessage) er
 		}
 	}
 	return fmt.Errorf("refused: you did not start %s, so it is the person's: you may look at it, never act on it", s.ID)
+}
+
+// overseerMayRemoveWorktree refuses to remove a worktree the overseer did
+// not make: it may remove only those of agents it started itself.
+func overseerMayRemoveWorktree(ctx context.Context, args json.RawMessage) error {
+	var a struct {
+		Dir  string `json:"dir"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(args, &a); err != nil {
+		return fmt.Errorf("refused: unreadable arguments: %w", err)
+	}
+	w, err := worktree.Find(ctx, a.Dir, a.Name)
+	if err != nil {
+		return err
+	}
+	if w.By != worktree.ByOverseer {
+		return fmt.Errorf("refused: you did not make worktree %s, so it is the person's: you may look at it, never remove it", w.Name)
+	}
+	return nil
 }
 
 // startedAgent is an agent the overseer started. The process is part of it:

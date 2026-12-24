@@ -184,7 +184,7 @@ func TestProtocolHandshakeAndToolList(t *testing.T) {
 
 	id = c.request("tools/list", nil)
 	list := c.response(id, 5*time.Second)["result"].(map[string]any)["tools"].([]any)
-	want := map[string]bool{"list_agents": false, "list_chats": false, "agent_status": false, "peek_agent": false, "send_to_agent": false, "wait_for_agent": false, "start_agent": false, "stop_agent": false}
+	want := map[string]bool{"list_agents": false, "list_chats": false, "agent_status": false, "peek_agent": false, "send_to_agent": false, "wait_for_agent": false, "start_agent": false, "stop_agent": false, "list_worktrees": false, "remove_worktree": false}
 	for _, raw := range list {
 		tl := raw.(map[string]any)
 		name := tl["name"].(string)
@@ -203,7 +203,10 @@ func TestProtocolHandshakeAndToolList(t *testing.T) {
 		if live && (ann["destructiveHint"] != true || !strings.Contains(tl["description"].(string), "LIVE AGENT")) {
 			t.Errorf("%s acts on a live agent and must say so: %v", name, ann)
 		}
-		if !live && name != "start_agent" && ann["readOnlyHint"] != true {
+		if name == "remove_worktree" && ann["destructiveHint"] != true {
+			t.Errorf("remove_worktree can lose work and must be marked destructive: %v", ann)
+		}
+		if !live && name != "start_agent" && name != "remove_worktree" && ann["readOnlyHint"] != true {
 			t.Errorf("%s only reads and must be marked readOnlyHint", name)
 		}
 	}

@@ -47,6 +47,7 @@ import (
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/pane"
 	"github.com/Dukotah/hv/internal/rank"
+	"github.com/Dukotah/hv/internal/worktree"
 	"tuios.dev/harness"
 )
 
@@ -130,6 +131,9 @@ type Agent struct {
 	// unknown — a single screen reading cannot say how long it has looked so.
 	LastChange   time.Time `json:"lastChange,omitzero"`
 	SinceSeconds *int64    `json:"sinceSeconds,omitempty"`
+	// Worktree is the git worktree hv made for the agent (`hv new -worktree`)
+	// when its directory is in one; absent otherwise.
+	Worktree *worktree.Worktree `json:"worktree,omitempty"`
 }
 
 // setSince fills LastChange and SinceSeconds from t, relative to now.
@@ -170,6 +174,8 @@ type API struct {
 	Hooks func(ctx context.Context) []fleet.Session
 	// DefaultCommand is what [API.Start] runs when the caller names nothing.
 	DefaultCommand []string
+	// WorktreeDir is config.json's "worktree_dir", for [StartOptions.Worktree].
+	WorktreeDir string
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -398,6 +404,9 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 	ag.PaneID, ag.PID, ag.Command = p.ID, p.PID, p.Command
 	if p.CWD != "" {
 		ag.CWD = p.CWD
+	}
+	if w, ok := worktree.Of(ag.CWD); ok {
+		ag.Worktree = &w
 	}
 
 	// The screen is read even for an exited pane: the daemon keeps its final

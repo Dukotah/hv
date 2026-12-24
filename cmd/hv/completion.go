@@ -14,7 +14,7 @@ var completionSubcommands = []string{
 	"agent-hook", "attach", "completion", "config", "daemon", "doctor", "help",
 	"hooks", "keep-awake", "kill", "kill-daemon", "ls", "mcp", "new",
 	"open", "overseer", "overseer-gate", "peek", "restore", "restart", "send", "status", "upgrade", "usage",
-	"version", "wait",
+	"version", "wait", "worktree",
 }
 
 // completionAgentCommands are the subcommands whose first argument is an agent
@@ -86,6 +86,9 @@ const bashCompletion = `_hv() {
     completion)
         COMPREPLY=($(compgen -W 'powershell bash zsh fish' -- "$cur"))
         ;;
+    worktree)
+        [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=($(compgen -W 'ls rm' -- "$cur"))
+        ;;
     esac
 }
 complete -F _hv hv
@@ -107,6 +110,9 @@ _hv() {
     (completion)
         compadd -- powershell bash zsh fish
         ;;
+    (worktree)
+        (( CURRENT == 3 )) && compadd -- ls rm
+        ;;
     esac
 }
 if [ "$funcstack[1]" = "_hv" ]; then
@@ -120,6 +126,7 @@ const fishCompletion = `complete -c hv -f
 complete -c hv -n '__fish_use_subcommand' -a '%s'
 complete -c hv -n '__fish_seen_subcommand_from %s' -a '(hv ls 2>/dev/null | awk "NR > 1 { print \$1 }")'
 complete -c hv -n '__fish_seen_subcommand_from completion' -a 'powershell bash zsh fish'
+complete -c hv -n '__fish_seen_subcommand_from worktree; and not __fish_seen_subcommand_from ls rm' -a 'ls rm'
 `
 
 // The PowerShell completer works out WHICH word is being completed from the
@@ -144,6 +151,10 @@ const powershellCompletion = `Register-ArgumentCompleter -Native -CommandName hv
             }
             'completion' {
                 @('powershell', 'bash', 'zsh', 'fish')
+                break
+            }
+            'worktree' {
+                @('ls', 'rm')
                 break
             }
             default { @() }

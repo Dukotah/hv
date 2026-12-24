@@ -61,11 +61,13 @@ var loadRegistry = sync.OnceValue(func() *harness.Registry {
 })
 
 func newAPI(c *daemon.Client) *agentapi.API {
+	cfg := loadConfig()
 	return &agentapi.API{
 		Conn:           c,
 		Registry:       loadRegistry(),
 		Hooks:          hookReports,
-		DefaultCommand: loadConfig().PaneCommand(),
+		DefaultCommand: cfg.PaneCommand(),
+		WorktreeDir:    cfg.WorktreeDir,
 	}
 }
 
@@ -261,13 +263,19 @@ func printFleetStatus(w io.Writer, doc statusDoc) {
 
 func printAgentStatus(w io.Writer, list []agentapi.Agent) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tID\tSTATE\tHARNESS\tWHY")
+	fmt.Fprintln(tw, "NAME\tID\tSTATE\tHARNESS\tBRANCH\tWHY")
 	for _, a := range list {
 		h := a.Harness
 		if h == "" {
 			h = "-"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Name, a.ID, a.State, h, ui.Truncate(a.Why, 70))
+		// BRANCH is only for an agent in a worktree hv made, where the branch
+		// is what tells parallel agents' work apart.
+		br := "-"
+		if a.Worktree != nil && a.Worktree.Branch != "" {
+			br = a.Worktree.Branch
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", a.Name, a.ID, a.State, h, br, ui.Truncate(a.Why, 70))
 	}
 	_ = tw.Flush()
 }
@@ -286,6 +294,9 @@ func printAgent(w io.Writer, a agentapi.Agent) {
 	row("why", a.Why)
 	row("harness", a.Harness)
 	row("cwd", a.CWD)
+	if a.Worktree != nil {
+		row("worktree", fmt.Sprintf("%s (branch %s)", a.Worktree.Name, a.Worktree.Branch))
+	}
 	row("command", strings.Join(a.Command, " "))
 	if a.PID > 0 {
 		row("pid", fmt.Sprint(a.PID))

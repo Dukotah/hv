@@ -174,6 +174,7 @@ func runConfig(args []string) int {
 	fmt.Printf("new panes run: %s\n", strings.Join(cfg.PaneCommand(), " "))
 	printAgents(os.Stdout, cfg)
 	fmt.Printf("notifications: %s\n", notifySummary(cfg, notify.StatusPath()))
+	fmt.Printf("worktrees:     %s\n", worktreeDirSummary(cfg.WorktreeDir))
 	fmt.Println("project roots:")
 	for _, r := range cfg.Roots() {
 		fmt.Printf("  %s\n", r)
@@ -215,10 +216,12 @@ hv — one terminal for all your coding agents
   hv                    the Console: every agent, and which ones are waiting on you
   hv open [project]     go to the agent in a project (starts one if needed)
   hv new [-- cmd...]    start an agent here and open it
+  hv new -worktree [n]  start it in a new git worktree on branch hv/<n>, beside the others
   hv attach [name]      open a running agent
   hv ls                 list the agents hv is running
   hv kill <name>...     stop one
   hv restore            bring back the agents that were running when hv last stopped
+  hv worktree ls|rm     list or remove the worktrees hv made (rm refuses to lose work)
 
 In the Console:  enter open · n new · o projects · / filter · ? all keys · q quit
 Inside an agent: ctrl+] then  d back to the Console · [ scrollback · | - split · ? all keys

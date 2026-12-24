@@ -21,6 +21,7 @@ func TestDecide(t *testing.T) {
 		{"agent_status", `{"agent":"a"}`, looks},
 		{"peek_agent", `{"agent":"a"}`, looks},
 		{"wait_for_agent", `{}`, looks},
+		{"list_worktrees", `{"dir":"/r"}`, looks},
 		{"start_agent", `{"dir":"/w"}`, work},
 		{"send_to_agent", `{"agent":"a","text":"go"}`, work},
 		{"send_to_agent", `{"agent":"a","text":"go","force":false}`, work},
@@ -28,6 +29,7 @@ func TestDecide(t *testing.T) {
 		{"send_to_agent", `{"agent":"a","text":"1","force":"yes"}`, serious},
 		{"send_to_agent", `not json`, serious},
 		{"stop_agent", `{"agent":"a"}`, serious},
+		{"remove_worktree", `{"dir":"/r","name":"a"}`, serious},
 		{"a_tool_added_later", `{}`, [4]Decision{Deny, Ask, Ask, Ask}},
 		{"", ``, [4]Decision{Deny, Ask, Ask, Ask}},
 	} {

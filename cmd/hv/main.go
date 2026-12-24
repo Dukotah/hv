@@ -50,6 +50,7 @@ import (
 	"github.com/Dukotah/hv/internal/roster"
 	"github.com/Dukotah/hv/internal/session"
 	"github.com/Dukotah/hv/internal/ui"
+	"github.com/Dukotah/hv/internal/worktree"
 )
 
 func main() {
@@ -107,6 +108,8 @@ func main() {
 			os.Exit(runMCP(os.Args[2:]))
 		case "completion":
 			os.Exit(runCompletion(os.Args[2:]))
+		case "worktree":
+			os.Exit(runWorktree(os.Args[2:]))
 		case "help", "-h", "--help", "-help":
 			usage(os.Stdout)
 			os.Exit(0)
@@ -460,6 +463,9 @@ type jsonItem struct {
 	// so both are present only when a source knew (a hook's event time).
 	LastChange   time.Time `json:"lastChange,omitzero"`
 	SinceSeconds *int64    `json:"sinceSeconds,omitempty"`
+	// Worktree is the git worktree hv made for the session, when its cwd is
+	// in one (`hv new -worktree`).
+	Worktree *worktree.Worktree `json:"worktree,omitempty"`
 }
 
 func emitJSON(items []rank.Item) error {
@@ -473,6 +479,9 @@ func emitJSON(items []rank.Item) error {
 			Attachable: s.Attachable, TmuxTarget: s.TmuxTarget, InInbox: s.InInbox(),
 		}
 		ji.LastChange, ji.SinceSeconds = sinceFields(s.LastChange, now)
+		if w, ok := worktree.Of(s.CWD); ok {
+			ji.Worktree = &w
+		}
 		out = append(out, ji)
 	}
 	enc := json.NewEncoder(os.Stdout)

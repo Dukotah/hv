@@ -10,6 +10,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/agentapi"
 	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/worktree"
 )
 
 // tool is one MCP tool: its listing and its implementation.
@@ -180,6 +181,10 @@ func init() {
 				"dir":    map[string]any{"type": "string", "description": "Absolute path of the project directory to work in."},
 				"prompt": map[string]any{"type": "string", "description": "Optional first task to give the agent."},
 				"name":   map[string]any{"type": "string", "description": "Optional session name (default: the directory's name). Names need not be unique; ids are."},
+				"worktree": map[string]any{"type": []string{"string", "boolean"}, "description": "Optional: start the agent in a new git worktree of " +
+					"the repository dir is in, on a new branch hv/<name>, so it cannot edit files another agent is editing. true picks a " +
+					"free name from the session name; a string is the name, and an existing branch or directory of that name is an error. " +
+					"The worktree is kept when the agent stops; remove_worktree removes it."},
 			}, "dir"),
 			Annotations: annotations("Start an agent", false, false, false),
 			run:         runStart,
@@ -195,6 +200,31 @@ func init() {
 			}, "agent"),
 			Annotations: annotations("Stop a live agent", false, true, true),
 			run:         runStop,
+		},
+		{
+			Name:  "list_worktrees",
+			Title: "List hv's worktrees",
+			Description: "List the git worktrees hv made (start_agent with worktree, or `hv new -worktree`) in the repository dir is " +
+				"in: name, branch, path, who made them (user or overseer), what removing each would lose, and the agents working in it.",
+			InputSchema: obj(map[string]any{
+				"dir": map[string]any{"type": "string", "description": "Absolute path of the repository, or any directory in it."},
+			}, "dir"),
+			Annotations: annotations("List hv's worktrees", true, false, true),
+			run:         runListWorktrees,
+		},
+		{
+			Name:  "remove_worktree",
+			Title: "Remove a worktree",
+			Description: "Remove a git worktree hv made, and its hv/<name> branch when no commit on it would be lost. Refuses while an " +
+				"agent is working in it, and refuses when it has uncommitted changes or commits on no other branch unless force is " +
+				"true (uncommitted changes are then LOST; the branch is kept). Never touches a worktree hv did not make.",
+			InputSchema: obj(map[string]any{
+				"dir":   map[string]any{"type": "string", "description": "Absolute path of the repository, or any directory in it."},
+				"name":  map[string]any{"type": "string", "description": "The worktree's name, as list_worktrees gives it."},
+				"force": map[string]any{"type": "boolean", "default": false, "description": "Remove even if uncommitted changes are lost."},
+			}, "dir", "name"),
+			Annotations: annotations("Remove a worktree", false, true, false),
+			run:         runRemoveWorktree,
 		},
 	}
 }
@@ -438,11 +468,16 @@ func runWait(ctx context.Context, s *Server, args json.RawMessage, progress func
 
 func runStart(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
 	a := struct {
-		Dir    string `json:"dir"`
-		Prompt string `json:"prompt"`
-		Name   string `json:"name"`
+		Dir      string          `json:"dir"`
+		Prompt   string          `json:"prompt"`
+		Name     string          `json:"name"`
+		Worktree json.RawMessage `json:"worktree"`
 	}{}
 	if err := decode(args, &a); err != nil {
+		return errorResult(err)
+	}
+	wt, err := s.worktreeOption(a.Worktree)
+	if err != nil {
 		return errorResult(err)
 	}
 	api, release, err := s.open(ctx, true)
@@ -450,7 +485,7 @@ func runStart(ctx context.Context, s *Server, args json.RawMessage, _ func(strin
 	if err != nil {
 		return errorResult(err)
 	}
-	res, err := api.Start(ctx, agentapi.StartOptions{Dir: a.Dir, Name: a.Name, Prompt: a.Prompt})
+	res, err := api.Start(ctx, agentapi.StartOptions{Dir: a.Dir, Name: a.Name, Prompt: a.Prompt, Worktree: wt})
 	if err != nil {
 		return errorResult(err)
 	}
@@ -460,6 +495,9 @@ func runStart(ctx context.Context, s *Server, args json.RawMessage, _ func(strin
 		}
 	}
 	summary := fmt.Sprintf("Started %s (%s) in %s.", res.Agent.Name, res.Agent.ID, res.Agent.CWD)
+	if w := res.Agent.Worktree; w != nil {
+		summary += fmt.Sprintf(" It works in worktree %s on branch %s.", w.Name, w.Branch)
+	}
 	switch {
 	case res.PromptSent:
 		summary += " The prompt was sent."
@@ -487,4 +525,127 @@ func runStop(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		return errorResult(err)
 	}
 	return jsonResult(map[string]any{"schema": agentapi.Schema, "stopped": true, "agent": ag}, "Stopped "+ag.Name+".")
+}
+
+// worktreeOption reads start_agent's worktree argument: absent or false is
+// none, true a name hv picks, a string that name.
+func (s *Server) worktreeOption(raw json.RawMessage) (*worktree.CreateOptions, error) {
+	if len(raw) == 0 || string(raw) == "null" || string(raw) == "false" {
+		return nil, nil
+	}
+	o := &worktree.CreateOptions{By: s.worktreeBy()}
+	if string(raw) == "true" {
+		return o, nil
+	}
+	if err := json.Unmarshal(raw, &o.Name); err != nil {
+		return nil, fmt.Errorf("bad arguments: worktree must be true or a name")
+	}
+	if o.Name != "" {
+		if err := worktree.ValidName(o.Name); err != nil {
+			return nil, fmt.Errorf("bad arguments: %w", err)
+		}
+	}
+	return o, nil
+}
+
+func (s *Server) worktreeBy() string {
+	if s.WorktreeBy != "" {
+		return s.WorktreeBy
+	}
+	return worktree.ByUser
+}
+
+type worktreeDoc struct {
+	worktree.Worktree
+	Changes      *worktree.Changes `json:"changes,omitempty"`
+	ChangesError string            `json:"changesError,omitempty"`
+	Agents       []string          `json:"agents"`
+}
+
+// agentsIn is the live agents whose directory is in worktree w. With no
+// daemon there are none.
+func (s *Server) agentsIn(ctx context.Context, w worktree.Worktree) ([]string, error) {
+	api, release, err := s.Open(ctx, false)
+	if release != nil {
+		defer release()
+	}
+	if errors.Is(err, daemon.ErrNotRunning) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	list, err := api.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, ag := range list {
+		if !ag.Exited && ag.Worktree != nil && ag.Worktree.Path == w.Path {
+			out = append(out, ag.Name)
+		}
+	}
+	return out, nil
+}
+
+func runListWorktrees(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
+	var a struct {
+		Dir string `json:"dir"`
+	}
+	if err := decode(args, &a); err != nil {
+		return errorResult(err)
+	}
+	list, err := worktree.List(ctx, a.Dir)
+	if err != nil {
+		return errorResult(err)
+	}
+	docs := make([]worktreeDoc, 0, len(list))
+	for _, w := range list {
+		d := worktreeDoc{Worktree: w, Agents: []string{}}
+		if c, err := worktree.Check(ctx, w); err == nil {
+			d.Changes = &c
+		} else {
+			d.ChangesError = err.Error()
+		}
+		if names, err := s.agentsIn(ctx, w); err == nil {
+			d.Agents = names
+		}
+		docs = append(docs, d)
+	}
+	return jsonResult(map[string]any{"schema": agentapi.Schema, "worktrees": docs}, fmt.Sprintf("%d worktree(s) made by hv.", len(docs)))
+}
+
+func runRemoveWorktree(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
+	var a struct {
+		Dir   string `json:"dir"`
+		Name  string `json:"name"`
+		Force bool   `json:"force"`
+	}
+	if err := decode(args, &a); err != nil {
+		return errorResult(err)
+	}
+	w, err := worktree.Find(ctx, a.Dir, a.Name)
+	if err != nil {
+		return errorResult(err)
+	}
+	agents, err := s.agentsIn(ctx, w)
+	if err != nil {
+		return errorResult(fmt.Errorf("cannot tell whether an agent works in %s, so it was left alone: %w", w.Path, err))
+	}
+	if len(agents) > 0 {
+		return errorResult(fmt.Errorf("refused: %s is in use by %s; stop that agent first", w.Name, strings.Join(agents, ", ")))
+	}
+	opts := worktree.RemoveOptions{Force: a.Force}
+	if s.WorktreeBy == worktree.ByOverseer {
+		opts.OnlyBy = worktree.ByOverseer
+	}
+	r, err := worktree.Remove(ctx, a.Dir, a.Name, opts)
+	if err != nil {
+		return errorResult(err)
+	}
+	summary := fmt.Sprintf("Removed %s (%s).", r.Worktree.Path, r.Changes)
+	if r.BranchKept != "" {
+		summary += " Its branch was kept: " + r.BranchKept
+	}
+	return jsonResult(map[string]any{"schema": agentapi.Schema, "removed": r}, summary)
 }
