@@ -36,7 +36,8 @@ type TurnFunc func(ctx context.Context, sess fleet.Session) (state fleet.State, 
 // human has unsent text in the input box. The box is read from p.Shown when
 // it is set, so a faint suggestion is not mistaken for a draft.
 //
-// When p.Turn reports a hook state, that decides whether the turn has ended,
+// When p.Turn reports a hook state of working, idle or done, that decides
+// whether the turn has ended,
 // as it does in fleet.Merge: the hook is the agent saying so, the screen is hv
 // reading it. The screen is still read for two things no hook reports: an
 // unsent draft in the input box, and a menu or form on the screen (a screen
@@ -84,10 +85,19 @@ func (p *Peeker) turn(ctx context.Context, sess fleet.Session) (fleet.State, str
 		return "", "", false
 	}
 	st, why, ok := p.Turn(ctx, sess)
-	if !ok || st == "" || st == fleet.StateUnknown {
+	if !ok {
 		return "", "", false
 	}
-	return st, why, true
+	// Only the turn itself is the hook's to decide: working, or ended (idle,
+	// done). A hook's needs_input is not proof of a prompt on the screen —
+	// Claude Code's idle_prompt notification, a minute after a Stop, reads as
+	// needs_input — and the screen is where a prompt is or is not, so for it
+	// (and for unknown) the screen decides, as it did before hooks counted.
+	switch st {
+	case fleet.StateWorking, fleet.StateIdle, fleet.StateDone:
+		return st, why, true
+	}
+	return "", "", false
 }
 
 // restFromHook is Rest when the agent's hook has reported its turn.

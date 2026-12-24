@@ -94,6 +94,25 @@ func TestRestHookIdleNeedsToSeeTheBox(t *testing.T) {
 	}
 }
 
+// Claude Code sends Notification(idle_prompt) a minute after a turn ends, which
+// the hook records as needs_input. Found playtesting #53 against Claude Code
+// 2.1.354: honouring it refused every agent left idle for a minute. A hook's
+// needs_input leaves the decision to the screen, which shows whether a prompt
+// is really there.
+func TestRestHookNeedsInputDefersToTheScreen(t *testing.T) {
+	p := peekerOn(t, screen(t, "idle"))
+	p.Turn = hookSays(fleet.StateNeedsInput, "hook Notification(idle_prompt): the agent has been idle at its prompt")
+	r, _ := p.Rest(context.Background(), claudeSession())
+	if !r.AtRest || !strings.Contains(r.Reason, "screen rule") {
+		t.Fatalf("Rest = %+v, want the screen's idle reading", r)
+	}
+	p = peekerOn(t, screen(t, "permission"))
+	p.Turn = hookSays(fleet.StateNeedsInput, "PermissionRequest")
+	if r, _ := p.Rest(context.Background(), claudeSession()); r.AtRest {
+		t.Fatalf("Rest = %+v on a permission prompt", r)
+	}
+}
+
 // An unknown or absent hook reading is no reading: the screen decides.
 func TestRestHookUnknownFallsBackToTheScreen(t *testing.T) {
 	p := peekerOn(t, screen(t, "idle"))
