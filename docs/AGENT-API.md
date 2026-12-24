@@ -323,7 +323,7 @@ For a non-default daemon instance, give the server its environment:
 | `peek_agent` | `agent`, `lines?`, `scrollback?` | no (read-only) |
 | `wait_for_agent` | `agents?[]`, `for?`, `timeout_seconds?` (default 120, max 3600), `edge?`, `settle_seconds?`, `interval_seconds?` | no (read-only) |
 | `send_to_agent` | `agent`, `text`, `submit?` (default true), `force?` | **yes** — `destructiveHint` |
-| `start_agent` | `dir`, `prompt?`, `name?`, `worktree?` (true, or a name) | starts one (and the daemon, if needed) |
+| `start_agent` | `dir`, `prompt?`, `name?`, `worktree?` (`"auto"`, or a name) | starts one (and the daemon, if needed) |
 | `stop_agent` | `agent`, `force?` | **yes** — `destructiveHint` |
 | `list_worktrees` | `dir` | no (read-only) |
 | `remove_worktree` | `dir`, `name`, `force?` | no, but can lose work — `destructiveHint` |

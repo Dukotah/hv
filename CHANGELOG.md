@@ -34,7 +34,7 @@ from conventional-commit messages.
 - The worktree and its branch show in the Inbox row and detail pane, `hv status`
   (a BRANCH column), and as `worktree` in `hv status -json`, `hv -json` and the
   MCP tools. `hv restore` brings an agent back in its worktree.
-- MCP: `start_agent` takes `worktree` (true, or a name); new `list_worktrees` and
+- MCP: `start_agent` takes `worktree` (`"auto"`, or a name); new `list_worktrees` and
   `remove_worktree`. The overseer may remove only worktrees it made.
 
 ### Changed

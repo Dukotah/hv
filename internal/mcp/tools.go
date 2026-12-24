@@ -181,9 +181,9 @@ func init() {
 				"dir":    map[string]any{"type": "string", "description": "Absolute path of the project directory to work in."},
 				"prompt": map[string]any{"type": "string", "description": "Optional first task to give the agent."},
 				"name":   map[string]any{"type": "string", "description": "Optional session name (default: the directory's name). Names need not be unique; ids are."},
-				"worktree": map[string]any{"type": []string{"string", "boolean"}, "description": "Optional: start the agent in a new git worktree of " +
-					"the repository dir is in, on a new branch hv/<name>, so it cannot edit files another agent is editing. true picks a " +
-					"free name from the session name; a string is the name, and an existing branch or directory of that name is an error. " +
+				"worktree": map[string]any{"type": "string", "description": "Optional: start the agent in a new git worktree of " +
+					"the repository dir is in, on a new branch hv/<name>, so it cannot edit files another agent is editing. \"auto\" picks a " +
+					"free name from the session name; any other value is the name, and an existing branch or directory of that name is an error. " +
 					"The worktree is kept when the agent stops; remove_worktree removes it."},
 			}, "dir"),
 			Annotations: annotations("Start an agent", false, false, false),
@@ -527,8 +527,10 @@ func runStop(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 	return jsonResult(map[string]any{"schema": agentapi.Schema, "stopped": true, "agent": ag}, "Stopped "+ag.Name+".")
 }
 
-// worktreeOption reads start_agent's worktree argument: absent or false is
-// none, true a name hv picks, a string that name.
+// worktreeOption reads start_agent's worktree argument: absent, empty or
+// false is none; "auto" (or true) a name hv picks; any other string that name.
+// The schema says string only, because some MCP clients reject a schema whose
+// type is a list; true and false are still read for clients that send them.
 func (s *Server) worktreeOption(raw json.RawMessage) (*worktree.CreateOptions, error) {
 	if len(raw) == 0 || string(raw) == "null" || string(raw) == "false" {
 		return nil, nil
@@ -538,7 +540,16 @@ func (s *Server) worktreeOption(raw json.RawMessage) (*worktree.CreateOptions, e
 		return o, nil
 	}
 	if err := json.Unmarshal(raw, &o.Name); err != nil {
-		return nil, fmt.Errorf("bad arguments: worktree must be true or a name")
+		return nil, fmt.Errorf("bad arguments: worktree must be \"auto\" or a name")
+	}
+	switch o.Name {
+	case "":
+		return nil, nil
+	case "auto", "true":
+		o.Name = ""
+		return o, nil
+	case "false":
+		return nil, nil
 	}
 	if o.Name != "" {
 		if err := worktree.ValidName(o.Name); err != nil {
