@@ -65,6 +65,22 @@ from conventional-commit messages.
   Its placeholder (`Try "refactor <filepath>"`) is drawn without styling then,
   so on a screen with no styling at all hv blanks that known placeholder before
   reading the box. Any other text in the box is still refused as a draft. (#66)
+- `hv send -queue <agent> <text>`, and `queue` on MCP `send_to_agent`: when the
+  agent is not at rest, the text is held and the daemon delivers it once, as
+  one paste and one submit, the first time the agent is at rest with an empty
+  input box. Delivery is at most once and never retried; a message whose agent
+  exits or whose session closes is reported `undelivered`. `hv queue` (and MCP
+  `list_queued`) lists held messages and what became of recent ones;
+  `hv queue cancel` (`cancel_queued`) takes one back; `hv status <agent>` and
+  the `queued` field say how many are held. Queue files are per `HV_INSTANCE`.
+  (#53)
+- `hv send -option <label> <agent>`, and `option` on MCP `send_to_agent`:
+  answer the menu on an agent's screen by naming an option. It is the scripted
+  way through Claude Code's folder-trust dialog, whose options carry no numbers
+  (`hv send -option "Yes, I trust this folder" api`). hv moves the cursor, checks
+  on the screen that it arrived, and only then presses Enter; an option the
+  menu does not list is refused. The overseer counts `option` as serious (it
+  asks in `semi`) and still acts only on agents it started. (#37)
 
 ### Changed
 
@@ -75,15 +91,13 @@ from conventional-commit messages.
   nothing else waits more than the window, and nothing is reordered (#42).
 - Every GitHub Action in the workflows is pinned to a full commit SHA, with
   the release as a comment; Dependabot bumps both.
-
 - `hv send` (and `send_to_agent`) trusts a hook-reported turn state before the
   screen when hv's hooks are installed: a `Stop` means the turn ended even if
   the screen still looks busy, and a prompt submitted means it has not, even if
   the screen looks idle. The screen is still read for an unsent draft, and a
   menu on the screen still blocks typing. A hook's `needs_input` (Claude Code
   sends one a minute after a turn ends) leaves the decision to the screen. The
-  `rest` reason names the source.
-  (#47)
+  `rest` reason names the source. (#47)
 
 ### Fixed
 
@@ -92,6 +106,10 @@ from conventional-commit messages.
   stuck client. Each connection now has its own bounded queue and writer:
   overflow is dropped and reported with `resync`, and a write that misses its
   deadline drops the client, as pane output already did.
+- `hv send` no longer refuses a fresh Claude Code agent when `NO_COLOR` is set.
+  Its placeholder (`Try "refactor <filepath>"`) is drawn without styling then,
+  so on a screen with no styling at all hv blanks that known placeholder before
+  reading the box. Any other text in the box is still refused as a draft. (#66)
 
 ## [0.3.0] - 2026-12-22
 
