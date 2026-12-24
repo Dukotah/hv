@@ -132,6 +132,19 @@ from conventional-commit messages.
 - `hv hooks uninstall` now restores a settings file byte-for-byte when it was
   empty or held an empty `"hooks": {}` before `hv hooks install`; both used to
   come back re-indented.
+- Pasted text can no longer assemble a bracketed-paste marker out of the bytes
+  around one that was removed. The pane's sanitiser made one pass over the
+  marker list, so `ESC[20` + an 8-bit end marker + `1~` came out as a live
+  `ESC[201~`, ending the paste early and typing the rest, Enter included;
+  `input.EncodePaste` stopped at the first pass that removed no marker, so a
+  removed NUL (`ESC[20` NUL `0~`) assembled one too. Both now strip to a
+  fixpoint.
+- One `claude agents --json` entry with a field of an unexpected type (an `id`
+  that is a number) no longer drops every background session from the Inbox;
+  that entry is reported and skipped.
+- A layout document whose constraints exceed 2048 cells is rejected. At the
+  extreme they overflowed the minimum-size sums, and geometry then squeezed
+  panes below their minimum in a container it claimed was big enough.
 
 ## [0.3.0] - 2026-12-22
 
