@@ -12,6 +12,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/fleet"
+	"github.com/Dukotah/hv/internal/layout"
 	"github.com/Dukotah/hv/internal/rank"
 	"github.com/Dukotah/hv/internal/remote"
 	"github.com/Dukotah/hv/internal/session"
@@ -30,6 +31,16 @@ import (
 // agentapi) is stood in for by its one call into the daemon, RecordPaneStates,
 // so the test needs no harness manifest and no agent.
 func TestWaitingTimesSurviveAConsoleReattach(t *testing.T) {
+	checkWaitingTimesAcrossConsoles(t, false)
+}
+
+// A split shares its session ID with the first pane, but has its own clock.
+func TestSplitWaitingTimesSurviveAConsoleReattach(t *testing.T) {
+	checkWaitingTimesAcrossConsoles(t, true)
+}
+
+func checkWaitingTimesAcrossConsoles(t *testing.T, split bool) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("this test runs a POSIX shell in a PTY")
 	}
@@ -89,7 +100,21 @@ func TestWaitingTimesSurviveAConsoleReattach(t *testing.T) {
 		}
 		return agent{info.ID, info.Panes[0].ID, info.Panes[0].Pid}
 	}
-	early, late := start("early"), start("late")
+	early := start("early")
+	var late agent
+	if split {
+		p, err := first.NewPane(ctx, early.sid, session.PaneSpec{
+			Command: []string{"/bin/sh", "-c", "sleep 60"},
+			Target:  early.pane,
+			Split:   layout.Columns,
+		})
+		if err != nil || p.Pid <= 0 {
+			t.Fatalf("NewPane: %+v, %v", p, err)
+		}
+		late = agent{early.sid, p.ID, p.Pid}
+	} else {
+		late = start("late")
+	}
 
 	// The daemon's watcher reads both agents once a minute for ten minutes:
 	// "early" has been waiting the whole time, "late" started waiting three
