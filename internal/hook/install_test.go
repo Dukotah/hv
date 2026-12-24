@@ -716,3 +716,43 @@ func TestPreviewRefusesUnparseable(t *testing.T) {
 		t.Fatal("Preview on an unparseable file: want an error")
 	}
 }
+
+// TestInstallKeepsShellOperatorsVerbatim is the user-visible half of a bug
+// FuzzInstallUninstall found: encoding/json HTML-escapes "&", "<" and ">", so a
+// hook command like `cd web && npm test` on an event hv also installs used to
+// come back from install as `cd web \u0026\u0026 npm test`, and uninstall
+// could not recognise the result as the user's original.
+func TestInstallKeepsShellOperatorsVerbatim(t *testing.T) {
+	const orig = `{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd web && npm test > /tmp/out.log 2>&1 < /dev/null"
+          }
+        ]
+      }
+    ]
+  }
+}
+`
+	path := filepath.Join(t.TempDir(), "settings.json")
+	writeFile(t, path, orig)
+	in := testInstaller("/cache")
+	if err := in.Install(path); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, path)
+	if !strings.Contains(got, "cd web && npm test > /tmp/out.log 2>&1 < /dev/null") || strings.Contains(got, `\u00`) {
+		t.Fatalf("install escaped the user's command:\n%s", got)
+	}
+	if err := in.Uninstall(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, path); got != orig {
+		t.Fatalf("install→uninstall is not byte-identical:\n--- want ---\n%s\n--- got ---\n%s", orig, got)
+	}
+}

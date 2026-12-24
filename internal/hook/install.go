@@ -395,6 +395,7 @@ func (in Installer) render(path string, orig []byte, existed bool) ([]byte, erro
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	order := append([]string(nil), hooks.keys...)
 	if _, err := stripOurs(hooks, nil); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -409,6 +410,7 @@ func (in Installer) render(path string, orig []byte, existed bool) ([]byte, erro
 		}
 		hooks.set(ev, mustMarshalArray(append(arr, grp)))
 	}
+	keepOrder(hooks, order)
 	if hooks.len() == 0 {
 		root.del("hooks")
 	} else {
@@ -419,6 +421,30 @@ func (in Installer) render(path string, orig []byte, existed bool) ([]byte, erro
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return next, nil
+}
+
+// keepOrder puts the keys that were in order back where they were, and the
+// new ones after them. Stripping hv's entries deletes an event whose array
+// held nothing else, and re-adding it then appended it at the end: on a file
+// whose "Stop" array was empty to begin with, every install moved "Stop" to
+// the end, so install was never a no-op and Status never said current (found
+// by FuzzInstallUninstall).
+func keepOrder(o *jsonObject, order []string) {
+	seen := make(map[string]bool, len(o.keys))
+	keys := make([]string, 0, len(o.keys))
+	for _, k := range order {
+		if _, ok := o.vals[k]; ok && !seen[k] {
+			keys = append(keys, k)
+			seen[k] = true
+		}
+	}
+	for _, k := range o.keys {
+		if !seen[k] {
+			keys = append(keys, k)
+			seen[k] = true
+		}
+	}
+	o.keys = keys
 }
 
 // resolveTarget follows a symlink to the file hv should rewrite. Replacing a
@@ -661,8 +687,9 @@ func keepBackup(path string, orig []byte, perm os.FileMode) error {
 // install→uninstall round trip changes a document without changing what it
 // says, and Uninstall uses this to decide that the backup's original bytes
 // may be put back. An empty or whitespace-only file reads as an empty object,
-// as parseSettings reads it. An empty "hooks" object is the same as none:
-// install fills it, and uninstall, finding it empty again, drops the key.
+// as parseSettings reads it. An empty "hooks" object, or an empty array for
+// one event, is the same as none: install fills it, and uninstall, finding it
+// empty again, drops the key.
 // Without these a file that was "  \n", or that had `"hooks": {}`, came back
 // re-indented after an install and an uninstall (found by
 // FuzzInstallUninstall).
@@ -687,11 +714,102 @@ func canonical(b []byte) ([]byte, error) {
 		return nil, err
 	}
 	if raw, ok := o.get("hooks"); ok {
-		if h, err := parseObject(raw); err == nil && h.len() == 0 {
-			o.del("hooks")
+		if h, err := parseObject(raw); err == nil {
+			// An event with an empty array is the same as no event: uninstall
+			// drops an event whose array it emptied, even if it was empty
+			// before install.
+			for _, ev := range append([]string(nil), h.keys...) {
+				if arr, err := parseArray(h.vals[ev]); err == nil && len(arr) == 0 {
+					h.del(ev)
+				}
+			}
+			if h.len() == 0 {
+				o.del("hooks")
+			} else {
+				o.set("hooks", mustMarshalObject(h))
+			}
 		}
 	}
-	return encodeDocument(o, false)
+	var buf bytes.Buffer
+	if err := canonicalObject(&buf, o); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// canonicalObject and canonicalValue write a value with every string, key
+// and nesting level spelled one way. The comparison has to reach inside: hv
+// re-marshals the parts it edits, and encoding/json spells "&" as "\u0026"
+// there while the backup keeps the user's "&", so a shallow comparison called
+// two equal documents different and uninstall re-indented the file instead of
+// restoring it (found by FuzzInstallUninstall in CI). Key order is kept,
+// because a reordered document is not the same document to the person who
+// wrote it.
+func canonicalObject(buf *bytes.Buffer, o *jsonObject) error {
+	buf.WriteByte('{')
+	for i, k := range o.keys {
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		if err := canonicalString(buf, k); err != nil {
+			return err
+		}
+		buf.WriteByte(':')
+		if err := canonicalValue(buf, o.vals[k]); err != nil {
+			return err
+		}
+	}
+	buf.WriteByte('}')
+	return nil
+}
+
+func canonicalValue(buf *bytes.Buffer, raw json.RawMessage) error {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 {
+		return errors.New("empty JSON value")
+	}
+	switch t[0] {
+	case '{':
+		o, err := parseObject(t)
+		if err != nil {
+			return err
+		}
+		return canonicalObject(buf, o)
+	case '[':
+		items, err := parseArray(t)
+		if err != nil {
+			return err
+		}
+		buf.WriteByte('[')
+		for i, it := range items {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			if err := canonicalValue(buf, it); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte(']')
+		return nil
+	case '"':
+		var str string
+		if err := json.Unmarshal(t, &str); err != nil {
+			return err
+		}
+		return canonicalString(buf, str)
+	default:
+		return json.Compact(buf, t)
+	}
+}
+
+func canonicalString(buf *bytes.Buffer, str string) error {
+	enc := json.NewEncoder(buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(str); err != nil {
+		return err
+	}
+	buf.Truncate(buf.Len() - 1) // Encode's newline
+	return nil
 }
 
 // mustMarshalArray / mustMarshalObject re-serialise structures hv just took
@@ -700,12 +818,25 @@ func canonical(b []byte) ([]byte, error) {
 // still be wrong in a hook, so these return the compact form and swallow an
 // impossible error into valid-but-empty JSON that the caller's own parse would
 // then reject.
+//
+// Neither goes through json.Marshal. encoding/json HTML-escapes as it writes,
+// RawMessage values included, so a user's `cd web && npm test` hook in an event
+// hv appended to came back as `cd web \u0026\u0026 npm test`: the same JSON to a
+// parser, but not the user's bytes, and not what "preserved byte-for-byte"
+// promises (found by FuzzInstallUninstall in CI, on a key spelled "&000").
 func mustMarshalArray(items []json.RawMessage) json.RawMessage {
-	b, err := json.Marshal(items)
-	if err != nil {
-		return json.RawMessage("[]")
+	var buf bytes.Buffer
+	buf.WriteByte('[')
+	for i, it := range items {
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		if err := json.Compact(&buf, it); err != nil {
+			return json.RawMessage("[]")
+		}
 	}
-	return b
+	buf.WriteByte(']')
+	return buf.Bytes()
 }
 
 func mustMarshalObject(o *jsonObject) json.RawMessage {

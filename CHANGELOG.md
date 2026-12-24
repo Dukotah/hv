@@ -139,6 +139,13 @@ from conventional-commit messages.
   `input.EncodePaste` stopped at the first pass that removed no marker, so a
   removed NUL (`ESC[20` NUL `0~`) assembled one too. Both now strip to a
   fixpoint.
+- `hv hooks install` no longer rewrites `&`, `<` and `>` in the user's own
+  hook entries as `\u0026`, `\u003c`, `\u003e`. A Stop hook such as
+  `cd web && npm test` came back escaped after an install (valid JSON, but not
+  the user's bytes), and an uninstall could not then restore the original.
+  Install over an event with an empty array is now a no-op the second time
+  (it used to move that event to the end on every run, so `hv hooks status`
+  never said current).
 - One `claude agents --json` entry with a field of an unexpected type (an `id`
   that is a number) no longer drops every background session from the Inbox;
   that entry is reported and skipped.
