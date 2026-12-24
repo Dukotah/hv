@@ -91,6 +91,7 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		// The faint-blanked view, so Claude Code's suggested next prompt is
 		// not refused as somebody's draft.
 		Shown: func(context.Context, fleet.Session) ([]string, bool) { return shown, len(shown) > 0 },
+		Turn:  hookTurn(r.agent),
 	}
 	rest, err := pk.Rest(ctx, fleet.Session{ID: r.agent.ID, Harness: r.agent.Harness})
 	if err != nil {
@@ -139,6 +140,19 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		out.StateAfter, out.Confirmed = a.confirmLeft(ctx, r.info.ID, rest.State, o)
 	}
 	return out, nil
+}
+
+// hookTurn hands an agent's hook-decided state to respond.Peeker.Rest, which
+// prefers it to the screen for whether the turn has ended (issue #47). read
+// has already applied the hook exactly as `hv status` does — including
+// fleet.Released, which un-believes an answered permission prompt — so a
+// reading whose source is the hook is the hook's word, and any other is not.
+func hookTurn(ag Agent) respond.TurnFunc {
+	if ag.Source != SourceHook {
+		return nil
+	}
+	st, why := fleet.State(ag.State), ag.Why
+	return func(context.Context, fleet.Session) (fleet.State, string, bool) { return st, why, true }
 }
 
 // optionNumber reads text as a menu option number: digits only, 1 or more.

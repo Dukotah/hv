@@ -15,10 +15,12 @@ package respond
 //     into a program without DECSET 2004 submits on every newline. A queued
 //     message goes through the same bracketed paste the gate test pins.
 //
-//  3. Rest is read off the screen. Hook state (internal/hook) is ground
-//     truth for "the turn ended"; Rest should prefer a hook-reported Stop and
-//     keep the screen as the fallback (and for the draft check, which no hook
-//     reports) — the same precedence fleet.Merge encodes.
+//  3. Rest prefers hook state (Peeker.Turn) for "the turn ended" and keeps the
+//     screen as the fallback — the same precedence fleet.Merge encodes. The
+//     screen still decides two things no hook reports: an unsent draft in the
+//     box (which must then be visible: a hook-decided rest with no box on the
+//     screen is not rest), and a menu or form on the screen, which outranks a
+//     hook's idle because typing there answers it.
 //
 //  4. No transport here. Everything is a plain value over a fleet.Session plus
 //     a screen reader and an input path, so the daemon can expose these as

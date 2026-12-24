@@ -69,6 +69,13 @@ from conventional-commit messages.
 - Every GitHub Action in the workflows is pinned to a full commit SHA, with
   the release as a comment; Dependabot bumps both.
 
+- `hv send` (and `send_to_agent`) trusts a hook-reported turn state before the
+  screen when hv's hooks are installed: a `Stop` means the turn ended even if
+  the screen still looks busy, and a prompt submitted means it has not, even if
+  the screen looks idle. The screen is still read for an unsent draft, and a
+  menu on the screen still blocks typing. The `rest` reason names the source.
+  (#47)
+
 ### Fixed
 
 - `Server.Broadcast` no longer writes to each client in turn. A client that had

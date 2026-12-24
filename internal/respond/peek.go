@@ -136,6 +136,10 @@ type Peeker struct {
 	// a faint suggestion then counts as a draft.
 	Shown fleet.ScreenFunc
 	Hook  HookFunc
+	// Turn is the agent's hook-reported turn state, which [Peeker.Rest]
+	// prefers to the screen's. nil means no hook state: Rest reads the screen
+	// alone.
+	Turn TurnFunc
 }
 
 // Peek reports what sess is blocked on and which answers are available.

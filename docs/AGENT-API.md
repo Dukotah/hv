@@ -225,6 +225,12 @@ agent's input box as **one paste**, then presses the agent's submit key once.
   Anything else is refused with exit `4` and nothing is typed. `-force`
   overrides this — use it only after `hv peek`, when you know what the
   keystrokes will do.
+- **Hooks decide when the turn ended.** With `hv hooks install`, the state
+  Claude Code's own hook reported (a `Stop`, a prompt submitted) decides
+  whether the agent is at rest, as it does in `hv status`; the screen is the
+  fallback. The screen is still read for an unsent draft in the input box, and
+  a menu or form on the screen keeps the agent from rest whatever the hook last
+  said. `rest` names which source decided.
 - **Answering a menu.** `hv send -force api 1`, on an agent whose screen shows
   a numbered menu hv can read (`hv peek` lists its `prompt.options`), presses
   that option's key — the one the agent's manifest names — and nothing else:

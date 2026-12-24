@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Dukotah/hv/internal/fleet"
@@ -24,11 +25,24 @@ type Rest struct {
 	Reason string      `json:"reason"`
 }
 
+// TurnFunc reports what an agent's own hook last said about its turn: the
+// state it recorded and the hook's reason. ok is false when no hook spoke for
+// this session, or when what it said is no longer believed (fleet.Released).
+type TurnFunc func(ctx context.Context, sess fleet.Session) (state fleet.State, reason string, ok bool)
+
 // Rest reads whether an agent is at rest, from the same screen and the same
 // manifests Peek uses: harness's own classification for the state, and the
 // manifest's [prompt_box] block (harness.Registry.BoxDraft) for whether a
 // human has unsent text in the input box. The box is read from p.Shown when
 // it is set, so a faint suggestion is not mistaken for a draft.
+//
+// When p.Turn reports a hook state, that decides whether the turn has ended,
+// as it does in fleet.Merge: the hook is the agent saying so, the screen is hv
+// reading it. The screen is still read for two things no hook reports: an
+// unsent draft in the input box, and a menu or form on the screen (a screen
+// rule reporting needs_input or limit_reached), which keeps the agent from
+// being at rest whatever the hook last said, because text typed there would
+// answer a question nobody read.
 func (p *Peeker) Rest(ctx context.Context, sess fleet.Session) (Rest, error) {
 	if p == nil || p.Registry == nil {
 		return Rest{}, ErrNoRegistry
@@ -44,6 +58,9 @@ func (p *Peeker) Rest(ctx context.Context, sess fleet.Session) (Rest, error) {
 	// reads it (fleet.MaskMentionMenu); the box below is read from the screen
 	// as it is, row for row with Shown.
 	state, rule, matched := p.Registry.Classify(sess.Harness, fleet.MaskMentionMenu(sess.Harness, tail))
+	if hs, why, ok := p.turn(ctx, sess); ok {
+		return p.restFromHook(ctx, sess, tail, hs, why, state, rule, matched), nil
+	}
 	if !matched {
 		return Rest{Reason: fmt.Sprintf("harness %s read the screen and no rule matched, so hv cannot tell whether the agent is at rest", sess.Harness)}, nil
 	}
@@ -52,13 +69,7 @@ func (p *Peeker) Rest(ctx context.Context, sess fleet.Session) (Rest, error) {
 		out.Reason = fmt.Sprintf("harness %s screen rule %d reports %s, not rest", sess.Harness, rule, state)
 		return out, nil
 	}
-	var shown []string
-	if p.Shown != nil {
-		if s, ok := p.Shown(ctx, sess); ok && len(s) == len(tail) {
-			shown = s
-		}
-	}
-	if draft, known := p.Registry.BoxDraft(sess.Harness, tail, shown); known && draft {
+	if p.draft(ctx, sess, tail) {
 		out.Draft = true
 		out.Reason = fmt.Sprintf("harness %s reports the agent at rest, but its input box holds unsent text: hv will not paste into somebody's draft", sess.Harness)
 		return out, nil
@@ -66,6 +77,67 @@ func (p *Peeker) Rest(ctx context.Context, sess fleet.Session) (Rest, error) {
 	out.AtRest = true
 	out.Reason = fmt.Sprintf("harness %s screen rule %d reports %s with an empty input box", sess.Harness, rule, state)
 	return out, nil
+}
+
+func (p *Peeker) turn(ctx context.Context, sess fleet.Session) (fleet.State, string, bool) {
+	if p.Turn == nil {
+		return "", "", false
+	}
+	st, why, ok := p.Turn(ctx, sess)
+	if !ok || st == "" || st == fleet.StateUnknown {
+		return "", "", false
+	}
+	return st, why, true
+}
+
+// restFromHook is Rest when the agent's hook has reported its turn.
+func (p *Peeker) restFromHook(ctx context.Context, sess fleet.Session, tail []string, hs fleet.State, why, state string, rule int, matched bool) Rest {
+	said := fmt.Sprintf("the agent's hook reports %s", hs)
+	if why = strings.TrimSpace(why); why != "" {
+		said += " (" + why + ")"
+	}
+	if matched {
+		if ss := mapState(state); ss == fleet.StateNeedsInput || ss == fleet.StateLimitReached {
+			return Rest{State: ss, Reason: fmt.Sprintf("%s, but harness %s screen rule %d reports %s on the screen, not rest", said, sess.Harness, rule, state)}
+		}
+	}
+	out := Rest{State: hs}
+	if hs != fleet.StateIdle && hs != fleet.StateDone {
+		out.Reason = said + ", not rest"
+		return out
+	}
+	draft, known := p.box(ctx, sess, tail)
+	switch {
+	case !known:
+		// With the screen's own rules a matched idle rule IS the box; here the
+		// hook decided, so the box has to be seen before anything is pasted.
+		out.Reason = fmt.Sprintf("%s, but harness %s cannot find the input box on the screen, so hv cannot tell whether somebody is typing there", said, sess.Harness)
+	case draft:
+		out.Draft = true
+		out.Reason = said + ", but its input box holds unsent text: hv will not paste into somebody's draft"
+	default:
+		out.AtRest = true
+		out.Reason = said + " and the screen shows an empty input box"
+	}
+	return out
+}
+
+// draft reports whether the input box holds unsent text, as far as the
+// harness can tell; a box it cannot read counts as empty, which is the screen
+// path's rule because a matched idle rule has already read the box.
+func (p *Peeker) draft(ctx context.Context, sess fleet.Session, tail []string) bool {
+	d, known := p.box(ctx, sess, tail)
+	return known && d
+}
+
+func (p *Peeker) box(ctx context.Context, sess fleet.Session, tail []string) (draft, known bool) {
+	var shown []string
+	if p.Shown != nil {
+		if s, ok := p.Shown(ctx, sess); ok && len(s) == len(tail) {
+			shown = s
+		}
+	}
+	return p.Registry.BoxDraft(sess.Harness, tail, shown)
 }
 
 // Delivery is what one [Deliverer.Deliver] call did.
