@@ -58,6 +58,13 @@ from conventional-commit messages.
   `"set aside"` and an `aside` object (`kind`, `state`, `at`, `until`).
 - The marks live in `aside.json` in the cache directory, shared by the Console,
   the commands and the daemon; deleting it only brings the agents back.
+- Benchmarks for the hot paths: the pane view's frame at 1 to 50 panes (idle,
+  one busy pane, full repaint), the emulator, output fan-out to subscribers and
+  daemon clients, the remote mirror, layout geometry, Inbox ranking and the
+  paste gate. `docs/PERFORMANCE.md` has the numbers and how to reproduce them.
+- A `bench` CI job that compares a pull request's benchmarks with its base on
+  one runner and fails on a clear regression (p < 0.05 and over 20% worse, or
+  any new allocation in an idle frame, confirmed by a second pass).
 
 ### Changed
 

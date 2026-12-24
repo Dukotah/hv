@@ -36,6 +36,7 @@ product and [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and missing.
 | `internal/e2e` | whole-stack tests against a real daemon (and a real `claude` if present) |
 | `internal/platform` | small OS helpers: process groups, tree kill, WSL path translation |
 | `internal/atomicio` | crash-safe file writes (temp file, fsync, rename) |
+| `internal/benchdata` | deterministic terminal streams for the benchmarks; imported by tests only |
 
 Each package has a doc comment; packages with a `roadmap.go` keep their local
 rules there. Read both before changing a package.
@@ -49,6 +50,9 @@ go build ./cmd/hv ./cmd/hv-awake
 go test ./...                         # -short skips the real-claude tests
 GOOS=windows go vet ./...             # if you touched any platform code
 ```
+
+Benchmarks: `go test -run='^$' -bench=. -benchmem ./internal/...`; the CI gate
+is `scripts/bench-compare.sh origin/main` (see docs/PERFORMANCE.md).
 
 All four of the first commands must pass before you open a PR. CI runs them on
 Linux and Windows.

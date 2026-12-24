@@ -41,6 +41,32 @@ go test ./...
 - Tests never touch your real daemon: every test that needs one starts its own
   on an endpoint inside `t.TempDir()` (or a per-test pipe on Windows).
 
+## Benchmarks
+
+The hot paths have Go benchmarks: the pane view's frame (idle, one busy pane,
+full repaint, at 1 to 50 panes), the emulator, output fan-out, the remote
+mirror, layout, Inbox ranking and the paste gate. Run them all, or one family:
+
+```sh
+go test -run='^$' -bench=. -benchmem ./internal/...
+go test -run='^$' -bench=Frame -benchmem ./internal/ui
+```
+
+To compare your branch with `main` the way CI does (interleaved runs, benchstat,
+the same pass/fail rule):
+
+```sh
+go install golang.org/x/perf/cmd/benchstat@latest
+scripts/bench-compare.sh origin/main      # BENCH_COUNT, BENCH_TIME to tune
+```
+
+Every pull request runs this in the `bench` workflow and fails on a clear
+regression: p < 0.05 and more than 20% worse time, memory or allocations, or any
+new allocation in an idle frame, seen in two passes. Absolute numbers depend on
+the machine; compare columns, not runs. [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
+has reference numbers and what they mean. On a busy machine, add
+`-benchtime=100ms` and read only the allocation columns.
+
 ## Trying a build without touching your agents
 
 Your running `hv` daemon is what keeps your agents alive. Never kill or restart
