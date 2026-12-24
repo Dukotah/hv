@@ -656,6 +656,16 @@ func keepBackup(path string, orig []byte, perm os.FileMode) error {
 
 // sameDocument reports whether two documents are the same JSON with the same
 // key order, ignoring whitespace.
+//
+// Two more differences are ignored, because they are the two ways an
+// install→uninstall round trip changes a document without changing what it
+// says, and Uninstall uses this to decide that the backup's original bytes
+// may be put back. An empty or whitespace-only file reads as an empty object,
+// as parseSettings reads it. An empty "hooks" object is the same as none:
+// install fills it, and uninstall, finding it empty again, drops the key.
+// Without these a file that was "  \n", or that had `"hooks": {}`, came back
+// re-indented after an install and an uninstall (found by
+// FuzzInstallUninstall).
 func sameDocument(a, b []byte) (bool, error) {
 	ca, err := canonical(a)
 	if err != nil {
@@ -669,9 +679,17 @@ func sameDocument(a, b []byte) (bool, error) {
 }
 
 func canonical(b []byte) ([]byte, error) {
+	if len(bytes.TrimSpace(b)) == 0 {
+		return encodeDocument(newObject(), false)
+	}
 	o, err := parseObject(b)
 	if err != nil {
 		return nil, err
+	}
+	if raw, ok := o.get("hooks"); ok {
+		if h, err := parseObject(raw); err == nil && h.len() == 0 {
+			o.del("hooks")
+		}
 	}
 	return encodeDocument(o, false)
 }
