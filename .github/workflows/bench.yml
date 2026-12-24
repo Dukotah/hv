@@ -1,0 +1,117 @@
+name: bench
+
+# The performance gate (#74). On a pull request it benchmarks the PR's base and
+# the PR (the merge commit) on the same runner, compares them with benchstat,
+# posts the comparison to the job summary, and fails on a clear regression.
+#
+# The rule, and why it is this rule:
+#
+#   A benchmark fails the gate when benchstat's Mann-Whitney U test says base
+#   and head differ (p < 0.05) AND the head's median time, memory or
+#   allocations per op is more than 20% above the base's. Benchmarks of the idle
+#   pane-view frame (BenchmarkFrameIdle) fail on ANY significant new allocation.
+#   A failure is then measured again from scratch, and only a regression that
+#   shows up in both passes fails the job.
+#
+#   - 20%, not 5%: hosted runners are shared VMs whose speed drifts by 5-10%
+#     from minute to minute. A gate inside that band fails PRs that changed
+#     nothing; 20% is well outside it and still catches the regressions that
+#     matter here (a repaint path that starts touching every pane, a copy per
+#     subscriber, a per-cell allocation), which are 2x and worse, not 10%.
+#   - p < 0.05 with 8 samples a side, interleaved: a median that moved because
+#     of one slow minute is not significant, and interleaving base and head
+#     rounds puts a slow minute on both sides rather than one.
+#   - The confirmation pass: with ~35 benchmarks and three metrics each, one
+#     chance hit per few hundred runs is still possible. Requiring it twice
+#     makes that a non-event.
+#   - Allocations are counted, not timed, so they are exact and the strict rule
+#     for the idle frame cannot flake.
+#
+# The numbers in the summary are this runner's, today. Compare columns, not
+# absolute values across runs. scripts/bench-compare.sh is the whole procedure
+# and runs the same way locally; docs/PERFORMANCE.md has the reference numbers.
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "base ref to compare against"
+        default: "main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep in step with ci.yml.
+  GO_VERSION: "1.26.x"
+  # Pinned, so a benchstat release cannot change the gate's arithmetic under a PR.
+  BENCHSTAT_VERSION: "v0.0.0-20261209194708-331cfee220ce"
+
+jobs:
+  bench:
+    name: bench (base vs PR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The base commit has to be in the clone to build it.
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: install benchstat
+        run: go install golang.org/x/perf/cmd/benchstat@${{ env.BENCHSTAT_VERSION }}
+      - name: benchmark base and head, interleaved
+        id: compare
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          BENCH_OUT: ${{ runner.temp }}/bench
+          BENCH_COUNT: "8"
+          BENCH_TIME: "200ms"
+          BENCH_THRESHOLD: "20"
+        run: |
+          set -o pipefail
+          bash scripts/bench-compare.sh "$BASE"
+      - name: job summary
+        if: always()
+        env:
+          BENCH_OUT: ${{ runner.temp }}/bench
+        run: |
+          {
+            echo "## Benchmarks: base vs this PR"
+            echo
+            echo "Fails on p < 0.05 **and** > 20% worse time, B/op or allocs/op (any new allocation in \`FrameIdle\`), seen in two passes. See \`.github/workflows/bench.yml\` for why."
+            echo
+            for f in gate.txt gate-confirm.txt; do
+              [ -f "$BENCH_OUT/$f" ] && { echo '```'; cat "$BENCH_OUT/$f"; echo '```'; }
+            done
+            if [ -f "$BENCH_OUT/benchstat.txt" ]; then
+              echo "<details open><summary>benchstat</summary>"
+              echo
+              echo '```'
+              cat "$BENCH_OUT/benchstat.txt"
+              echo '```'
+              echo "</details>"
+            fi
+            if [ -f "$BENCH_OUT/benchstat-confirm.txt" ]; then
+              echo "<details><summary>benchstat, confirmation pass</summary>"
+              echo
+              echo '```'
+              cat "$BENCH_OUT/benchstat-confirm.txt"
+              echo '```'
+              echo "</details>"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: keep the raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: ${{ runner.temp }}/bench
+          if-no-files-found: ignore
