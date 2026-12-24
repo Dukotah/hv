@@ -15,8 +15,8 @@ func PIDID(pid int) string { return pidIDPrefix + strconv.Itoa(pid) }
 //
 // A bare "pid:<n>" is stable only for the life of one process: when it exits
 // the OS may hand the same number to an unrelated one, which would then
-// inherit everything keyed on the ID (the Console's selection today, ack and
-// snooze tomorrow). So a session whose ID is exactly "pid:<PID>" and whose
+// inherit everything keyed on the ID (the Console's selection, ack and
+// snooze). So a session whose ID is exactly "pid:<PID>" and whose
 // process start time is known becomes "pid:<n>@<start>", where <start> is the
 // start time in Unix milliseconds, base 36. The same process gives the same ID
 // on every scan, because a start time never changes; a reused pid gives a
