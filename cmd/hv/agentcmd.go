@@ -366,16 +366,21 @@ func runPeek(args []string) int {
 // ---------------------------------------------------------------------------
 
 // runSend implements `hv send <name|id> [-no-submit] [-force] [--] <text...>`,
-// and `hv send <name|id> -` to read the text from stdin.
+// `hv send <name|id> -` to read the text from stdin, and
+// `hv send -option <label> <name|id>` to answer a menu by naming an option.
 func runSend(args []string) int {
 	fs := newFlagSet("send")
 	noSubmit := fs.Bool("no-submit", false, "paste the text but do not press the submit key")
 	force := fs.Bool("force", false, "type even if the agent is not at rest (working, on a prompt, unidentified)")
 	confirm := fs.Duration("confirm", 3*time.Second, "after submitting, wait up to this long to see the agent start working (0 = do not wait)")
 	asJSON := fs.Bool("json", false, "print JSON (schema in docs/AGENT-API.md)")
+	option := fs.String("option", "", "answer the menu on the agent's screen with the option of this exact `label` (for example a folder-trust dialog); no text is typed")
 	pos, code, done := parseOrExit(fs, args)
 	if done {
 		return code
+	}
+	if *option != "" {
+		return runSendOption(pos, *option, *confirm, *asJSON)
 	}
 	if len(pos) < 2 {
 		fmt.Fprintln(os.Stderr, "hv: send needs an agent and the text: hv send <name|id> [--] <text...>   (or - to read stdin)")
@@ -417,6 +422,37 @@ func runSend(args []string) int {
 		if res.Answered {
 			line = fmt.Sprintf("answered %s's menu by pressing %s (was %s", res.Agent.Name, strings.Join(res.Keys, " "), res.Agent.State)
 		}
+		if res.StateAfter != "" {
+			line += ", now " + res.StateAfter
+		}
+		fmt.Println(line + ")")
+	}
+	return exitOK
+}
+
+// runSendOption is `hv send -option <label> <name|id>`: answer the menu on the
+// screen by naming the option (issue #37).
+func runSendOption(pos []string, label string, confirm time.Duration, asJSON bool) int {
+	if len(pos) != 1 {
+		fmt.Fprintln(os.Stderr, "hv: send -option takes the agent and nothing else: hv send -option \"<label>\" <name|id>")
+		return exitUsage
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second+confirm)
+	defer cancel()
+	api, release, err := openAPI(ctx)
+	defer release()
+	if err != nil {
+		return exitFor(noDaemon(err, "no agent "+pos[0]))
+	}
+	res, err := api.Choose(ctx, pos[0], label, agentapi.SendOptions{Confirm: confirm})
+	if asJSON && (err == nil || res.Agent.ID != "") {
+		_ = writeJSON(os.Stdout, res)
+	}
+	if err != nil {
+		return exitFor(err)
+	}
+	if !asJSON {
+		line := fmt.Sprintf("answered %s's menu with %q by pressing %s (was %s", res.Agent.Name, label, strings.Join(res.Keys, " "), res.Agent.State)
 		if res.StateAfter != "" {
 			line += ", now " + res.StateAfter
 		}

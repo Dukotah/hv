@@ -18,3 +18,9 @@ a fixture is the screen exactly as a pane would render it.
 
 `at-menu.txt` is a copy of `internal/fleet/testdata/screens/claude-code-2.1.325-at-menu.txt`,
 measured on Claude Code 2.1.325 with the @-mention menu open (issue #33).
+
+`trust-folder-2.1.354.txt` is measured: Claude Code 2.1.354's folder-trust
+dialog, started by hv in a new folder and read with `hv peek` (issue #37). Its
+options carry no numbers, so it is read by `CursorMenu`, not `ParseOptions`.
+`idle-nocolor-2.1.354.txt` is the same agent once the folder was trusted, under
+`NO_COLOR=1`: its placeholder is drawn with no styling at all (issue #66).

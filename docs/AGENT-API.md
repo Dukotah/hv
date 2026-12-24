@@ -9,6 +9,7 @@ orchestrating AI agent that supervises a fleet of other agents.
 | `hv status [-json] [name\|id...]` | state of every agent, or of the named ones |
 | `hv peek <name\|id> [-lines N] [-scrollback N] [-json] [-ansi]` | what is on an agent's screen right now |
 | `hv send <name\|id> [-no-submit] [-force] [-confirm D] [-json] [--] <text...>` | type into an agent and submit (`-` reads stdin) |
+| `hv send -option <label> <name\|id>` | answer the menu on an agent's screen by naming an option |
 | `hv wait [name\|id...] [-for C] [-timeout D] [-edge] [-settle D] [-interval D] [-json]` | sleep until an agent reaches a state |
 | `hv mcp` | all of the above as an MCP server on stdio |
 
@@ -237,6 +238,17 @@ agent's input box as **one paste**, then presses the agent's submit key once.
   no paste, no Enter. A menu does not read a paste as a key press, so pasting
   "1" would leave the question open and queue "1" as the agent's next prompt.
   A number the menu does not offer is refused with exit `4`.
+- **Answering a menu by label.** `hv send -option "Yes, I trust this folder" api`
+  answers the menu on the screen with the option of exactly that label (case
+  aside; never a prefix). It is the way through a menu whose options carry no
+  numbers, such as Claude Code's folder-trust dialog, where the cursor starts
+  on "No, exit". hv moves the cursor with the arrow keys, reads the screen again,
+  and presses Enter only once it sees the cursor on the named option; if it does
+  not see that within 2 s it exits `1` without pressing Enter. On a numbered
+  menu it presses the option's key, as above. An option the menu does not list,
+  or an agent not on a menu, is refused with exit `4` and nothing is typed.
+  Trusting a folder lets the agent run code from it; hv never picks an option
+  the caller did not name.
 - **The paste gate always holds**, `-force` or not: multi-line text is sent as a
   bracketed paste, and is refused if the program in the pane has not enabled
   bracketed paste (each line would otherwise submit separately), or if the
@@ -328,7 +340,7 @@ For a non-default daemon instance, give the server its environment:
 | `agent_status` | `agent` | no (read-only) |
 | `peek_agent` | `agent`, `lines?`, `scrollback?` | no (read-only) |
 | `wait_for_agent` | `agents?[]`, `for?`, `timeout_seconds?` (default 120, max 3600), `edge?`, `settle_seconds?`, `interval_seconds?` | no (read-only) |
-| `send_to_agent` | `agent`, `text`, `submit?` (default true), `force?` | **yes** — `destructiveHint` |
+| `send_to_agent` | `agent`, `text`, `submit?` (default true), `force?`, `option?` (instead of `text`) | **yes** — `destructiveHint` |
 | `start_agent` | `dir`, `prompt?`, `name?`, `worktree?` (`"auto"`, or a name) | starts one (and the daemon, if needed) |
 | `stop_agent` | `agent`, `force?` | **yes** — `destructiveHint` |
 | `list_worktrees` | `dir` | no (read-only) |
@@ -346,7 +358,8 @@ client supplies a progress token, and honour `notifications/cancelled`.
 in `dir`, waits up to 90 s for it to be ready, then sends the prompt as
 `send_to_agent` would. If the agent stops on a question first — Claude Code's
 folder-trust dialog in a directory it has never seen — `promptSent` is false and
-`promptError` says why; `peek_agent` shows the question.
+`promptError` says why; `peek_agent` shows the question, and `send_to_agent`
+with `option` (the label, for example `"Yes, I trust this folder"`) answers it.
 
 `start_agent` with `worktree` starts the agent in a new git worktree of the
 repository `dir` is in, on a new branch `hv/<name>`, so agents sharing a

@@ -138,14 +138,18 @@ func init() {
 				"To answer a numbered menu peek_agent showed (a permission prompt), send just the option number with " +
 				"force=true: hv presses that option's key instead of pasting (answered=true), and refuses a number the menu " +
 				"does not offer. " +
+				"A menu with no numbers (Claude Code's folder-trust dialog) is answered with option instead of text: the " +
+				"option's exact label as peek_agent shows it; hv moves the menu's cursor there, checks it arrived, and presses " +
+				"Enter. Trusting a folder lets the agent run code from it: only choose that for a folder you were asked to work in. " +
 				"After a submit it waits briefly to see the agent start working (stateAfter), so a following wait_for_agent " +
 				"for idle waits for the END of this new turn.",
 			InputSchema: obj(map[string]any{
 				"agent":  agentProp,
-				"text":   map[string]any{"type": "string", "description": "What to type. Control characters other than newline and tab are refused."},
+				"text":   map[string]any{"type": "string", "description": "What to type. Control characters other than newline and tab are refused. Required unless option is given."},
 				"submit": map[string]any{"type": "boolean", "default": true, "description": "Press the submit key after the text (default true). false leaves the text in the input box."},
 				"force":  map[string]any{"type": "boolean", "default": false, "description": "Type even if the agent is not at rest. Dangerous; see the description."},
-			}, "agent", "text"),
+				"option": map[string]any{"type": "string", "description": "Instead of text: answer the menu on the agent's screen with the option of exactly this label. Nothing is typed if the menu has no such option."},
+			}, "agent"),
 			Annotations: annotations("Type into a live agent", false, true, false),
 			run:         runSend,
 		},
@@ -376,14 +380,29 @@ func runSend(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		Text   string `json:"text"`
 		Submit *bool  `json:"submit"`
 		Force  bool   `json:"force"`
+		Option string `json:"option"`
 	}{}
 	if err := decode(args, &a); err != nil {
 		return errorResult(err)
+	}
+	if a.Option != "" && (a.Text != "" || a.Force || a.Submit != nil) {
+		return errorResult(errors.New("option answers a menu on its own: give it without text, force or submit"))
 	}
 	api, release, err := s.open(ctx, false)
 	defer release()
 	if err != nil {
 		return errorResult(err)
+	}
+	if a.Option != "" {
+		res, err := api.Choose(ctx, a.Agent, a.Option, agentapi.SendOptions{Confirm: 3 * time.Second})
+		if err != nil {
+			return errorResult(err)
+		}
+		summary := fmt.Sprintf("Answered %s's menu with %q by pressing %s (it was %s).", res.Agent.Name, a.Option, strings.Join(res.Keys, " "), res.Agent.State)
+		if res.StateAfter != "" {
+			summary += " It is now " + res.StateAfter + "."
+		}
+		return jsonResult(res, summary)
 	}
 	noSubmit := a.Submit != nil && !*a.Submit
 	res, err := api.Send(ctx, a.Agent, a.Text, agentapi.SendOptions{NoSubmit: noSubmit, Force: a.Force, Confirm: 3 * time.Second})

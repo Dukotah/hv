@@ -104,11 +104,14 @@ func Decide(m Mode, tool string, args json.RawMessage) (Decision, string) {
 	case "start_agent":
 	case "send_to_agent":
 		// force is what answers a permission prompt or types into an agent
-		// that is not at rest. Arguments that cannot be read count as force.
+		// that is not at rest, and option answers a menu by label (a
+		// folder-trust dialog among them). Arguments that cannot be read
+		// count as force.
 		var a struct {
-			Force bool `json:"force"`
+			Force  bool   `json:"force"`
+			Option string `json:"option"`
 		}
-		serious = json.Unmarshal(args, &a) != nil || a.Force
+		serious = json.Unmarshal(args, &a) != nil || a.Force || a.Option != ""
 	case "stop_agent", "remove_worktree":
 		// Removing a worktree can lose work, like stopping an agent; and only
 		// one the overseer made is ever allowed (cmd/hv overseerMayTouch).

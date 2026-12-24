@@ -28,6 +28,7 @@ func TestDecide(t *testing.T) {
 		{"send_to_agent", `{"agent":"a","text":"1","force":true}`, serious},
 		{"send_to_agent", `{"agent":"a","text":"1","force":"yes"}`, serious},
 		{"send_to_agent", `not json`, serious},
+		{"send_to_agent", `{"agent":"a","option":"Yes, I trust this folder"}`, serious},
 		{"stop_agent", `{"agent":"a"}`, serious},
 		{"remove_worktree", `{"dir":"/r","name":"a"}`, serious},
 		{"a_tool_added_later", `{}`, [4]Decision{Deny, Ask, Ask, Ask}},
