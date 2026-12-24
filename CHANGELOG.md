@@ -92,6 +92,12 @@ from conventional-commit messages.
   on the screen that it arrived, and only then presses Enter; an option the
   menu does not list is refused. The overseer counts `option` as serious (it
   asks in `semi`) and still acts only on agents it started. (#37)
+- `hv restore`, `hv restart` and `R` bring back a split session whole: every
+  pane, in the same tree with the same divider ratios, focus and zoom, at the
+  session's size, each Claude pane resuming its own conversation (#72). The
+  roster records every pane and the session's layout, and now carries a
+  `version` field; roster files from v0.1.x to v0.3.0 still load and restore
+  as before.
 
 ### Changed
 
@@ -152,6 +158,9 @@ from conventional-commit messages.
 - A layout document whose constraints exceed 2048 cells is rejected. At the
   extreme they overflowed the minimum-size sums, and geometry then squeezed
   panes below their minimum in a container it claimed was big enough.
+- Restore no longer drops a split pane without saying so. A pane that cannot
+  come back is named with the reason (`alpha: 2 of 3 panes back`), its
+  siblings still come back, and `hv restore` exits 1 and keeps the list (#68).
 
 ## [0.3.0] - 2026-12-22
 

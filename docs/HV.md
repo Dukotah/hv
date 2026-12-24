@@ -217,7 +217,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |
 | `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
-| `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). `R` in the Console does the same. |
+| `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). A split session comes back whole: every pane, in the same tree with the same ratios, focus and zoom, at the session's size. A pane that cannot come back is named with the reason (`alpha: 2 of 3 panes back`) and its siblings still come back; then the command exits `1` and keeps the list. `R` in the Console does the same. |
 | `hv hooks install` | teach Claude Code to report its state to `hv`. |
 | `hv hooks status` | is it installed, and current? Exit `0` yes, `1` no or stale. |
 | `hv hooks diff` | print the settings file `install` would write, and change nothing. |
@@ -749,7 +749,12 @@ Works:
   If Claude then refuses to continue because the conversation is running in
   the background, the pane status points you to `claude agents` and shows
   how to close the exited pane (`ctrl+]` then `x`).
-  Each agent comes back at the size its pane had, not the restoring terminal's.
+  Each session comes back at the size it had, not the restoring terminal's,
+  and a split session with all its panes in the layout it had: the same
+  splits, divider ratios, focus and zoom, each Claude pane resuming its own
+  conversation. A pane whose folder is gone, whose agent will not start, or
+  whose conversation is running in the background is named with the reason,
+  and the rest of the session comes back around it.
 - `enter` on a **background** session suspends the console and hands the terminal
   to `claude attach`; on an **interactive** session inside tmux it jumps to that
   pane.

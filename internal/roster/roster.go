@@ -18,6 +18,7 @@ package roster
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,16 +27,21 @@ import (
 	"github.com/Dukotah/hv/internal/agents"
 	"github.com/Dukotah/hv/internal/atomicio"
 	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/layout"
 	"github.com/Dukotah/hv/internal/session"
 )
 
 // DirEnv overrides where the roster files live, for tests.
 const DirEnv = "HV_ROSTER_DIR"
 
-// Entry is one agent: enough to start it again where it was.
+// Entry is one session: enough to start it again where it was.
 //
-// The fields after Command were added later and are optional: a roster written
-// before them loads with them empty, and restore then does what it did then.
+// The fields from Name to Rows describe the session's first pane, and are all
+// a session with one pane has. A session split into several panes also has
+// Panes and Layout. The fields after Command were added later and are
+// optional: a roster written before them loads with them empty, and restore
+// then does what it did then. An hv that predates Panes reads such an entry as
+// its first pane alone.
 type Entry struct {
 	Name    string   `json:"name"`
 	Dir     string   `json:"dir"`
@@ -50,12 +56,34 @@ type Entry struct {
 	// reopens as a copy.
 	PID     int   `json:"pid,omitempty"`
 	Started int64 `json:"started,omitempty"`
-	// Cols and Rows are the size the agent's pane had. Restore starts it at
-	// that size: the command restoring it may have no terminal to measure, and
-	// an agent started at the daemon's default draws for a window it is not in
-	// until a Console attaches and resizes it.
+	// Cols and Rows are the size the session had: for one pane, the pane's.
+	// Restore starts it at that size: the command restoring it may have no
+	// terminal to measure, and an agent started at the daemon's default draws
+	// for a window it is not in until a Console attaches and resizes it.
+	// (Before Panes existed this was the first pane's size, even in a split.)
 	Cols int `json:"cols,omitempty"`
 	Rows int `json:"rows,omitempty"`
+	// Panes is every pane of a session that had more than one, first pane
+	// included, in layout order. Empty for a one-pane session.
+	Panes []Pane `json:"panes,omitempty"`
+	// Layout is the tree Panes sit in: splits, orientations, ratios, focus
+	// and zoom, as layout.Tree.EncodeTree writes it. Its leaf ids are the
+	// panes' IDs. Nil for a one-pane session, and when the daemon did not
+	// report its tree; restore then puts the panes side by side.
+	Layout *layout.WorkspaceDoc `json:"layout,omitempty"`
+}
+
+// Pane is one pane of a split session: the same facts Entry keeps for a
+// session's first pane, plus the leaf id that places it in Entry.Layout.
+type Pane struct {
+	ID        layout.ID `json:"id"`
+	Dir       string    `json:"dir"`
+	Command   []string  `json:"command"`
+	SessionID string    `json:"session_id,omitempty"`
+	PID       int       `json:"pid,omitempty"`
+	Started   int64     `json:"started,omitempty"`
+	Cols      int       `json:"cols,omitempty"`
+	Rows      int       `json:"rows,omitempty"`
 }
 
 // Size is the size to start the agent at: the one it had, when the roster
@@ -67,9 +95,16 @@ func (e Entry) Size(cols, rows int) (int, int) {
 	return cols, rows
 }
 
+// FileVersion is the roster format this build writes. Files from v0.2.0 and
+// earlier have no version, and read as version 0: the same fields, without
+// Panes and Layout. Every version since only adds optional fields, so a file
+// from a newer hv is read too, for the fields this build knows.
+const FileVersion = 2
+
 type file struct {
-	Saved  time.Time `json:"saved"`
-	Agents []Entry   `json:"agents"`
+	Version int       `json:"version,omitempty"`
+	Saved   time.Time `json:"saved"`
+	Agents  []Entry   `json:"agents"`
 }
 
 func dir() (string, error) {
@@ -151,7 +186,7 @@ func write(kind string, agents []Entry) error {
 	if err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(file{Saved: time.Now().UTC(), Agents: agents}, "", "  ")
+	raw, err := json.MarshalIndent(file{Version: FileVersion, Saved: time.Now().UTC(), Agents: agents}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -159,47 +194,183 @@ func write(kind string, agents []Entry) error {
 }
 
 // FromSessions is the roster for a session list: one entry per session that
-// still has a live pane, taken from its first one. An agent the user exited is
-// not something to bring back.
+// still has a live pane, with every live pane in it. An agent the user exited
+// is not something to bring back; a split pane that exited is left out of the
+// recorded layout, as closing it would have.
 func FromSessions(list []session.Info) []Entry {
 	out := make([]Entry, 0, len(list))
 	for _, in := range list {
-		for _, p := range in.Panes {
-			if p.Exited || len(p.Command) == 0 {
-				continue
-			}
-			name := in.Name
-			if name == "" {
-				name = string(in.ID)
-			}
-			out = append(out, Entry{Name: name, Dir: p.Dir, Command: append([]string(nil), p.Command...), PID: p.Pid, Cols: p.Cols, Rows: p.Rows})
-			break
+		if e, ok := fromInfo(in); ok {
+			out = append(out, e)
 		}
 	}
-	return annotate(out)
+	return settle(annotate(out))
 }
 
 // FromDaemon is FromSessions for the list a daemon client is given.
 func FromDaemon(list []daemon.SessionInfo) []Entry {
-	out := make([]Entry, 0, len(list))
+	conv := make([]session.Info, 0, len(list))
 	for _, in := range list {
+		si := session.Info{ID: session.ID(in.ID), Name: in.Name, Focused: session.PaneID(in.Focused)}
+		if in.Zoomed != nil {
+			si.Zoomed = session.PaneID(*in.Zoomed)
+		}
+		var sl daemon.SessionLayout
+		if daemon.UnmarshalPayload(in.Layout, &sl) == nil && len(sl.Tree) > 0 {
+			si.Layout = sl.Tree
+		}
 		for _, p := range in.Panes {
-			if p.Exited || len(p.Command) == 0 {
-				continue
-			}
-			name := in.Name
-			if name == "" {
-				name = in.ID
-			}
 			dir := p.CWD
 			if dir == "" {
 				dir = in.CWD
 			}
-			out = append(out, Entry{Name: name, Dir: dir, Command: append([]string(nil), p.Command...), PID: p.PID, Cols: p.Cols, Rows: p.Rows})
-			break
+			si.Panes = append(si.Panes, session.PaneInfo{
+				ID: session.PaneID(p.ID), Dir: dir, Command: p.Command, Pid: p.PID,
+				Cols: p.Cols, Rows: p.Rows, Exited: p.Exited,
+			})
+		}
+		conv = append(conv, si)
+	}
+	return FromSessions(conv)
+}
+
+// fromInfo is one session's entry, with every live pane in Panes (settle
+// folds a one-pane entry back into the old shape).
+func fromInfo(in session.Info) (Entry, bool) {
+	name := in.Name
+	if name == "" {
+		name = string(in.ID)
+	}
+	e := Entry{Name: name}
+	live := map[layout.ID]bool{}
+	sizes := map[layout.ID][2]int{}
+	for _, p := range in.Panes {
+		sizes[p.ID] = [2]int{p.Cols, p.Rows}
+		if p.Exited || len(p.Command) == 0 {
+			continue
+		}
+		live[p.ID] = true
+		e.Panes = append(e.Panes, Pane{
+			ID: p.ID, Dir: p.Dir, Command: append([]string(nil), p.Command...),
+			PID: p.Pid, Cols: p.Cols, Rows: p.Rows,
+		})
+	}
+	if len(e.Panes) == 0 {
+		return Entry{}, false
+	}
+	e.Cols, e.Rows = e.Panes[0].Cols, e.Panes[0].Rows
+	var tree layout.WorkspaceDoc
+	if len(in.Layout) == 0 || json.Unmarshal(in.Layout, &tree) != nil || tree.Root == nil {
+		return e, true
+	}
+	// The session's size, worked back from all its panes, dead ones too:
+	// they still had their share of it.
+	size := func(id layout.ID) (int, int, bool) {
+		s, ok := sizes[id]
+		return s[0], s[1], ok
+	}
+	if in.Zoomed != "" {
+		if c, r, ok := size(in.Zoomed); ok && c > 0 && r > 0 {
+			e.Cols, e.Rows = c, r
+		}
+	} else if c, r, ok := tree.Root.Size(size, layout.DefaultConstraints.Gap); ok {
+		e.Cols, e.Rows = c, r
+	}
+	root := tree.Root.Prune(func(id layout.ID) bool { return live[id] })
+	e.Layout = &layout.WorkspaceDoc{Name: tree.Name, Root: root}
+	if live[tree.Focus] {
+		e.Layout.Focus = tree.Focus
+	} else if live[in.Focused] {
+		e.Layout.Focus = in.Focused
+	}
+	if live[in.Zoomed] {
+		e.Layout.Zoom = in.Zoomed
+	} else if live[tree.Zoom] {
+		e.Layout.Zoom = tree.Zoom
+	}
+	return e, true
+}
+
+// settle copies each entry's first pane into the entry's own fields, which
+// are what an older hv reads, and drops Panes and Layout from a session that
+// has one pane: it is written exactly as before.
+func settle(out []Entry) []Entry {
+	for i := range out {
+		e := &out[i]
+		if len(e.Panes) == 0 {
+			continue
+		}
+		p := e.Panes[0]
+		e.Dir, e.Command, e.SessionID, e.PID, e.Started = p.Dir, p.Command, p.SessionID, p.PID, p.Started
+		if len(e.Panes) == 1 {
+			e.Panes, e.Layout = nil, nil
 		}
 	}
-	return annotate(out)
+	return out
+}
+
+// PaneList is every pane to bring back, in layout order: Panes, or for a
+// one-pane entry (every entry an older hv wrote, too) the entry itself.
+func (e Entry) PaneList() []Pane {
+	if len(e.Panes) > 0 {
+		out := append([]Pane(nil), e.Panes...)
+		for i := range out {
+			if out[i].ID == "" {
+				out[i].ID = layout.ID(fmt.Sprintf("pane%d", i+1))
+			}
+		}
+		return out
+	}
+	return []Pane{{ID: "pane1", Dir: e.Dir, Command: e.Command, SessionID: e.SessionID, PID: e.PID, Started: e.Started, Cols: e.Cols, Rows: e.Rows}}
+}
+
+// Tree is the layout to rebuild, its leaves the ids of PaneList. A recorded
+// layout that does not hold together (a hand-edited file, say) is not used;
+// a pane the layout does not place is added beside the rest, and a leaf with
+// no pane is dropped, so every pane comes back somewhere.
+func (e Entry) Tree() layout.WorkspaceDoc {
+	panes := e.PaneList()
+	has := map[layout.ID]bool{}
+	for _, p := range panes {
+		has[p.ID] = true
+	}
+	var wd layout.WorkspaceDoc
+	if e.Layout != nil && len(e.Panes) > 0 {
+		wd = *e.Layout
+		wd.Name = "tree"
+		if _, err := layout.FromDoc(layout.Document{Version: layout.Version, Workspaces: []layout.WorkspaceDoc{wd}}); err != nil {
+			wd = layout.WorkspaceDoc{}
+		}
+		wd.Root = wd.Root.Prune(func(id layout.ID) bool { return has[id] })
+	}
+	placed := map[layout.ID]bool{}
+	for _, id := range wd.Root.Leaves() {
+		placed[id] = true
+	}
+	for i, p := range panes {
+		if placed[p.ID] {
+			continue
+		}
+		if wd.Root == nil {
+			wd.Root = &layout.NodeDoc{ID: p.ID}
+			continue
+		}
+		wd.Root = &layout.NodeDoc{ID: layout.ID(fmt.Sprintf("@added%d", i)), Orient: layout.Columns, Ratio: 0.5, A: wd.Root, B: &layout.NodeDoc{ID: p.ID}}
+	}
+	if !has[wd.Focus] {
+		wd.Focus = ""
+	}
+	if !has[wd.Zoom] {
+		wd.Zoom = ""
+	}
+	return wd
+}
+
+// paneEntry is the one-pane entry for pane p: what Plan, waitGone and the
+// background check take. label is its name, which says which pane it is in a
+// split session.
+func paneEntry(p Pane, label string) Entry {
+	return Entry{Name: label, Dir: p.Dir, Command: p.Command, SessionID: p.SessionID, PID: p.PID, Started: p.Started, Cols: p.Cols, Rows: p.Rows}
 }
 
 // Save records the agents running now.

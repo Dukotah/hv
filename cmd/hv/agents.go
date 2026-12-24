@@ -11,60 +11,8 @@ import (
 
 	"github.com/Dukotah/hv/internal/agents"
 	"github.com/Dukotah/hv/internal/config"
-	"github.com/Dukotah/hv/internal/daemon"
-	"github.com/Dukotah/hv/internal/roster"
 	"github.com/Dukotah/hv/internal/session"
 )
-
-// clientStarter is roster.Starter over the daemon client: how `hv restore`
-// starts a lost agent, watches it, and replaces it if a continue failed.
-type clientStarter struct {
-	c *daemon.Client
-	e roster.Entry
-	// cols and rows are for an entry that does not know its own size.
-	cols, rows int
-	id         string
-}
-
-func (s *clientStarter) Start(ctx context.Context, cmd []string) error {
-	cols, rows := s.e.Size(s.cols, s.rows)
-	info, err := s.c.CreateSession(ctx, daemon.SessionCreateRequest{
-		Name: s.e.Name, CWD: s.e.Dir, Command: cmd, Cols: cols, Rows: rows,
-	})
-	s.id = info.ID
-	return err
-}
-
-func (s *clientStarter) Exited(ctx context.Context) (bool, error) {
-	list, err := s.c.ListSessions(ctx)
-	if err != nil {
-		return false, err
-	}
-	for _, in := range list {
-		if in.ID != s.id {
-			continue
-		}
-		for _, p := range in.Panes {
-			if !p.Exited {
-				return false, nil
-			}
-		}
-		return true, nil
-	}
-	// Gone from the list altogether: the daemon reaped it.
-	return true, nil
-}
-
-func (s *clientStarter) Discard(ctx context.Context) error {
-	if s.id == "" {
-		return nil
-	}
-	err := s.c.KillSession(ctx, s.id, true)
-	if err != nil && strings.Contains(err.Error(), "not found") {
-		return nil
-	}
-	return err
-}
 
 // paneRoots is fleet.HarnessSource.Roots for the panes mgr holds: the pid of
 // every live pane's child. It is what lets an agent that is a grandchild of its

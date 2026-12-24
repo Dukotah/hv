@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
+	"github.com/Dukotah/hv/internal/remote"
 	"github.com/Dukotah/hv/internal/roster"
 )
 
@@ -19,11 +19,11 @@ func runRestore(args []string) int {
 		return code
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
+	dctx, dcancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer dcancel()
 	// The daemon first: starting one is what turns the last run's roster into
 	// the list read below.
-	c, err := ensureDaemon(ctx)
+	c, err := ensureDaemon(dctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
 		return 1
@@ -31,6 +31,14 @@ func runRestore(args []string) int {
 	defer c.Close()
 
 	lost := roster.Lost()
+	// Every pane may wait for its old process and watch a continue; a long
+	// roster gets the time that takes.
+	budget := 60 * time.Second
+	if n := totalPanes(lost); time.Duration(n)*20*time.Second > budget {
+		budget = time.Duration(n) * 20 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
+	defer cancel()
 	if *forget {
 		if err := roster.Forget(); err != nil {
 			fmt.Fprintf(os.Stderr, "hv: %v\n", err)
@@ -50,45 +58,52 @@ func runRestore(args []string) int {
 			running[s.Name] = true
 		}
 	}
+	mgr := remote.New(c, remote.Options{Name: clientName()})
+	defer func() { _ = mgr.Close() }()
 	w, h := terminalSize(0, 0)
 	var batch roster.RestoreBatch
-	failed, background := 0, 0
+	failed, back := 0, 0
 	for _, e := range lost {
-		switch {
-		case running[e.Name]:
+		if running[e.Name] {
 			fmt.Printf("  %-20s already running\n", e.Name)
 			continue
-		case !isDir(e.Dir):
-			fmt.Printf("  %-20s skipped: %s is gone\n", e.Name, e.Dir)
-			continue
 		}
-		cmd, notice, err := batch.Bring(ctx, e, &clientStarter{c: c, e: e, cols: w, rows: h})
-		if notice != "" {
-			background++
-			fmt.Println(notice)
-			continue
+		r := batch.BringSession(ctx, e, mgr, w, h)
+		failed += r.Count(roster.Failed)
+		back += r.Count(roster.Back)
+		if line := r.Partial(); line != "" {
+			fmt.Println(line)
 		}
-		if err != nil {
-			failed++
-			fmt.Printf("  %-20s FAILED: %v\n", e.Name, err)
-			continue
+		for _, p := range r.Panes {
+			if p.Outcome == roster.Background {
+				fmt.Println(p.Notice)
+				continue
+			}
+			fmt.Printf("  %-20s %s\n", p.Label, p)
 		}
-		fmt.Printf("  %-20s back  (%s)\n", e.Name, strings.Join(cmd, " "))
+		if r.Layout != nil {
+			fmt.Printf("  %-20s layout not fully restored: %v\n", e.Name, r.Layout)
+		}
 	}
 	if failed > 0 {
 		// Keep the list: the ones that worked are skipped as running next time.
+		fmt.Printf("%d pane(s) did not come back; the list is kept (`hv restore -forget` drops it)\n", failed)
 		return 1
 	}
 	if err := roster.Forget(); err != nil {
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
 	}
-	if background != len(lost) {
+	if back > 0 {
 		fmt.Println("run `hv` to see them")
 	}
 	return 0
 }
 
-func isDir(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
+// totalPanes is how many panes the entries hold between them.
+func totalPanes(list []roster.Entry) int {
+	n := 0
+	for _, e := range list {
+		n += len(e.PaneList())
+	}
+	return n
 }

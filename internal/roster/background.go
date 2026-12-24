@@ -19,6 +19,17 @@ type RestoreBatch struct {
 // Bring returns a notice instead of starting a duplicate conversation.
 func (b *RestoreBatch) Bring(ctx context.Context, e Entry, s Starter) (cmd []string, notice string, err error) {
 	waitGone(ctx, e)
+	plan, notice, err := b.check(ctx, e)
+	if notice != "" || err != nil {
+		return plan.Command, notice, err
+	}
+	cmd, err = startPlan(ctx, plan, s)
+	return cmd, "", err
+}
+
+// check is e's resume plan, or a notice when the conversation it would
+// continue is already running as a background session.
+func (b *RestoreBatch) check(ctx context.Context, e Entry) (agents.Resume, string, error) {
 	plan := Plan(e)
 	if id := agents.ClaudeResumeTarget(plan.Command, e.Dir); id != "" {
 		if b.jobs == nil {
@@ -27,14 +38,13 @@ func (b *RestoreBatch) Bring(ctx context.Context, e Entry, s Starter) (cmd []str
 			id = agents.ClaudeResumeTarget(plan.Command, e.Dir)
 		}
 		if err := ctx.Err(); err != nil {
-			return plan.Command, "", err
+			return plan, "", err
 		}
 		if job := b.jobs[id]; job != "" {
-			return nil, fmt.Sprintf("%s is running in the background (claude attach %s)", e.Name, job), nil
+			return agents.Resume{}, fmt.Sprintf("%s is running in the background (claude attach %s)", e.Name, job), nil
 		}
 	}
-	cmd, err = startPlan(ctx, plan, s)
-	return cmd, "", err
+	return plan, "", nil
 }
 
 func (b *RestoreBatch) scan(ctx context.Context) {
