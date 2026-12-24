@@ -310,18 +310,40 @@ type reading struct {
 
 // List returns every daemon-owned agent with its state, ordered by name then id.
 func (a *API) List(ctx context.Context) ([]Agent, error) {
+	agents, _, err := a.list(ctx, false)
+	return agents, err
+}
+
+// ListWithSplits returns the same agents as List, plus a separate reading of
+// each live split for the daemon's clocks. Only the first pane is a target
+// for session-addressed commands and notifications.
+func (a *API) ListWithSplits(ctx context.Context) (agents, splits []Agent, err error) {
+	return a.list(ctx, true)
+}
+
+func (a *API) list(ctx context.Context, includeSplits bool) (agents, splits []Agent, err error) {
 	list, err := a.Conn.ListSessions(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hooks := a.hooks(ctx)
-	out := make([]Agent, 0, len(list))
+	agents = make([]Agent, 0, len(list))
 	for _, s := range list {
-		r := a.read(ctx, s, hooks, 0)
-		out = append(out, r.agent)
+		agents = append(agents, a.read(ctx, s, hooks, 0).agent)
+		if !includeSplits {
+			continue
+		}
+		// read observes the first pane. Advance only this local copy of
+		// the session so each pane gets the same screen and hook rules.
+		for len(s.Panes) > 1 {
+			s.Panes = s.Panes[1:]
+			if !s.Panes[0].Exited {
+				splits = append(splits, a.read(ctx, s, hooks, 0).agent)
+			}
+		}
 	}
-	sortAgents(out)
-	return out, nil
+	sortAgents(agents)
+	return agents, splits, nil
 }
 
 func sortAgents(out []Agent) {
