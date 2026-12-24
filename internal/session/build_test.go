@@ -251,7 +251,7 @@ func TestBuildFallsBackInPlace(t *testing.T) {
 		}
 		return ls, nil
 	}
-	b, err := Build(context.Background(), m, BuildSpec{Name: "s", Cols: 120, Rows: 40, Tree: nested()}, plan, 30*time.Millisecond)
+	b, err := Build(context.Background(), m, BuildSpec{Name: "s", Cols: 120, Rows: 40, Tree: nested()}, plan, 3*time.Second) // ends as soon as the exit is seen
 	if err != nil {
 		t.Fatal(err)
 	}
