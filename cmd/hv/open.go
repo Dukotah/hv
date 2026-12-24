@@ -233,6 +233,7 @@ Setup and scripting:
 
   hv hooks install      let Claude Code report its exact state to hv
   hv config             show the config file and what is in effect
+  hv doctor [-json]     check everything hv depends on and say how to fix it
   hv keep-awake [mode]  stop the machine sleeping while agents work
   hv -once | -json      print the agent list once and exit
   hv overseer           an agent that looks after the others and tells you what needs you

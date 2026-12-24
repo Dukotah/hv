@@ -394,3 +394,6 @@ func defaultEndpoint() (Endpoint, error) {
 	}
 	return Endpoint{Addr: pipeNameFor(sid + instanceSuffix())}, nil
 }
+
+// lookupEndpoint is defaultEndpoint: naming a pipe creates nothing.
+func lookupEndpoint() (Endpoint, error) { return defaultEndpoint() }

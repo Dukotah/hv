@@ -73,15 +73,20 @@ type file struct {
 }
 
 func dir() (string, error) {
+	d := dirPath()
+	return d, os.MkdirAll(d, 0o700)
+}
+
+// dirPath is where the roster files live, without creating it.
+func dirPath() string {
 	if v := strings.TrimSpace(os.Getenv(DirEnv)); v != "" {
-		return v, os.MkdirAll(v, 0o700)
+		return v
 	}
 	d, err := os.UserCacheDir()
 	if err != nil {
 		d = os.TempDir()
 	}
-	d = filepath.Join(d, "hv")
-	return d, os.MkdirAll(d, 0o700)
+	return filepath.Join(d, "hv")
 }
 
 // path names a roster file. A daemon run under HV_INSTANCE keeps its own, so a
@@ -91,11 +96,38 @@ func path(kind string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return filepath.Join(d, fileName(kind)), nil
+}
+
+func fileName(kind string) string {
 	name := kind
 	if inst := strings.TrimSpace(os.Getenv(daemon.InstanceEnv)); inst != "" {
 		name += "-" + filepath.Base(inst)
 	}
-	return filepath.Join(d, name+".json"), nil
+	return name + ".json"
+}
+
+// Inspect reports, for `hv doctor`, how many agents `hv restore` would bring
+// back and the file that says so. Unlike [Lost] it creates nothing and it
+// does not hide a broken file: a missing file is no agents, but one that
+// cannot be read or parsed is an error, because restore would silently offer
+// nothing.
+func Inspect() (lost int, file string, err error) {
+	file = filepath.Join(dirPath(), fileName("roster-lost"))
+	raw, err := os.ReadFile(file)
+	if os.IsNotExist(err) {
+		return 0, file, nil
+	}
+	if err != nil {
+		return 0, file, err
+	}
+	var f struct {
+		Agents []Entry `json:"agents"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return 0, file, err
+	}
+	return len(f.Agents), file, nil
 }
 
 func read(kind string) []Entry {

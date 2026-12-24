@@ -195,6 +195,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv open` | list the projects `hv` can see. |
 | `hv open <name>` | attach to the agent in that project, starting one if there is none. An ambiguous name lists the candidates and opens nothing. |
 | `hv config` | print the config file's path and the settings in effect. A file that could not be loaded is marked not in use. The `notifications:` line says when the last desktop notification could not be shown. |
+| `hv doctor [-json]` | check everything `hv` depends on — the daemon's version and control channel, the config file, Claude Code's hooks, the agent CLIs, the cache directory, keep-awake, the terminal, WSL, notifications and the restore list — and print each as `✓`, `!` or `✗` with the command that fixes it. Only looks: it never starts, stops or upgrades a daemon and never edits a setting. Exit `0` when nothing is `✗`, `1` otherwise. |
 | `hv version [-json]` | this build's version, commit, date, Go version and platform, and whether a running daemon is the same build (never starts one). Also `hv --version`, `hv -v`. |
 | `hv help` | the short version of this table. |
 | `hv new [-- cmd ...]` | start a daemon-owned session and attach to it. No command means the agent (`claude`). |
@@ -712,6 +713,17 @@ Does not, yet:
   working that way have had no real use.
 
 ## Troubleshooting
+
+**Start with `hv doctor`.** It checks the daemon (running, same build as this
+`hv`, control channel private, no stale socket), the config file (parses, no
+misspelt keys), Claude Code's hooks, which agent CLIs are on `PATH` and their
+versions, the cache directory, keep-awake, the terminal, WSL and the keep-awake
+helper, notifications, and the list `hv restore` would bring back. Each line is
+`✓` fine, `!` worth a look, or `✗` broken, with the fix under it. It changes
+nothing — the fixes are for you to run, and some (`hv restart`) stop agents, so
+it says so. `hv doctor -json` is the same for a script or an agent: an `ok`
+field and one object per check (`id`, `status` of `ok`/`warn`/`fail`,
+`message`, `fix`, `detail`). It respects `HV_INSTANCE`.
 
 **`hv: process/harness discovery unavailable, state will be coarse`** — the
 process-table reader could not start (the platform is neither Linux nor Windows). `hv` carries on

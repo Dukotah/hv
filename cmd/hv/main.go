@@ -85,6 +85,8 @@ func main() {
 			os.Exit(runOpen(os.Args[2:]))
 		case "config":
 			os.Exit(runConfig(os.Args[2:]))
+		case "doctor":
+			os.Exit(runDoctor(os.Args[2:]))
 		case "version", "--version", "-version", "-v":
 			os.Exit(runVersion(os.Args[2:]))
 		case "status":

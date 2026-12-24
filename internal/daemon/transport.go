@@ -81,6 +81,12 @@ func DefaultTransport() Transport { return defaultTransport() }
 // creating any directory it needs with restrictive permissions.
 func DefaultEndpoint() (Endpoint, error) { return defaultEndpoint() }
 
+// LookupEndpoint is the address [DefaultEndpoint] returns, without its side
+// effects: on Unix it neither creates nor tightens the socket directory. `hv
+// doctor` uses it, so that what it inspects is what was there, not what
+// DefaultEndpoint just made.
+func LookupEndpoint() (Endpoint, error) { return lookupEndpoint() }
+
 // InstanceEnv names a SECOND, separate daemon for the same user.
 //
 // Without it there is exactly one daemon per account, which is right for use

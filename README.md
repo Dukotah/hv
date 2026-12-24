@@ -130,6 +130,14 @@ task by size; each one has a goal, where to start in the code, acceptance
 criteria and the commands that prove it. Point your agent at
 [AGENTS.md](AGENTS.md) and pick one.
 
+## Troubleshooting
+
+Run `hv doctor`. It checks the daemon, the config, Claude Code's hooks, the
+agent CLIs, keep-awake, the terminal and notifications, and prints `✓`, `!` or
+`✗` for each with the command that fixes it. It only looks; it never restarts
+anything. `hv doctor -json` is the same for scripts and agents, and it exits `1`
+when something is broken. More in [docs/HV.md](docs/HV.md#troubleshooting).
+
 ## Documentation
 
 - [docs/HV.md](docs/HV.md) — the full guide: every command, key, the daemon,
