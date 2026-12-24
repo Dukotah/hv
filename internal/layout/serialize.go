@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/Dukotah/hv/internal/pane"
 )
 
 // Version is the layout document version this build writes. Bump it when the
@@ -108,6 +110,13 @@ func FromDoc(d Document) (*Set, error) {
 		return nil, fmt.Errorf("%w: active index %d out of range", ErrDocument, d.Active)
 	}
 
+	// A document's constraints are untrusted numbers that geometry adds and
+	// compares; past pane.MaxDimension they mean nothing on any screen, and at
+	// the extreme they overflow the minimum-size sums, so a tree that cannot
+	// fit claims it does (found by FuzzDecode).
+	if dc := d.Constraints; dc.MinWidth > pane.MaxDimension || dc.MinHeight > pane.MaxDimension || dc.Gap > pane.MaxDimension {
+		return nil, fmt.Errorf("%w: constraints %+v exceed %d cells", ErrDocument, dc, pane.MaxDimension)
+	}
 	c := d.Constraints.normalized()
 	s := &Set{c: c, active: d.Active}
 	seen := map[string]bool{}

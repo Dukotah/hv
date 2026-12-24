@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"ConstrAints\":{\"gAp\":9223372036854775807},\"workspACes\":[{\"nAme\":\"0\",\"root\":{\"id\":\"0\"}}]}")
