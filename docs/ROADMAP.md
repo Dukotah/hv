@@ -94,7 +94,9 @@ never touches sessions a person started, and `hv usage`. See the changelog.
 - Scripting: `hv send -queue` (#53), the folder-trust dialog (#37), a
   hook-reported Stop before the screen (#47).
 - The daemon: write deadlines (#41), event coalescing (#42).
-- Windows: winget and Scoop (#50), `hv upgrade` (#55).
+- Windows: winget and Scoop (#50; manifests are generated, publishing waits on
+  the bucket repository and tokens in `packaging/README.md`), `hv upgrade`
+  (#55).
 - Reserved keys per agent (#46), scrollback search (#48), a comparison page
   (#54).
 

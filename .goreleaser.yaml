@@ -77,6 +77,89 @@ checksum:
   name_template: checksums.txt
   algorithm: sha256
 
+# One SPDX SBOM per archive (hv_0.1.0_linux_amd64.tar.gz.sbom.json), written by
+# syft. release.yml installs syft; locally, put syft on PATH or pass
+# --skip=sbom.
+sboms:
+  - artifacts: archive
+
+# Keyless signature of checksums.txt: cosign gets a short-lived certificate
+# from Sigstore for the release workflow's GitHub OIDC identity and records it
+# in the Rekor transparency log. One signature covers every archive and SBOM,
+# because checksums.txt lists them all. The bundle holds the signature and the
+# certificate together. How to verify: docs/VERIFY.md. Locally, --skip=sign.
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+    output: true
+
+# Scoop: a manifest in a bucket repository (Dukotah/scoop-bucket). Pushed only
+# when the release workflow has SCOOP_BUCKET_TOKEN; without it the manifest is
+# still written to dist/ and nothing is published. packaging/README.md lists
+# the repository and token the maintainer must create.
+scoops:
+  - ids: [default]
+    name: hv
+    homepage: https://github.com/Dukotah/hv
+    description: "A terminal hypervisor for coding agents: one inbox of every agent, ranked by who is waiting on you."
+    license: MIT
+    repository:
+      owner: Dukotah
+      name: scoop-bucket
+      branch: main
+      token: '{{ index .Env "SCOOP_BUCKET_TOKEN" }}'
+    directory: bucket
+    commit_author:
+      name: hv-release-bot
+      email: noreply@github.com
+    commit_msg_template: "Scoop update for {{ .ProjectName }} version {{ .Tag }}"
+    skip_upload: '{{ if index .Env "SCOOP_BUCKET_TOKEN" }}false{{ else }}true{{ end }}'
+
+# winget: manifests for microsoft/winget-pkgs, pushed to the maintainer's fork
+# (Dukotah/winget-pkgs) and opened as a pull request against microsoft's
+# repository. Only when the release workflow has WINGET_PKGS_TOKEN; without it
+# the manifests are written to dist/ and nothing is published or submitted.
+winget:
+  - ids: [default]
+    name: hv
+    publisher: Dukotah
+    publisher_url: https://github.com/Dukotah
+    publisher_support_url: https://github.com/Dukotah/hv/issues
+    package_identifier: Dukotah.hv
+    short_description: "A terminal hypervisor for coding agents: one inbox of every agent, ranked by who is waiting on you."
+    description: |
+      hv runs coding agents (Claude Code and others) in panes owned by a per-user
+      daemon, and ranks every agent on the machine by who is waiting on you.
+    homepage: https://github.com/Dukotah/hv
+    license: MIT
+    license_url: https://github.com/Dukotah/hv/blob/main/LICENSE
+    copyright: Copyright (c) 2026 Dukotah
+    release_notes_url: https://github.com/Dukotah/hv/releases/tag/{{ .Tag }}
+    tags: [cli, terminal, agents, claude-code, multiplexer]
+    path: "manifests/d/Dukotah/hv/{{ .Version }}"
+    repository:
+      owner: Dukotah
+      name: winget-pkgs
+      branch: "hv-{{ .Version }}"
+      token: '{{ index .Env "WINGET_PKGS_TOKEN" }}'
+      pull_request:
+        enabled: true
+        draft: false
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
+    commit_author:
+      name: hv-release-bot
+      email: noreply@github.com
+    skip_upload: '{{ if index .Env "WINGET_PKGS_TOKEN" }}false{{ else }}true{{ end }}'
+
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
 
@@ -123,4 +206,19 @@ release:
     irm https://raw.githubusercontent.com/Dukotah/hv/main/scripts/install.ps1 | iex
     ```
 
-    Verify a download by hand against `checksums.txt` (`sha256sum -c checksums.txt --ignore-missing`).
+    **Verify**
+
+    Check a download against `checksums.txt`, then check that `checksums.txt`
+    was signed by this repository's release workflow for this tag:
+
+    ```sh
+    sha256sum -c checksums.txt --ignore-missing
+    cosign verify-blob checksums.txt \
+      --bundle checksums.txt.sigstore.json \
+      --certificate-identity "https://github.com/Dukotah/hv/.github/workflows/release.yml@refs/tags/{{ .Tag }}" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com
+    ```
+
+    Or check one archive's build provenance with the GitHub CLI:
+    `gh attestation verify <archive> -R Dukotah/hv`. Each archive has an SPDX
+    SBOM beside it (`<archive>.sbom.json`). Details: [docs/VERIFY.md](https://github.com/Dukotah/hv/blob/main/docs/VERIFY.md).
