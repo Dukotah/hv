@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Dukotah/hv/internal/agentapi"
+	"github.com/Dukotah/hv/internal/aside"
 	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/notify"
@@ -98,8 +99,10 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		})
 		cancel()
 
+		obs := agentObservations(agents)
+		holdAside(obs, agents, aside.Path(), time.Now(), log)
 		var ns []notify.Notification
-		mem, ns = notify.Decide(mem, agentObservations(agents), time.Now(),
+		mem, ns = notify.Decide(mem, obs, time.Now(),
 			notify.Policy{Finished: cfg.NotifiesFinished(), PollStartedAt: started})
 		// Decide runs whatever the mode, so turning notifications on later
 		// does not announce everything that was already waiting.
@@ -147,4 +150,59 @@ func agentStatus(a agentapi.Agent) notify.Status {
 		return notify.StatusOther
 	}
 	return notify.StatusUnknown
+}
+
+// holdAside keeps the daemon quiet about agents set aside (`m`/`z` in the
+// Console, `hv ack`/`hv snooze`): their observations become StatusOther, so a
+// snoozed agent does not notify, and one whose snooze runs out while it is
+// still waiting does, as a transition into waiting. Marks that no longer hold
+// for an agent the daemon reads are dropped from the file, so an agent that
+// went from waiting to working and back while no Console was open is not
+// still hidden by the old mark. Marks for agents hv does not run are left to
+// the Console.
+func holdAside(obs []notify.Observation, agents []agentapi.Agent, path string, now time.Time, log *slog.Logger) {
+	marks, err := aside.Load(path)
+	if err != nil || len(marks) == 0 {
+		return
+	}
+	ended := asideObservations(obs, agents, marks, now)
+	changed := marks.Forget(ended...)
+	if marks.DropExpired(now) {
+		changed = true
+	}
+	if changed {
+		if err := aside.Save(path, marks, now); err != nil && log != nil {
+			log.Warn("hv daemon: could not save the agents set aside", "err", err)
+		}
+	}
+}
+
+// asideObservations applies marks to obs, which is agentObservations(agents)
+// index for index, and returns the ids of the marks that no longer hold. A
+// mark applies to the agent in the hv session it names, and only while that
+// session still runs the process the mark was set on: an agent restarted in
+// the same session is a new agent.
+func asideObservations(obs []notify.Observation, agents []agentapi.Agent, marks aside.Marks, now time.Time) []string {
+	var ended []string
+	for _, a := range marks {
+		if a.Session == "" {
+			continue
+		}
+		for i, ag := range agents {
+			if ag.ID != a.Session {
+				continue
+			}
+			if a.PID > 0 && ag.PID > 0 && ag.PID != a.PID {
+				ended = append(ended, a.ID)
+				break
+			}
+			if a.Holds(asideSession(a.ID, ag.State, ag.LastChange), now) {
+				obs[i].Status = notify.StatusOther
+			} else {
+				ended = append(ended, a.ID)
+			}
+			break
+		}
+	}
+	return ended
 }
