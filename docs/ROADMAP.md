@@ -107,7 +107,12 @@ Known gaps, roughly in the order they hurt.
 
 - **Ack and snooze**, keyed on `Session.ID` (process ids already carry their
   start time, so a reused pid cannot inherit an old ack).
-- **Event coalescing** of hook storms in the daemon (`Server.Broadcast`).
+- **A producer for `pane.state`.** `Server.Broadcast` coalesces it (#42), but
+  nothing in the daemon broadcasts it yet, and the remote client drops it on
+  arrival; the Inbox still reads state from hooks and screens.
+- **Coalescing `layout` on the attachment path.** A resize drag sends one
+  `layout` per step through each attachment's queue, which is FIFO with pane
+  output and is not merged.
 - **Hooks and reserved keys for agents other than Claude Code.** Codex, Gemini
   CLI, OpenCode and others run in hv panes and are identified by harness, but
   only Claude Code reports exact state through hooks, and the reserved-key list
@@ -167,6 +172,13 @@ aspirations; a change that breaks one is a regression.
 - **No orphaned keep-awake,** and never hold on needs_input: a blocked agent is
   exactly when the machine should be allowed to sleep. The Windows check
   (`powercfg /requests`) is a manual release step.
+- **A slow client never stalls a pane or another client.** Every path from the
+  daemon to a socket is a bounded queue with a non-blocking enqueue and a
+  deadline-bounded write; overflow is dropped and reported with `resync`.
+- **Coalescing never reorders and never loses the last event.** Only
+  change-only kinds are merged, the latest wins, a lone event and a transition
+  into needs_input go at once, and nothing waits longer than
+  `daemon.CoalesceWindow` (`coalesce_test.go`).
 - **The daemon removes its socket** on a clean shutdown and takes over a stale
   one only after a failed connect.
 - **Scrollback must not capture alt-screen frames.**

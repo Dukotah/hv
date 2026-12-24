@@ -11,6 +11,22 @@ from conventional-commit messages.
 
 ## [Unreleased]
 
+### Changed
+
+- The daemon coalesces change-only events (`pane.state`, `layout`) sent through
+  `Server.Broadcast`: within a 50ms window (`daemon.CoalesceWindow`) a run of
+  them for one pane (one session, for `layout`) is sent as the first and the
+  latest. A lone event and a transition into `needs_input` are sent at once;
+  nothing else waits more than the window, and nothing is reordered (#42).
+
+### Fixed
+
+- `Server.Broadcast` no longer writes to each client in turn. A client that had
+  stopped reading held every broadcast for up to the write deadline (5s), per
+  stuck client. Each connection now has its own bounded queue and writer:
+  overflow is dropped and reported with `resync`, and a write that misses its
+  deadline drops the client, as pane output already did.
+
 ## [0.3.0] - 2026-12-22
 
 An agent that looks after the others. No protocol changes; the daemon must be
