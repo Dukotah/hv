@@ -37,12 +37,7 @@ const socketMode os.FileMode = 0o600
 // uid is in the path so that two users on one machine cannot collide, and so
 // that a hostile user cannot pre-create another user's socket directory.
 func defaultEndpoint() (Endpoint, error) {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir != "" {
-		dir = filepath.Join(dir, "hv")
-	} else {
-		dir = filepath.Join(os.TempDir(), "hv-"+strconv.Itoa(os.Getuid()))
-	}
+	dir := socketDir()
 	if err := os.MkdirAll(dir, socketDirMode); err != nil {
 		return Endpoint{}, fmt.Errorf("daemon: create socket dir: %w", err)
 	}
@@ -51,6 +46,18 @@ func defaultEndpoint() (Endpoint, error) {
 		return Endpoint{}, fmt.Errorf("daemon: tighten socket dir: %w", err)
 	}
 	return Endpoint{Addr: filepath.Join(dir, "hv"+instanceSuffix()+".sock")}, nil
+}
+
+// socketDir is the directory defaultEndpoint uses, without creating it.
+func socketDir() string {
+	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
+		return filepath.Join(dir, "hv")
+	}
+	return filepath.Join(os.TempDir(), "hv-"+strconv.Itoa(os.Getuid()))
+}
+
+func lookupEndpoint() (Endpoint, error) {
+	return Endpoint{Addr: filepath.Join(socketDir(), "hv"+instanceSuffix()+".sock")}, nil
 }
 
 // Listen implements [Transport].
