@@ -47,6 +47,17 @@ from conventional-commit messages.
   secrets ([packaging/README.md](packaging/README.md)); until then they are
   written to `dist/` only. Part of #50.
 - OpenSSF Scorecard and CodeQL (Go) workflows.
+- Ack and snooze in the Inbox (#40). `m` sets the agent under the cursor aside
+  until its state changes; `z` and `Z` snooze it for 15 minutes or an hour (or
+  until its state changes). The same key puts it back. A set-aside agent stays
+  listed in a `SET ASIDE` section at the bottom, says `seen` or `snoozed 12m`,
+  and is not counted in `N WAITING`, the tab strip or notifications; the
+  daemon's notifier honours it too.
+- `hv ack <agent>`, `hv snooze <agent> [duration]` (no agent: list them) and
+  `hv unsnooze <agent>|-all`. `hv -json` gives a set-aside agent the bucket
+  `"set aside"` and an `aside` object (`kind`, `state`, `at`, `until`).
+- The marks live in `aside.json` in the cache directory, shared by the Console,
+  the commands and the daemon; deleting it only brings the agents back.
 
 ### Changed
 
