@@ -47,6 +47,7 @@ import (
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/pane"
 	"github.com/Dukotah/hv/internal/rank"
+	"github.com/Dukotah/hv/internal/respond"
 	"github.com/Dukotah/hv/internal/worktree"
 	"tuios.dev/harness"
 )
@@ -506,7 +507,27 @@ func (a *API) read(ctx context.Context, s daemon.SessionInfo, hooks []fleet.Sess
 	}
 	ag.Bucket = bucketFor(ag.State)
 	r.agent = ag
+	// With no styling anywhere on the screen (NO_COLOR, issue #66) the faint
+	// test cannot see a placeholder, so the harness's known placeholder text
+	// is blanked instead.
+	if r.snap != nil && ag.Harness != "" && len(r.shown) == len(r.lines) && !styled(r.snap) {
+		r.shown = respond.BlankPlaceholders(ag.Harness, r.lines)
+	}
 	return r
+}
+
+// styled reports whether any cell on the screen carries a colour or an
+// attribute. A program that draws a single styled cell draws its faint text
+// faint, so only a wholly unstyled screen needs the placeholder fallback.
+func styled(s *pane.Snapshot) bool {
+	for _, row := range s.Grid {
+		for _, c := range rowCells(row, s.Cols) {
+			if c.Style != (pane.Style{}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // commOf is the process name a command will run under: its base name, with a

@@ -223,6 +223,9 @@ agent's input box as **one paste**, then presses the agent's submit key once.
   a permission prompt can approve something nobody read; typing into a
   half-written draft mangles it. A suggested prompt the agent draws faint in
   an empty box (Claude Code's `❯ commit this` after a turn) is not a draft.
+  Under `NO_COLOR` nothing is faint, so on a screen with no styling at all hv
+  blanks the agent's known empty-box placeholder (Claude Code's
+  `❯ Try "…"`) instead; any other text in the box is still a draft.
   Anything else is refused with exit `4` and nothing is typed. `-force`
   overrides this — use it only after `hv peek`, when you know what the
   keystrokes will do.

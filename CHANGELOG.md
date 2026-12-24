@@ -59,6 +59,13 @@ from conventional-commit messages.
 - The marks live in `aside.json` in the cache directory, shared by the Console,
   the commands and the daemon; deleting it only brings the agents back.
 
+### Fixed
+
+- `hv send` no longer refuses a fresh Claude Code agent when `NO_COLOR` is set.
+  Its placeholder (`Try "refactor <filepath>"`) is drawn without styling then,
+  so on a screen with no styling at all hv blanks that known placeholder before
+  reading the box. Any other text in the box is still refused as a draft. (#66)
+
 ### Changed
 
 - The daemon coalesces change-only events (`pane.state`, `layout`) sent through
