@@ -13,6 +13,13 @@ unless they ask not to be.
 
 Only the latest release is supported.
 
+## Verifying releases
+
+Release archives are listed in `checksums.txt`, which is signed keylessly with
+cosign by the release workflow; each archive also has an SPDX SBOM and a GitHub
+build-provenance attestation. [docs/VERIFY.md](docs/VERIFY.md) shows how to
+check them with `cosign verify-blob` and `gh attestation verify`.
+
 ## Threat model
 
 hv runs coding agents on your behalf, so anything that can talk to hv can, in

@@ -1,8 +1,14 @@
 name: release
 
 # Cut a release by pushing a tag:  git tag -a v0.1.0 -m "hv v0.1.0" && git push origin v0.1.0
-# GoReleaser builds every target, writes checksums.txt and the changelog, and
-# publishes the GitHub Release. See .goreleaser.yaml.
+# GoReleaser builds every target, writes an SBOM per archive, checksums.txt and
+# the changelog, signs checksums.txt with cosign (keyless), and publishes the
+# GitHub Release. This job then attests build provenance for every file listed
+# in checksums.txt. See .goreleaser.yaml and docs/VERIFY.md.
+#
+# Third-party actions are pinned to full commit SHAs; the comment after each is
+# the release that SHA belongs to. Dependabot (.github/dependabot.yml) bumps
+# both together.
 on:
   push:
     tags: ["v*"]
@@ -27,8 +33,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
       - run: go vet ./...
@@ -39,18 +47,35 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the release and upload its assets
+      id-token: write # OIDC token for keyless cosign signing and attestations
+      attestations: write # store the build-provenance attestation
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The changelog is built from the commits since the previous tag.
           fetch-depth: 0
-      - uses: actions/setup-go@v7
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
-      - uses: goreleaser/goreleaser-action@v7
+      # syft writes the SBOMs (.goreleaser.yaml `sboms:`).
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      # cosign signs checksums.txt (.goreleaser.yaml `signs:`).
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional. Each is empty when its secret is not set, and GoReleaser
+          # then writes the manifest into dist/ without publishing it, so the
+          # release does not fail. See packaging/README.md for what to create.
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          WINGET_PKGS_TOKEN: ${{ secrets.WINGET_PKGS_TOKEN }}
+      # Provenance for every archive and SBOM: the subjects are read from
+      # checksums.txt, so this covers exactly what was released.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ./dist/checksums.txt
