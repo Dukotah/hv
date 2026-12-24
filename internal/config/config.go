@@ -78,6 +78,10 @@ type Config struct {
 	// OverseerMode is what `hv overseer` may do unasked: "watch", "cautious",
 	// "semi" or "auto". Empty means semi. See internal/overseer.
 	OverseerMode string `json:"overseer_mode,omitempty"`
+	// WorktreeDir is where `hv new -worktree` puts worktrees: relative to the
+	// repository (default ".hv/worktrees"), or an absolute directory that
+	// holds one folder per repository. See internal/worktree.
+	WorktreeDir string `json:"worktree_dir,omitempty"`
 }
 
 // NotifyEnv overrides the file's "notify" for one shell.

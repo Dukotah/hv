@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/worktree"
 )
 
 // StartOptions shapes [API.Start].
@@ -28,6 +30,11 @@ type StartOptions struct {
 	// Cols and Rows size the pane; 0 means 120x40. There is no terminal to
 	// take a size from, and agent TUIs are cramped at 80x24.
 	Cols, Rows int
+	// Worktree, when set, starts the agent in a new git worktree of the
+	// repository Dir is in, rather than in Dir. An empty Name is derived from
+	// the session name (or the command) and made unique; a name given is
+	// never reused unless Reuse says so. Dir is [API.WorktreeDir] when empty.
+	Worktree *worktree.CreateOptions
 }
 
 // StartResult is what [API.Start] did.
@@ -64,6 +71,16 @@ func (a *API) Start(ctx context.Context, o StartOptions) (StartResult, error) {
 		return out, fmt.Errorf("%w: no command to run", ErrBadInput)
 	}
 	name := o.Name
+	if o.Worktree != nil {
+		w, err := a.makeWorktree(ctx, dir, name, cmd, *o.Worktree)
+		if err != nil {
+			return out, err
+		}
+		dir = w.Path
+		if name == "" {
+			name = w.Name
+		}
+	}
 	if name == "" {
 		name = filepath.Base(dir)
 	}
@@ -118,6 +135,61 @@ func (a *API) Start(ctx context.Context, o StartOptions) (StartResult, error) {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+}
+
+// makeWorktree makes (or with Reuse finds) the worktree for [API.Start].
+func (a *API) makeWorktree(ctx context.Context, dir, name string, cmd []string, o worktree.CreateOptions) (worktree.Worktree, error) {
+	if o.Dir == "" {
+		o.Dir = a.WorktreeDir
+	}
+	if o.Name == "" {
+		o.Name, o.Unique = WorktreeName(name, cmd), true
+	}
+	if err := worktree.ValidName(o.Name); err != nil {
+		return worktree.Worktree{}, fmt.Errorf("%w: %v", ErrBadInput, err)
+	}
+	w, _, err := worktree.Create(ctx, dir, o)
+	if err != nil {
+		if errors.Is(err, worktree.ErrExists) || errors.Is(err, worktree.ErrRefused) {
+			return w, fmt.Errorf("%w: worktree: %v", ErrBadInput, err)
+		}
+		return w, fmt.Errorf("worktree: %w", err)
+	}
+	return w, nil
+}
+
+// WorktreeName is the worktree name hv picks when none is given: the agent's
+// session name if it has one, else the program it runs ("claude"), cut down
+// to the characters a worktree name may hold.
+func WorktreeName(session string, cmd []string) string {
+	src := session
+	if src == "" && len(cmd) > 0 {
+		src = cmd[0]
+		if i := strings.LastIndexAny(src, `/\`); i >= 0 {
+			src = src[i+1:]
+		}
+		src = strings.TrimSuffix(src, ".exe")
+	}
+	var b strings.Builder
+	for _, r := range src {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteRune('-')
+		}
+	}
+	n := strings.Trim(b.String(), ".-_")
+	for strings.Contains(n, "..") {
+		n = strings.ReplaceAll(n, "..", ".")
+	}
+	if len(n) > 48 {
+		n = strings.TrimRight(n[:48], ".-_")
+	}
+	if worktree.ValidName(n) != nil {
+		return "agent"
+	}
+	return n
 }
 
 // Stop ends an agent's session, killing its process tree. Force skips the

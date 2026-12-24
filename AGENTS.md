@@ -28,6 +28,7 @@ product and [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and missing.
 | `internal/respond` | peek / respond / queue: read a blocked prompt, answer it, hold messages |
 | `internal/roster` | remembers which agents were running so `hv restore` can bring them back |
 | `internal/projects` | finds git repositories for the project picker and `hv open` |
+| `internal/worktree` | `hv new -worktree`: makes, finds and safely removes the git worktrees hv made |
 | `internal/config` | the optional JSON config file |
 | `internal/awake` | keep-awake: per-platform sleep inhibitors, honest about WSL |
 | `internal/winproc` | reads the Windows process table |

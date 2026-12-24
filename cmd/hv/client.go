@@ -190,17 +190,25 @@ func daemonLog() (string, *os.File, error) {
 //	hv new -dir ~/src/thing    the agent starts there
 //	hv new -d                  create it and do not attach
 //	hv new -agent codex        run another agent than the configured one
+//	hv new -worktree [name]    in a new git worktree on branch hv/<name> (worktree.go)
 //	hv new -- bash -l          run something else
 func runNew(args []string) int {
 	fs := newFlagSet("new")
+	wt := &worktreeFlag{}
+	fs.Var(wt, "worktree", "start in a new git worktree of this repository, on branch hv/<name> (-worktree, or -worktree NAME)")
+	reuse := fs.Bool("reuse", false, "with -worktree: use the hv worktree or hv/<name> branch that already exists instead of refusing")
 	name := fs.String("name", "", "session name (default: the directory's base name)")
 	dir := fs.String("dir", "", "working directory for the first pane (default: cwd)")
 	detached := fs.Bool("d", false, "create the session but do not attach")
 	cols := fs.Int("cols", 0, "initial width (default: this terminal's)")
 	rows := fs.Int("rows", 0, "initial height (default: this terminal's)")
 	agent := fs.String("agent", "", "agent to run: claude, codex, gemini, ... (default: the configured one; `hv config` lists them)")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseFlags(fs, worktreeArgs(args)); done {
 		return code
+	}
+	if *reuse && !wt.on {
+		fmt.Fprintln(os.Stderr, "hv: -reuse only means something with -worktree")
+		return 2
 	}
 	command := fs.Args()
 	if len(command) == 0 {
@@ -222,6 +230,14 @@ func runNew(args []string) int {
 	}
 	if abs, err := filepath.Abs(cwd); err == nil {
 		cwd = abs
+	}
+	if wt.on {
+		w, err := newWorktree(cwd, wt.name, *name, *agent, command, *reuse)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+			return 1
+		}
+		cwd = w.Path
 	}
 	sessionName := *name
 	if sessionName == "" {
@@ -463,6 +479,7 @@ func runKill(args []string) int {
 			continue
 		}
 		fmt.Printf("killed %s\n", want)
+		keptWorktreeNote(list, id)
 	}
 	return rc
 }

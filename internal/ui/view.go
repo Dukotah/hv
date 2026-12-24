@@ -405,6 +405,7 @@ func (m *model) renderRow(it rank.Item, width int, focused bool, mark int) strin
 	}
 
 	nameW, metaW, whyW := rowColumns(width)
+	name = withBranch(name, m.worktreeOf(s.CWD), nameW)
 	body := padRight(withAgentLabel(name, s, nameW), nameW)
 	if metaW > 0 {
 		body += " " + padRight(truncate(meta, metaW), metaW)
@@ -542,6 +543,9 @@ func (m *model) renderPreview(width, height int) string {
 	}
 	for _, l := range wrapLimit(s.CWD, width, 2) {
 		head = append(head, styDim.Render(l))
+	}
+	if w := m.worktreeOf(s.CWD); w != nil {
+		head = append(head, styDim.Render(truncate("worktree "+w.Name+" · branch "+w.Branch, width)))
 	}
 	idLine := fmt.Sprintf("%s · %s", s.ID, s.State)
 	if s.Kind != "" {

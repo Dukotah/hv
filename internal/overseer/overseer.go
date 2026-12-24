@@ -99,7 +99,7 @@ const ToolPrefix = "mcp__hv__"
 func Decide(m Mode, tool string, args json.RawMessage) (Decision, string) {
 	serious := false
 	switch tool {
-	case "list_agents", "list_chats", "agent_status", "peek_agent", "wait_for_agent":
+	case "list_agents", "list_chats", "agent_status", "peek_agent", "wait_for_agent", "list_worktrees":
 		return Allow, "it only looks"
 	case "start_agent":
 	case "send_to_agent":
@@ -109,7 +109,9 @@ func Decide(m Mode, tool string, args json.RawMessage) (Decision, string) {
 			Force bool `json:"force"`
 		}
 		serious = json.Unmarshal(args, &a) != nil || a.Force
-	case "stop_agent":
+	case "stop_agent", "remove_worktree":
+		// Removing a worktree can lose work, like stopping an agent; and only
+		// one the overseer made is ever allowed (cmd/hv overseerMayTouch).
 		serious = true
 	default:
 		if m == Watch {

@@ -99,7 +99,8 @@ write a config file — `hv config` prints its path and what is in effect:
 ```json
 {
   "project_roots": ["C:\\Users\\me\\projects", "D:\\work"],
-  "command": ["claude"]
+  "command": ["claude"],
+  "worktree_dir": ".hv/worktrees"
 }
 ```
 
@@ -203,9 +204,13 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv new -dir <d>` | where the first pane starts (default: cwd). |
 | `hv new -d` | create the session and do **not** attach. Prints `<id>\t<name>`. |
 | `hv new -cols/-rows <n>` | initial grid. Default: the size of the terminal you are in. |
+| `hv new -worktree [name]` | start the agent in a new git worktree of this repository, on a new branch `hv/<name>` (see [Several agents in one repository](#several-agents-in-one-repository-worktrees)). Without a name hv picks a free one from `-name`, `-agent` or the command. |
+| `hv new -worktree <name> -reuse` | start in the hv worktree of that name, or check out the existing `hv/<name>` branch, instead of refusing. |
 | `hv ls` | list daemon-owned sessions, with a STATUS column: `running`, or how the agent ended — `finished: exit 0`, `failed: exit 3`, `failed: signal: killed`. Never starts a daemon: asking what runs must not change what runs. |
 | `hv attach [name\|id]` | attach the console to one. No argument attaches the only session; with several it opens the Console to pick from (in a script it lists them and exits `1`). |
-| `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. |
+| `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. An agent's worktree is kept, and `hv kill` says how to remove it. |
+| `hv worktree ls [-dir d] [-json]` | the worktrees hv made in this repository: branch, the agent working in it, and what removing it would lose. |
+| `hv worktree rm <name>... [-force] [-dir d]` | remove one. Refuses while an agent works in it (exit `4`), and on uncommitted changes or commits no other branch has unless `-force`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |
 | `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
@@ -236,7 +241,8 @@ without a TTY, and they work over SSH, in a cron job and inside another agent. A
 good shell alias is `alias waiting='hv -once'`.
 
 JSON fields per session: `id`, `name`, `bucket`, `state`, `why`, `cwd`, `kind`,
-`pid`, `attachable`, `tmuxTarget`, `inInbox`, and — when a source knows when the
+`pid`, `attachable`, `tmuxTarget`, `inInbox`, `worktree` (only for a session in
+a worktree hv made: `name`, `branch`, `path`, `repo`, `by`, `created`), and — when a source knows when the
 session entered its state (a hook's event time) — `lastChange` (RFC 3339) and
 `sinceSeconds`. A one-shot scan cannot see a transition, so without hooks those
 two are absent; the Console, which polls, dates every transition it sees.
@@ -296,6 +302,52 @@ tries, with no restart. A mode hv cannot read counts as `watch`.
 - It is a Claude chat, so each `[hv]` line costs a short turn. `-model` picks a
   smaller model for it.
 - It needs a daemon from the same version: after updating hv, `hv restart` once.
+
+## Several agents in one repository: worktrees
+
+Two agents in one checkout edit the same files and trample each other.
+`hv new -worktree` gives each its own [git worktree](https://git-scm.com/docs/git-worktree):
+a separate directory on a new branch, sharing the repository's history.
+
+```sh
+cd ~/src/api
+hv new -d -worktree pagination      # branch hv/pagination in .hv/worktrees/pagination
+hv new -d -worktree                 # a name hv picks: hv/claude, then hv/claude-2, ...
+hv worktree ls
+```
+
+- **Where.** `<repo>/.hv/worktrees/<name>`, from the repository's main checkout
+  even when you run it inside another worktree. Inside the repository rather than
+  beside it, so no new folder appears among your projects (where hv's own project
+  picker would offer it as one more repository), and the place is found from the
+  repository alone. The main checkout does not show it as untracked: hv adds
+  `/.hv/worktrees/` to `.git/info/exclude`, git's per-clone ignore file. It never
+  edits your `.gitignore`. To put them elsewhere set `"worktree_dir"` in
+  `config.json`: a relative path is inside each repository; an absolute one holds
+  a folder per repository (`<dir>/<repo>/<name>`), and then nothing is excluded.
+- **Names.** The branch is `hv/<name>` and the session is called `<name>`. A
+  branch or directory that already exists is refused, not reused, unless you
+  add `-reuse`. A name hv picks itself is made unique instead.
+- **Where they show.** The Inbox row (`api (hv/api)`, when it fits) and the
+  detail pane, `hv status` (a BRANCH column, and a `worktree:` line for one
+  agent) and the `worktree` object in `hv status -json`, `hv -json` and the MCP
+  tools.
+- **Cleanup.** `hv kill` never removes a worktree: the work in it may not be
+  committed. `hv worktree rm <name>` does, and deletes the branch when no commit
+  on it would be lost. It refuses while an agent is working there, and refuses
+  on uncommitted changes, or commits that no other branch or remote branch has,
+  unless `-force` — which discards uncommitted changes but keeps a branch that
+  holds such commits.
+- **Only hv's.** A worktree hv made carries a marker file, `hv-worktree.json`, in
+  its own directory inside `.git/worktrees/`. git deletes it with the worktree,
+  so hv keeps no state of its own for it. A worktree without the marker is never
+  listed, used or removed.
+- **Restore.** The roster records each agent's directory, which is its worktree,
+  so `hv restore` and `hv restart` bring it back there. A worktree removed in
+  the meantime is reported as gone and skipped.
+- **The overseer** can start agents in worktrees (`start_agent` with `worktree`)
+  and remove only the worktrees it made itself; removing one counts as serious,
+  like stopping an agent, so in `semi` it asks you first.
 
 Scripting and agent orchestration — `hv status`, `hv peek`, `hv send`, `hv wait` and the `hv mcp` server — are documented in [AGENT-API.md](AGENT-API.md).
 

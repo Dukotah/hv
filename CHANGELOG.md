@@ -21,6 +21,21 @@ from conventional-commit messages.
   and the restore list, and prints `✓`/`!`/`✗` with a fix for each. Read-only:
   it never starts, stops, restarts or upgrades a daemon and never edits
   settings. Exits `1` when any check fails.
+- `hv new -worktree [name]`: start an agent in a git worktree of its own, on a
+  new branch `hv/<name>`, so several agents can work on one repository without
+  editing each other's files. Worktrees go in `<repo>/.hv/worktrees/<name>`
+  (`"worktree_dir"` in config.json moves them), kept out of `git status` through
+  `.git/info/exclude`; `.gitignore` is never edited. An existing branch or
+  directory is refused unless `-reuse`.
+- `hv worktree ls` and `hv worktree rm <name>`. `rm` refuses while an agent works
+  in the worktree, and on uncommitted changes or commits no other branch has
+  unless `-force`. `hv kill` keeps the worktree. hv only ever touches worktrees
+  it made, recognised by a marker git deletes along with the worktree.
+- The worktree and its branch show in the Inbox row and detail pane, `hv status`
+  (a BRANCH column), and as `worktree` in `hv status -json`, `hv -json` and the
+  MCP tools. `hv restore` brings an agent back in its worktree.
+- MCP: `start_agent` takes `worktree` (true, or a name); new `list_worktrees` and
+  `remove_worktree`. The overseer may remove only worktrees it made.
 
 ### Changed
 

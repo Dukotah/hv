@@ -113,6 +113,16 @@ Windows a crash status is spelled out, e.g.
 current state and how long ago, when something knows: a hook's event time, the
 moment the process ended, or — in `hv wait` — the poll that saw the change.
 Both are absent when nothing does.
+`worktree` appears only when the agent works in a git worktree hv made
+(`hv new -worktree`, `start_agent` with `worktree`):
+
+```json
+"worktree": { "name": "api", "branch": "hv/api", "path": "/home/me/src/app/.hv/worktrees/api",
+              "repo": "/home/me/src/app", "by": "user", "created": "2026-12-24T10:00:00Z" }
+```
+
+`branch` is what is checked out there now (`""` when HEAD is detached); `by` is
+`user` or `overseer`.
 
 ### `hv status -json`
 
@@ -313,8 +323,10 @@ For a non-default daemon instance, give the server its environment:
 | `peek_agent` | `agent`, `lines?`, `scrollback?` | no (read-only) |
 | `wait_for_agent` | `agents?[]`, `for?`, `timeout_seconds?` (default 120, max 3600), `edge?`, `settle_seconds?`, `interval_seconds?` | no (read-only) |
 | `send_to_agent` | `agent`, `text`, `submit?` (default true), `force?` | **yes** — `destructiveHint` |
-| `start_agent` | `dir`, `prompt?`, `name?` | starts one (and the daemon, if needed) |
+| `start_agent` | `dir`, `prompt?`, `name?`, `worktree?` (true, or a name) | starts one (and the daemon, if needed) |
 | `stop_agent` | `agent`, `force?` | **yes** — `destructiveHint` |
+| `list_worktrees` | `dir` | no (read-only) |
+| `remove_worktree` | `dir`, `name`, `force?` | no, but can lose work — `destructiveHint` |
 
 Each result carries the same JSON documents as the CLI's `-json` (as
 `structuredContent`, and as text after a one-line summary for clients that only
@@ -329,6 +341,16 @@ in `dir`, waits up to 90 s for it to be ready, then sends the prompt as
 `send_to_agent` would. If the agent stops on a question first — Claude Code's
 folder-trust dialog in a directory it has never seen — `promptSent` is false and
 `promptError` says why; `peek_agent` shows the question.
+
+`start_agent` with `worktree` starts the agent in a new git worktree of the
+repository `dir` is in, on a new branch `hv/<name>`, so agents sharing a
+repository do not edit each other's files. `true` picks a free name from `name`
+(or the command); a string is the name, and an existing branch or directory of
+that name is an error. `list_worktrees` lists the worktrees hv made, with what
+removing each would lose (`changes.dirty`, `changes.unmerged`) and the agents
+working there; `remove_worktree` removes one under the rules of `hv worktree rm`
+(docs/HV.md). Under `hv overseer`, `remove_worktree` removes only worktrees the
+overseer made, and counts as serious in its modes, like `stop_agent`.
 
 Only `start_agent` ever starts a daemon. Every other tool answers "the hv daemon
 is not running" instead.

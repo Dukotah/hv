@@ -11,6 +11,7 @@ import (
 	"github.com/Dukotah/hv/internal/buildinfo"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/mcp"
+	"github.com/Dukotah/hv/internal/worktree"
 )
 
 // runMCP implements `hv mcp`: an MCP server on stdin/stdout, for an AI agent to
@@ -34,6 +35,7 @@ func runMCP(args []string) int {
 	if *asOverseer {
 		srv.Guard = overseerGuard
 		srv.Started = recordStarted
+		srv.WorktreeBy = worktree.ByOverseer
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

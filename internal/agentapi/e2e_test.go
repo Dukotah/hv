@@ -3,6 +3,9 @@ package agentapi_test
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"github.com/Dukotah/hv/internal/agentapi"
 	"github.com/Dukotah/hv/internal/agentapi/agentapitest"
 	"github.com/Dukotah/hv/internal/respond"
+	"github.com/Dukotah/hv/internal/worktree"
 )
 
 // TestMain lets the test binary double as the fake agent the end-to-end tests
@@ -258,4 +262,78 @@ func contains(lines []string, sub string) bool {
 		}
 	}
 	return false
+}
+
+// TestEndToEndStartInWorktree: Start with a worktree runs the agent in a new
+// git worktree of the repository, reports it, and stopping the agent leaves
+// the worktree where it is: the work in it may not be committed.
+func TestEndToEndStartInWorktree(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	cmd, _, _, reg := agentapitest.FakeAgent(t)
+	repo := t.TempDir()
+	if d, err := filepath.EvalSymlinks(repo); err == nil {
+		repo = d
+	}
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"-c", "user.email=hv@example.invalid", "-c", "user.name=hv", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "first"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	d := agentapitest.StartDaemon(t)
+	api := &agentapi.API{Conn: d.Dial(t), Registry: reg, DefaultCommand: cmd}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	st, err := api.Start(ctx, agentapi.StartOptions{Dir: repo, Name: "api", Worktree: &worktree.CreateOptions{}})
+	if err != nil {
+		t.Fatalf("Start in a worktree: %v", err)
+	}
+	w := st.Agent.Worktree
+	if w == nil || w.Name != "api" || w.Branch != "hv/api" || st.Agent.CWD != w.Path || st.Agent.Name != "api" {
+		t.Fatalf("Start = %+v (worktree %+v); want agent api in worktree api on hv/api", st.Agent, w)
+	}
+	if got, err := api.Status(ctx, st.Agent.ID); err != nil || got.Worktree == nil || got.Worktree.Branch != "hv/api" {
+		t.Errorf("Status does not show the worktree: %+v, %v", got, err)
+	}
+	// A second agent with the same name gets a worktree of its own.
+	st2, err := api.Start(ctx, agentapi.StartOptions{Dir: repo, Name: "api", Worktree: &worktree.CreateOptions{}})
+	if err != nil || st2.Agent.Worktree == nil || st2.Agent.Worktree.Name != "api-2" {
+		t.Fatalf("second Start = %+v, %v; want worktree api-2", st2.Agent, err)
+	}
+	// A name asked for that is taken is refused, not reused.
+	if _, err := api.Start(ctx, agentapi.StartOptions{Dir: repo, Worktree: &worktree.CreateOptions{Name: "api"}}); !errors.Is(err, agentapi.ErrBadInput) {
+		t.Errorf("Start in a taken worktree name = %v; want ErrBadInput", err)
+	}
+	for _, id := range []string{st.Agent.ID, st2.Agent.ID} {
+		if _, err := api.Stop(ctx, id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(w.Path); err != nil {
+		t.Errorf("stopping the agent removed its worktree: %v", err)
+	}
+}
+
+func TestWorktreeName(t *testing.T) {
+	for _, tc := range []struct {
+		session string
+		cmd     []string
+		want    string
+	}{
+		{"api", nil, "api"},
+		{"", []string{`C:\bin\claude.exe`}, "claude"},
+		{"", []string{"/usr/bin/codex"}, "codex"},
+		{"fix the login bug!", nil, "fix-the-login-bug"},
+		{"..", nil, "agent"},
+		{"", nil, "agent"},
+	} {
+		if got := agentapi.WorktreeName(tc.session, tc.cmd); got != tc.want {
+			t.Errorf("WorktreeName(%q, %q) = %q, want %q", tc.session, tc.cmd, got, tc.want)
+		}
+	}
 }

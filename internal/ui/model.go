@@ -20,6 +20,7 @@ import (
 	"github.com/Dukotah/hv/internal/roster"
 	"github.com/Dukotah/hv/internal/session"
 	"github.com/Dukotah/hv/internal/usage"
+	"github.com/Dukotah/hv/internal/worktree"
 )
 
 // logLines is how much of a background session's tail the preview pane asks for.
@@ -87,6 +88,10 @@ type model struct {
 
 	// focusID is the pin. Not an index. Ever.
 	focusID string
+
+	// worktrees caches worktree.Of per cwd for the rows on screen; cleared on
+	// every scan (worktreeOf).
+	worktrees map[string]*worktree.Worktree
 
 	mode    mode
 	filter  string
@@ -791,6 +796,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.usage = res.Usage
 			m.lastOK = res.At
 			m.synth = nil
+			m.worktrees = map[string]*worktree.Worktree{}
 			m.mergeOwned()
 		}
 		// Re-pin: resolveFocus keeps the same ID if it is still there.
@@ -1281,4 +1287,37 @@ func rowLabel(s fleet.Session) string {
 		return s.CWD
 	}
 	return s.ID
+}
+
+// worktreeOf is the worktree hv made that a session runs in, or nil. It reads
+// a few small files, once per directory per scan.
+func (m *model) worktreeOf(cwd string) *worktree.Worktree {
+	if cwd == "" {
+		return nil
+	}
+	if w, seen := m.worktrees[cwd]; seen {
+		return w
+	}
+	if m.worktrees == nil {
+		m.worktrees = map[string]*worktree.Worktree{}
+	}
+	var got *worktree.Worktree
+	if w, ok := worktree.Of(cwd); ok {
+		got = &w
+	}
+	m.worktrees[cwd] = got
+	return got
+}
+
+// withBranch adds a worktree agent's branch to its row name, when the whole
+// of both fits in width: two agents on one repository are told apart by it.
+func withBranch(name string, w *worktree.Worktree, width int) string {
+	if w == nil || w.Branch == "" {
+		return name
+	}
+	full := name + " (" + w.Branch + ")"
+	if displayWidth(full) > width {
+		return name
+	}
+	return full
 }
