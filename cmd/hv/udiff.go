@@ -102,6 +102,20 @@ type diffOp struct {
 	a, b int
 }
 
+// lcsMaxCells bounds the LCS table diffLines builds after trimming the common
+// prefix and suffix: (n+1)*(m+1) ints, so about 32 MB at this cap. A settings
+// diff is small and local; anything bigger is shown as one block.
+const lcsMaxCells = 4_000_000
+
+// lcsFits reports whether an (n+1) x (m+1) table stays within lcsMaxCells,
+// without overflowing on the way.
+func lcsFits(n, m int) bool {
+	if n < 0 || m < 0 || n >= lcsMaxCells || m >= lcsMaxCells {
+		return false
+	}
+	return n+1 <= lcsMaxCells/(m+1)
+}
+
 func diffLines(a, b []string) []diffOp {
 	n, m := len(a), len(b)
 	pre := 0
@@ -112,14 +126,31 @@ func diffLines(a, b []string) []diffOp {
 	for suf < n-pre && suf < m-pre && a[n-1-suf] == b[m-1-suf] {
 		suf++
 	}
-	ops := make([]diffOp, 0, n+m)
+	var ops []diffOp
 	for i := 0; i < pre; i++ {
 		ops = append(ops, diffOp{' ', i, i})
 	}
 	A, B := a[pre:n-suf], b[pre:m-suf]
-	dp := make([][]int, len(A)+1)
+	// The bounds are checked here, beside the allocation, as well as in
+	// lcsFits, so a static checker sees them.
+	if len(A) >= lcsMaxCells || len(B) >= lcsMaxCells || !lcsFits(len(A), len(B)) {
+		// Too big for the table: the changed middle as one block, every old
+		// line removed and every new one added. Still a correct diff.
+		for i := range A {
+			ops = append(ops, diffOp{'-', pre + i, pre})
+		}
+		for j := range B {
+			ops = append(ops, diffOp{'+', pre + len(A), pre + j})
+		}
+		for k := 0; k < suf; k++ {
+			ops = append(ops, diffOp{' ', n - suf + k, m - suf + k})
+		}
+		return ops
+	}
+	rows, cols := len(A)+1, len(B)+1
+	dp := make([][]int, rows)
 	for i := range dp {
-		dp[i] = make([]int, len(B)+1)
+		dp[i] = make([]int, cols)
 	}
 	for i := len(A) - 1; i >= 0; i-- {
 		for j := len(B) - 1; j >= 0; j-- {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -56,5 +58,35 @@ func TestUnifiedDiffShowsOnlyTheChange(t *testing.T) {
 	got := unifiedDiff("a", "b", []byte(a), []byte(b), 3)
 	if !strings.Contains(got, "-  \"theme\": \"auto\"\n+  \"theme\": \"auto\",\n+  \"hooks\": {}\n") || !strings.Contains(got, "   \"model\": \"opus\",\n") {
 		t.Fatalf("diff:\n%s", got)
+	}
+}
+
+// Two large inputs that differ everywhere must not build the full LCS table
+// (CodeQL go/allocation-size-overflow on #113): 20,000 x 20,000 lines would
+// be 400M cells. They fall back to one block, which is still a valid diff.
+func TestUnifiedDiffLargeInputsAreBounded(t *testing.T) {
+	if lcsFits(20000, 20000) {
+		t.Fatal("a 20000x20000 table is within the cap")
+	}
+	if !lcsFits(100, 100) || lcsFits(-1, 3) || lcsFits(1<<62, 1<<62) {
+		t.Fatal("lcsFits is wrong at the edges")
+	}
+	var a, b strings.Builder
+	for i := 0; i < 20000; i++ {
+		fmt.Fprintf(&a, "old %d\n", i)
+		fmt.Fprintf(&b, "new %d\n", i)
+	}
+	a.WriteString("same\n")
+	b.WriteString("same\n")
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got := unifiedDiff("a", "b", []byte(a.String()), []byte(b.String()), 3)
+	runtime.ReadMemStats(&after)
+	if grew := after.TotalAlloc - before.TotalAlloc; grew > 256<<20 {
+		t.Fatalf("diffing allocated %d MB; the table was built", grew>>20)
+	}
+	if !strings.HasPrefix(got, "--- a\n+++ b\n@@ -1,20001 +1,20001 @@\n-old 0\n") || !strings.HasSuffix(got, "+new 19999\n same\n") {
+		t.Fatalf("fallback diff is not one block: %.200q ... %q", got, got[len(got)-40:])
 	}
 }
