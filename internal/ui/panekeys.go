@@ -161,6 +161,10 @@ func (pv *paneView) key(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 		pv.scr.dirty = true
 		return paneStay, nil
 	}
+	if pv.copy.findOpen() {
+		// The scrollback search prompt takes every key until enter or esc.
+		return pv.findKey(k)
+	}
 	pv.bindTarget()
 	// A key the user sends to the agent means they have moved on from whatever
 	// the last action said. Nothing else on this path ever cleared pv.status,
@@ -455,7 +459,8 @@ func (pv *paneView) act2(res input.Resolution) (paneAction, tea.Cmd) {
 
 	case input.ActScrollUp, input.ActScrollDown, input.ActScrollPageUp,
 		input.ActScrollPageDown, input.ActScrollTop, input.ActScrollBottom,
-		input.ActSelectStart, input.ActCopySelection:
+		input.ActSelectStart, input.ActCopySelection,
+		input.ActSearchForward, input.ActSearchBackward, input.ActSearchNext, input.ActSearchPrev:
 		return pv.scrollAct(res.Action)
 	}
 	return paneStay, nil
