@@ -516,3 +516,56 @@ func TestWorkspaceSyncDropsInactiveSlotsBeforeRepaint(t *testing.T) {
 		t.Fatal("empty workspace still targets a moved pane")
 	}
 }
+
+func TestWorkspaceWakeUpdatesFocusBeforeTheNextTick(t *testing.T) {
+	for _, populated := range []bool{false, true} {
+		t.Run(fmt.Sprintf("populated=%t", populated), func(t *testing.T) {
+			ctx := context.Background()
+			mux, _, _ := newUISynthMux(t)
+			si, err := mux.Create(ctx, session.CreateSpec{
+				Name: "api", Cols: 80, Rows: 24,
+				First: &session.PaneSpec{Command: []string{"agent"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := mux.CreateWorkspace(ctx, si.ID, "logs"); err != nil {
+				t.Fatal(err)
+			}
+			var want session.PaneID
+			if populated {
+				other, err := mux.NewPane(ctx, si.ID, session.PaneSpec{Command: []string{"agent"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = other.ID
+			}
+			if _, err := mux.SwitchWorkspace(ctx, si.ID, "main"); err != nil {
+				t.Fatal(err)
+			}
+			pv := newPaneView(mux, "test")
+			t.Cleanup(pv.watch.close)
+			pv.open(si.ID)
+			pv.setSize(80, 24)
+			pv.sync(ctx)
+			pv.render()
+			pv.bindTarget()
+			if pv.dispFor == "" {
+				t.Fatal("no initial input target")
+			}
+
+			// A second client switches workspaces. Deliver only the wake, with
+			// no periodic tick or repaint before binding the next keystroke.
+			if _, err := mux.SwitchWorkspace(ctx, si.ID, "logs"); err != nil {
+				t.Fatal(err)
+			}
+			awaitWake(t, pv)
+			m := &model{mode: modePanes, panes: pv, width: 80, height: 24}
+			m.Update(paneWakeMsg{})
+			pv.bindTarget()
+			if pv.info.Workspace != "logs" || pv.dispFor != want {
+				t.Fatalf("workspace %q, key target %q, want logs/%q", pv.info.Workspace, pv.dispFor, want)
+			}
+		})
+	}
+}

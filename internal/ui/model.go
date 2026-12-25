@@ -651,6 +651,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode != modePanes || m.panes == nil {
 			return m, nil // the next paneTickCmd starts a new wait
 		}
+		// Another client can switch workspaces between ticks. Refresh the
+		// input target on a layout wake, without polling Info for output.
+		if m.panes.watch.takeLayout() {
+			m.panes.sync(context.Background())
+			return m, tea.Batch(m.resizeIfReshaped(), m.panes.watch.waitCmd())
+		}
 		// The frame is drawn by the render that follows this Update.
 		return m, m.panes.watch.waitCmd()
 
