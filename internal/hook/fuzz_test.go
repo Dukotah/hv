@@ -218,6 +218,9 @@ func FuzzInstallUninstall(f *testing.F) {
 	f.Add([]byte(`{"a":1,"a":2}`))
 	f.Add([]byte(`[]`))
 	f.Add([]byte("  \n"))
+	// A UTF-8 byte-order mark, as Windows PowerShell 5 writes it (#108).
+	f.Add([]byte("\xef\xbb\xbf{\r\n  \"model\": \"sonnet\"\r\n}\r\n"))
+	f.Add([]byte("\xef\xbb\xbf{}"))
 	in := Installer{Binary: "/opt/hv/bin/hv", Dir: "/tmp/hv-fuzz-state"}
 	f.Fuzz(func(t *testing.T, orig []byte) {
 		path := filepath.Join(t.TempDir(), "settings.json")
