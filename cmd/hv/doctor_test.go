@@ -300,6 +300,25 @@ func TestDoctorAgents(t *testing.T) {
 		rep := diagnose(context.Background(), env)
 		expect(t, find(t, rep, "agents"), doctorOK, "also on PATH: codex", "codex at /usr/bin/codex (version unknown)", "not found:")
 	})
+	// #109: a --version that does not answer in time says so, rather than a
+	// bare "version unknown" that reads like the agent has no version.
+	t.Run("a slow --version says it timed out", func(t *testing.T) {
+		env := goodEnv()
+		env.lookPath = func(name string) (string, error) {
+			if name == "claude" || name == "aider" {
+				return "/usr/bin/" + name, nil
+			}
+			return "", errors.New("not found")
+		}
+		env.agentVersion = func(_ context.Context, p string) (string, error) {
+			if strings.HasSuffix(p, "aider") {
+				return "", context.DeadlineExceeded
+			}
+			return "2.1.0", nil
+		}
+		rep := diagnose(context.Background(), env)
+		expect(t, find(t, rep, "agents"), doctorOK, "aider at /usr/bin/aider (version unknown: `--version` did not answer within")
+	})
 }
 
 func TestDoctorCache(t *testing.T) {

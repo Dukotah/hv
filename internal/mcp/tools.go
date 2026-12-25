@@ -187,7 +187,8 @@ func init() {
 			Title: "Wait for an agent",
 			Description: "Sleep until an agent reaches a state, then return which one and why. Use this instead of polling. " +
 				"for: stopped (default: no longer working — waiting, finished or exited), waiting (blocked on a human), " +
-				"idle (finished its turn), done (process exited or session gone), any-change (state changed at all). " +
+				"idle (finished its turn), done (process exited or session gone), any-change (state changed at all), " +
+				"needs_input or limit_reached (exactly that state). " +
 				"agents: the agents to watch; omit to watch every agent, including ones started later. If the condition already " +
 				"holds it returns at once, unless edge=true (then it waits for the next time). Returns timedOut=true " +
 				"(not an error) after timeout_seconds; call it again to keep waiting.",

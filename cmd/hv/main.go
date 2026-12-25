@@ -321,7 +321,7 @@ func runHooks(args []string) int {
 			fmt.Println("no change")
 			return 0
 		}
-		fmt.Printf("--- %s (current)\n+++ %s (proposed)\n%s\n", settings, settings, next)
+		fmt.Print(unifiedDiff(settings+" (current)", settings+" (proposed)", cur, next, 3))
 		return 0
 	default:
 		fmt.Fprintf(os.Stderr, "hv: unknown hooks subcommand %q%s (want install, uninstall, status or diff)\n",

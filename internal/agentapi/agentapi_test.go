@@ -152,6 +152,16 @@ func TestConditions(t *testing.T) {
 	if c, err := ParseCondition(" Waiting "); err != nil || c != ForWaiting {
 		t.Errorf("ParseCondition is not forgiving of case and space: %q, %v", c, err)
 	}
+	// #109: the help's own example, `-for needs_input`, was refused.
+	if c, err := ParseCondition("needs_input"); err != nil || c != ForNeedsInput {
+		t.Errorf("ParseCondition(needs_input) = %q, %v", c, err)
+	}
+	if !ForNeedsInput.Holds(StateNeedsInput) || ForNeedsInput.Holds(StateLimitReached) || ForNeedsInput.Holds(StateIdle) {
+		t.Error("needs_input must hold on exactly the needs_input state")
+	}
+	if !ForLimitReached.Holds(StateLimitReached) || ForLimitReached.Holds(StateNeedsInput) {
+		t.Error("limit_reached must hold on exactly the limit_reached state")
+	}
 	if _, err := ParseCondition("finished"); !errors.Is(err, ErrBadInput) {
 		t.Errorf("an unknown condition must be ErrBadInput, got %v", err)
 	}

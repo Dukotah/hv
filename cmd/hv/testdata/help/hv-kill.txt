@@ -17,5 +17,7 @@ Examples:
 
 Exit codes:
   0  success
-  1  no daemon, or any one of the sessions could not be found or killed
+  1  no daemon, or a session could not be killed
+  3  no session of that name or id, or an ambiguous one (the others are still
+     killed)
   (the codes every command shares: docs/CLI.md)

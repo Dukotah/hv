@@ -186,7 +186,8 @@ session: killing one stops a live agent mid-task. An agent's worktree is kept,
 and kill says how to remove it.`,
 			Examples: []string{"hv kill api", "hv kill -f api web"},
 			Exit: []exitDoc{
-				{exitError, "no daemon, or any one of the sessions could not be found or killed"},
+				{exitError, "no daemon, or a session could not be killed"},
+				{exitNotFound, "no session of that name or id, or an ambiguous one (the others are still killed)"},
 			},
 		},
 		{
@@ -320,7 +321,11 @@ its folder, as hv restore does (see hv help restore for which conversation each
 Claude agent comes back in). Whatever an agent is doing at that moment is
 interrupted, so it asks first unless -y. ` + "`hv upgrade`" + ` moves to a new
 build without stopping the agents; restart is for a daemon too old to upgrade
-(on Windows, one from before the ConPTY handoff).`,
+(on Windows, one from before the ConPTY handoff). Answering no leaves
+everything as it was and exits 0.`,
+			Exit: []exitDoc{
+				{exitError, "the old daemon could not be reached or did not stop, or some panes did not come back"},
+			},
 		},
 		{
 			Name: "kill-daemon", Section: secDaemon, Run: runKillDaemon,
@@ -365,8 +370,8 @@ agents in it.`,
 			Long: `install adds hv's hooks to Claude Code's settings, so each agent reports what
 it is doing instead of hv reading it off the screen. uninstall removes only
 the entries hv wrote. status (the default) says whether they are installed and
-current. diff prints the settings file install would write and changes
-nothing. -path acts on another settings file than ~/.claude/settings.json.`,
+current. diff prints what install would change, as a unified diff, and
+changes nothing. -path acts on another settings file than ~/.claude/settings.json.`,
 			Examples: []string{"hv hooks install", "hv hooks status", "hv hooks diff -path ./settings.json"},
 			Exit: []exitDoc{
 				{exitError, "status: not installed, or out of date; any other subcommand: it failed"},
@@ -516,7 +521,9 @@ agent is at rest: idle, its input box empty, no menu on the screen. Otherwise
 nothing is typed and it exits 4. - reads the text from stdin (at most 1 MiB);
 -- ends the flags, so the text may start with -. -queue holds the text for the
 daemon to deliver once the agent is at rest. -option answers the menu on the
-screen by the exact label of one of its options. It never retries: exit 1 with
+screen by the exact label of one of its options (Claude Code's trust dialog
+says "Yes, I trust this folder", or "Yes, I trust this repository" in a git
+repository or a -worktree agent). It never retries: exit 1 with
 "may have reached the agent" means check with hv peek before sending again.
 The rules are in docs/AGENT-API.md.`,
 			Examples: []string{
@@ -524,6 +531,7 @@ The rules are in docs/AGENT-API.md.`,
 				"git diff | hv send api -",
 				"hv send -queue api \"now open a PR\"",
 				"hv send -option \"Yes, I trust this folder\" api",
+				"hv send -option \"Yes, I trust this repository\" api",
 			},
 			Exit: []exitDoc{
 				{exitError, "the write failed, perhaps part-way"},
@@ -565,7 +573,7 @@ meets the condition, print it, and exit 0. -edge ignores agents already in the
 state when the wait starts. ctrl-c ends it.`,
 			Examples: []string{
 				"hv wait api",
-				"hv wait -for needs_input -timeout 30m",
+				"hv wait -for waiting -timeout 30m",
 				"hv send api \"run the tests\" && hv wait -for idle api",
 			},
 			Exit: []exitDoc{

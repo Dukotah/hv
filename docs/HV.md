@@ -229,7 +229,7 @@ flags and exit codes, generated from the code, are in [CLI.md](CLI.md);
 | `hv down [-f file] [-y]` | stop the sessions that file started, and nothing else. Asks first; `-y` does not, and without a terminal it refuses unless `-y`. |
 | `hv hooks install` | teach Claude Code to report its state to `hv`. |
 | `hv hooks status` | is it installed, and current? Exit `0` yes, `1` no or stale. |
-| `hv hooks diff` | print the settings file `install` would write, and change nothing. |
+| `hv hooks diff` | print a unified diff of what `install` would change in the settings file, and change nothing. |
 | `hv hooks uninstall` | remove only the entries `hv` wrote. |
 | `hv hooks -path <file>` | act on another settings file instead of `~/.claude/settings.json`. |
 | `hv keep-awake` | report what a hold would do here. Takes no hold, changes nothing. |
@@ -958,7 +958,8 @@ Install is idempotent and uninstall is exact. Every entry `hv` writes carries a
 version marker in its argv, and `uninstall` removes entries carrying that marker
 and nothing else, so a third-party hook on the same event survives. The first
 rewrite of a settings file leaves a `.hv.bak` beside it, and later ones never
-overwrite that backup. `hv hooks diff` shows you the file it would write first.
+overwrite that backup. `hv hooks diff` shows you the change as a unified diff first.
+A settings file that starts with a UTF-8 byte-order mark keeps it.
 Restart a Claude Code session for new hooks to take effect.
 
 ## Keep-awake

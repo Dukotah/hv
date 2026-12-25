@@ -178,6 +178,10 @@ func runWorktreeLs(args []string, w io.Writer) int {
 	defer cancel()
 	list, err := worktree.List(ctx, worktreeRepoDir(*dir))
 	if err != nil {
+		if errors.Is(err, worktree.ErrNotRepo) {
+			fmt.Fprintf(os.Stderr, "hv: %v; run it inside the repository whose worktrees you want, or name one with -dir\n", err)
+			return exitError
+		}
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
 		return exitError
 	}

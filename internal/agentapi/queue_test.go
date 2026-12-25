@@ -3,6 +3,7 @@ package agentapi
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -238,8 +239,18 @@ func TestCancelQueued(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].ID != a.QueueID {
 		t.Fatalf("CancelQueued = %+v %v", got, err)
 	}
-	if _, err := api.CancelQueued(context.Background(), "pt-alpha", a.QueueID); !errors.Is(err, ErrNotFound) {
+	_, err = api.CancelQueued(context.Background(), "pt-alpha", a.QueueID)
+	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cancelling twice: err = %v, want ErrNotFound", err)
+	}
+	// #109: the agent exists, so the message must not say it does not, and
+	// it says what became of the message.
+	if msg := err.Error(); strings.Contains(msg, "no such agent") || !strings.Contains(msg, "no longer held") || !strings.Contains(msg, "cancelled") {
+		t.Fatalf("cancelling twice says %q", msg)
+	}
+	_, err = api.CancelQueued(context.Background(), "pt-alpha", "never-queued")
+	if !errors.Is(err, ErrNotFound) || strings.Contains(err.Error(), "no such agent") {
+		t.Fatalf("cancelling an unknown id: %v", err)
 	}
 	got, err = api.CancelQueued(context.Background(), "pt-alpha", "all")
 	if err != nil || len(got) != 2 {

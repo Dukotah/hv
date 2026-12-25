@@ -329,6 +329,17 @@ func runAttach(args []string) int {
 	return attachTo(c, id)
 }
 
+// daemonErrText is a daemon error as a person should read it: the daemon's
+// message without its protocol code ("bad_request: ..."), which means
+// nothing outside the wire protocol (#109).
+func daemonErrText(err error) string {
+	var de *daemon.Error
+	if errors.As(err, &de) && de.Message != "" {
+		return de.Message
+	}
+	return err.Error()
+}
+
 // pickSession resolves a user-typed session reference.
 //
 // Exact ID first, then exact name, then unique prefix of either. A prefix that
@@ -336,6 +347,9 @@ func runAttach(args []string) int {
 // somebody's two live agents.
 func pickSession(list []daemon.SessionInfo, want string) (string, error) {
 	if len(list) == 0 {
+		if want != "" {
+			return "", fmt.Errorf("no session matches %q: the daemon has no sessions", want)
+		}
 		return "", errors.New("no sessions")
 	}
 	if want == "" {
@@ -470,12 +484,16 @@ func runKill(args []string) int {
 	for _, want := range pos {
 		id, err := pickSession(list, want)
 		if err != nil {
+			// Not found (or ambiguous) is exit 3, as the CLI's exit table
+			// says; a kill that failed outranks it.
 			fmt.Fprintf(os.Stderr, "hv: %v\n", err)
-			rc = 1
+			if rc == 0 {
+				rc = exitNotFound
+			}
 			continue
 		}
 		if err := c.KillSession(ctx, id, *force); err != nil {
-			fmt.Fprintf(os.Stderr, "hv: kill %s: %v\n", want, err)
+			fmt.Fprintf(os.Stderr, "hv: kill %s: %s\n", want, daemonErrText(err))
 			rc = 1
 			continue
 		}
@@ -564,7 +582,7 @@ func runKillDaemon(args []string) int {
 		saved = saveRoster(ctx, c)
 	}
 	if err := c.Shutdown(ctx, *force); err != nil {
-		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hv: %s\n", daemonErrText(err))
 		return 1
 	}
 	fmt.Println("daemon stopping")

@@ -24,11 +24,16 @@ const (
 	// ForAnyChange: the agent's state differs from what it was when the wait
 	// began. Always edge-triggered.
 	ForAnyChange Condition = "any-change"
+	// ForNeedsInput and ForLimitReached are the two states `waiting` covers,
+	// one at a time: the agent's state is exactly this (#109: `hv wait -h`
+	// showed `-for needs_input`, which was refused).
+	ForNeedsInput   Condition = Condition(StateNeedsInput)
+	ForLimitReached Condition = Condition(StateLimitReached)
 )
 
 // Conditions lists every condition, for help text and validation.
 func Conditions() []Condition {
-	return []Condition{ForWaiting, ForIdle, ForDone, ForStopped, ForAnyChange}
+	return []Condition{ForWaiting, ForIdle, ForDone, ForStopped, ForAnyChange, ForNeedsInput, ForLimitReached}
 }
 
 // ParseCondition validates a condition name.
@@ -42,7 +47,7 @@ func ParseCondition(s string) (Condition, error) {
 			return c, nil
 		}
 	}
-	names := make([]string, 0, 5)
+	names := make([]string, 0, len(Conditions()))
 	for _, c := range Conditions() {
 		names = append(names, string(c))
 	}
@@ -61,6 +66,8 @@ func (c Condition) Holds(state string) bool {
 		return state == StateExited || state == StateGone
 	case ForStopped:
 		return ForWaiting.Holds(state) || ForIdle.Holds(state) || ForDone.Holds(state)
+	case ForNeedsInput, ForLimitReached:
+		return state == string(c)
 	}
 	return false
 }

@@ -8,8 +8,15 @@ its folder, as hv restore does (see hv help restore for which conversation each
 Claude agent comes back in). Whatever an agent is doing at that moment is
 interrupted, so it asks first unless -y. `hv upgrade` moves to a new
 build without stopping the agents; restart is for a daemon too old to upgrade
-(on Windows, one from before the ConPTY handoff).
+(on Windows, one from before the ConPTY handoff). Answering no leaves
+everything as it was and exits 0.
 
 Flags:
   -y
       do not ask before interrupting agents that are running
+
+Exit codes:
+  0  success
+  1  the old daemon could not be reached or did not stop, or some panes did not
+     come back
+  (the codes every command shares: docs/CLI.md)
