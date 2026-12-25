@@ -756,6 +756,7 @@ key, except where a row says it repeats.
 | `ctrl+→` | resize right (repeats) |
 | `n` | next agent |
 | `p` | previous agent |
+| `t` | workspaces (switch, new, move) |
 | `w` | the agent list |
 | `g` | all agents on one screen, on/off |
 | `d` | same as w: the agent keeps running |
@@ -773,6 +774,21 @@ the prefix and `ctrl+arrow`, which moves the focused pane's divider that way
 agents are resized once, when you let go. Both need a daemon from v0.2.0 or
 later, because older ones do not send the layout or accept a new ratio; the
 status line says so instead of doing nothing.
+
+Press the prefix and `t` to open the workspace picker for the active session:
+`1-9` or `enter` switches workspaces, `[` and `]` step to the previous or next
+workspace, `n` creates a new workspace, `r` renames one, `m` moves the focused
+pane to another workspace, `x` closes an empty workspace, and `esc` or `q`
+returns to the pane. Panes in inactive workspaces keep running and keep their
+size; switching back paints their current screen and restores that workspace's
+focus. Switching workspaces exits scrollback, including when another client
+switches the workspace. Closing a non-empty workspace is refused so running
+panes are never hidden or lost. After closing a pane, hv checks all workspaces
+for remaining panes before ending the session.
+
+Workspaces require a daemon that advertises the `workspaces`
+feature; against an older daemon, no workspace verb is sent and the status line
+explains why.
 
 Copy mode stays put between keys, because scrolling is repetitive:
 

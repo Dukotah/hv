@@ -952,16 +952,17 @@ func (s *sess) infoLocked() Info {
 	// known" and tiles provisionally: a worse picture, never a wrong one.
 	tree, _ := ws.Tree.EncodeTree()
 	return Info{
-		ID:        s.id,
-		Name:      s.name,
-		Workspace: ws.Name,
-		Panes:     panes,
-		Focused:   ws.Focus(),
-		Zoomed:    zoomed,
-		Attached:  len(s.clients),
-		Created:   s.created,
-		Origin:    s.origin,
-		Layout:    tree,
+		ID:         s.id,
+		Name:       s.name,
+		Workspace:  ws.Name,
+		Workspaces: s.workspacesLocked(),
+		Panes:      panes,
+		Focused:    ws.Focus(),
+		Zoomed:     zoomed,
+		Attached:   len(s.clients),
+		Created:    s.created,
+		Origin:     s.origin,
+		Layout:     tree,
 	}
 }
 

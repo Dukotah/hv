@@ -329,6 +329,7 @@ func (m *Manager) Get(ctx context.Context, id session.ID) (session.Info, error) 
 	m.rememberAll(out)
 	for _, info := range out {
 		if info.ID == id {
+			m.resizeMirrors(info)
 			return info, nil
 		}
 	}
@@ -493,6 +494,148 @@ func (m *Manager) SetRatio(ctx context.Context, id session.ID, split layout.ID, 
 		return m.callErr(err, id, "")
 	}
 	return nil
+}
+
+// ErrNoWorkspaces is returned by workspace calls when the running daemon
+// predates named workspaces. The client checks [daemon.FeatureWorkspaces]
+// before sending the verb, so an older daemon is never asked for it.
+var ErrNoWorkspaces = errors.New("the running hv background service is older than workspaces; restart it on this version to use workspaces")
+
+var _ session.Workspacer = (*Manager)(nil)
+
+// SupportsWorkspaces reports whether the connected daemon advertises
+// [daemon.FeatureWorkspaces]. Callers like the Console check this so an older
+// daemon gets an immediate explanation and never receives a verb it does not
+// understand.
+func (m *Manager) SupportsWorkspaces() bool {
+	return m.c.Hello().Has(daemon.FeatureWorkspaces)
+}
+
+// CreateWorkspace implements [session.Workspacer].
+func (m *Manager) CreateWorkspace(ctx context.Context, id session.ID, name string) (session.Info, error) {
+	return m.workspaceCall(ctx, id, daemon.SessionWorkspaceRequest{
+		Op:   daemon.WorkspaceCreate,
+		Name: name,
+	})
+}
+
+// RenameWorkspace implements [session.Workspacer].
+func (m *Manager) RenameWorkspace(ctx context.Context, id session.ID, oldName, newName string) (session.Info, error) {
+	return m.workspaceCall(ctx, id, daemon.SessionWorkspaceRequest{
+		Op:     daemon.WorkspaceRename,
+		Name:   oldName,
+		Target: newName,
+	})
+}
+
+// SwitchWorkspace implements [session.Workspacer].
+func (m *Manager) SwitchWorkspace(ctx context.Context, id session.ID, name string) (session.Info, error) {
+	return m.workspaceCall(ctx, id, daemon.SessionWorkspaceRequest{
+		Op:   daemon.WorkspaceSwitch,
+		Name: name,
+	})
+}
+
+// CloseWorkspace implements [session.Workspacer].
+func (m *Manager) CloseWorkspace(ctx context.Context, id session.ID, name string) (session.Info, error) {
+	return m.workspaceCall(ctx, id, daemon.SessionWorkspaceRequest{
+		Op:   daemon.WorkspaceClose,
+		Name: name,
+	})
+}
+
+// MovePaneToWorkspace implements [session.Workspacer].
+func (m *Manager) MovePaneToWorkspace(ctx context.Context, id session.ID, pane session.PaneID, workspace string) (session.Info, error) {
+	return m.workspaceCall(ctx, id, daemon.SessionWorkspaceRequest{
+		Op:     daemon.WorkspaceMove,
+		PaneID: string(pane),
+		Target: workspace,
+	})
+}
+
+func (m *Manager) workspaceCall(ctx context.Context, id session.ID, req daemon.SessionWorkspaceRequest) (session.Info, error) {
+	if err := m.guard(ctx); err != nil {
+		return session.Info{}, err
+	}
+	if !m.c.Hello().Has(daemon.FeatureWorkspaces) {
+		return session.Info{}, ErrNoWorkspaces
+	}
+	req.SessionID = string(id)
+	si, err := m.c.Workspace(ctx, req)
+	if err != nil {
+		return session.Info{}, m.workspaceErr(err, id, session.PaneID(req.PaneID))
+	}
+	info := m.sessionInfo(si)
+	m.remember(info)
+	m.resizeMirrors(info)
+	// When this client is NOT attached to the session's event stream, existing
+	// mirrors for panes in the newly active workspace did not receive live
+	// EventPaneOutput while the workspace was hidden. Refresh them synchronously
+	// so callers always see the current screen.
+	if req.Op == daemon.WorkspaceSwitch {
+		m.mu.Lock()
+		_, attached := m.attach[id]
+		var unattached []*mirror
+		if !attached {
+			for _, p := range info.Panes {
+				if mi, ok := m.mirrors[paneKey{id, p.ID}]; ok {
+					unattached = append(unattached, mi)
+				}
+			}
+		}
+		m.mu.Unlock()
+		for _, mi := range unattached {
+			_ = mi.seed(ctx)
+		}
+	}
+	return info, nil
+}
+
+type remoteWorkspaceErr struct {
+	sentinel error
+	msg      string
+	cause    error
+}
+
+func (e *remoteWorkspaceErr) Error() string { return e.msg }
+func (e *remoteWorkspaceErr) Unwrap() []error {
+	if e.sentinel == nil {
+		return []error{e.cause}
+	}
+	return []error{e.sentinel, e.cause}
+}
+
+func (m *Manager) workspaceErr(err error, id session.ID, p session.PaneID) error {
+	if err == nil {
+		return nil
+	}
+	if !m.alive() {
+		return fmt.Errorf("%w: %w", ErrDisconnected, err)
+	}
+	var de *daemon.Error
+	if errors.As(err, &de) {
+		var sentinel error
+		switch de.Code {
+		case daemon.CodeUnimplemented, daemon.CodeUnknownVerb:
+			return ErrNoWorkspaces
+		case daemon.CodeNoWorkspace:
+			sentinel = session.ErrNoWorkspace
+		case daemon.CodeWorkspaceNotEmpty:
+			sentinel = session.ErrWorkspaceNotEmpty
+		case daemon.CodeLastWorkspace:
+			sentinel = session.ErrLastWorkspace
+		case daemon.CodeWorkspaceExists:
+			sentinel = session.ErrWorkspaceExists
+		case daemon.CodeWorkspaceName:
+			sentinel = session.ErrWorkspaceName
+		case daemon.CodeBadRequest:
+			// Keep malformed request messages readable.
+		default:
+			return m.callErr(err, id, p)
+		}
+		return &remoteWorkspaceErr{sentinel: sentinel, msg: de.Message, cause: err}
+	}
+	return m.callErr(err, id, p)
 }
 
 // Zoom zooms a pane to fill its workspace, or unzooms.
@@ -754,6 +897,12 @@ func (m *Manager) sessionInfo(in daemon.SessionInfo) session.Info {
 		Attached:  in.Attached,
 		Created:   in.CreatedAt,
 		Origin:    in.Origin,
+	}
+	if len(in.Workspaces) > 0 {
+		out.Workspaces = make([]session.WorkspaceInfo, len(in.Workspaces))
+		for i, w := range in.Workspaces {
+			out.Workspaces[i] = session.WorkspaceInfo{Name: w.Name, Panes: w.Panes}
+		}
 	}
 	if in.Zoomed != nil {
 		out.Zoomed = session.PaneID(*in.Zoomed)

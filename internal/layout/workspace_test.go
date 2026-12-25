@@ -446,3 +446,59 @@ func TestClampRectNeverEscapes(t *testing.T) {
 		t.Fatalf("degenerate clamp = %v", got)
 	}
 }
+
+func TestRenameWorkspace(t *testing.T) {
+	s := NewSet("main", flat)
+	if _, err := s.Add("build"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Active().Tree.Add("a", Columns); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rename active workspace preserves order, panes, and active index.
+	if err := s.RenameWorkspace("main", "code"); err != nil {
+		t.Fatalf("rename active: %v", err)
+	}
+	if s.Active().Name != "code" || s.ActiveIndex() != 0 {
+		t.Fatalf("active = %q (%d), want code (0)", s.Active().Name, s.ActiveIndex())
+	}
+	if got := s.Names(); len(got) != 2 || got[0] != "code" || got[1] != "build" {
+		t.Fatalf("names = %v, want [code build]", got)
+	}
+	if _, err := s.Workspace("main"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("old name still found: %v", err)
+	}
+	if w, err := s.Workspace("code"); err != nil || !w.Tree.IsLeaf("a") {
+		t.Fatalf("renamed workspace lost its panes: %v", err)
+	}
+
+	// Idempotent rename to the same name is a no-op.
+	if err := s.RenameWorkspace("code", "code"); err != nil {
+		t.Fatalf("same-name rename: %v", err)
+	}
+
+	// Error cases leave the set untouched.
+	if err := s.RenameWorkspace("code", ""); !errors.Is(err, ErrID) {
+		t.Fatalf("empty new name: %v", err)
+	}
+	if err := s.RenameWorkspace("ghost", "other"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing old name: %v", err)
+	}
+	if err := s.RenameWorkspace("code", "build"); !errors.Is(err, ErrExists) {
+		t.Fatalf("duplicate new name: %v", err)
+	}
+
+	// Renamed workspaces survive Encode/Decode.
+	raw, err := s.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec, err := Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := dec.Names(); len(got) != 2 || got[0] != "code" || got[1] != "build" {
+		t.Fatalf("decoded names = %v, want [code build]", got)
+	}
+}

@@ -123,7 +123,7 @@ func restartAgent(ctx context.Context, mgr session.Manager, in session.Info, p s
 	e := roster.Entry{Name: name, Dir: p.Dir, Command: append([]string(nil), p.Command...)}
 	ps := &paneStarter{mgr: mgr, sid: in.ID, dir: p.Dir, old: p.ID}
 	cmd, err := roster.Bring(ctx, e, ps)
-	if err == nil || ps.made || len(in.Panes) > 1 {
+	if err == nil || ps.made || totalPanes(in) > 1 {
 		return cmd, in.ID, err
 	}
 	if kerr := mgr.Kill(ctx, in.ID); kerr != nil {

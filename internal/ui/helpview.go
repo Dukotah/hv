@@ -63,6 +63,7 @@ func (pv *paneView) helpEntries() []helpRow {
 	}
 	rows = append(rows, helpRow{Keys: "r / enter", Desc: "in an agent that exited: restart it"})
 	rows = append(rows, helpRow{Keys: "/ ? n N", Desc: "in scrollback: search, then next / previous match"})
+	rows = append(rows, helpRow{Keys: "1-9 [ ] n r m x", Desc: "in workspaces: switch, step, new, rename, move, close"})
 	if pv.float {
 		rows = append(rows, helpRow{Desc: "in the overseer panel:"})
 		rows = append(rows, overseerPanelKeys(pv.keymap.Prefix.Pretty())...)

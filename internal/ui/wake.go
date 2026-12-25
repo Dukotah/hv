@@ -45,6 +45,7 @@ type paneWatch struct {
 	dirty   map[paneKey]bool      // panes with output since the last frame
 	touched map[session.ID]bool   // sessions to poll whole, for one frame
 	poll    map[session.ID]bool   // sessions whose events cannot be trusted
+	layout  bool                  // re-read Info on the next wake, independently of paint
 	waiting bool                  // a waitCmd is outstanding
 	wake    chan struct{}         // capacity 1: "something happened"
 	done    chan struct{}
@@ -144,6 +145,9 @@ func (w *paneWatch) pump(sid session.ID, ch <-chan session.Event) {
 			// A gap, an exit or a new shape: everything in the session may
 			// have changed, so the next frame polls all of it.
 			w.touched[sid] = true
+			if ev.Kind == session.EventLayout || ev.Kind == session.EventResync {
+				w.layout = true
+			}
 		}
 		w.mu.Unlock()
 		w.signal()
@@ -154,6 +158,19 @@ func (w *paneWatch) pump(sid session.ID, ch <-chan session.Event) {
 	}
 	w.mu.Unlock()
 	w.signal()
+}
+
+// takeLayout consumes layout changes on the Update path. A paint may
+// already have drained the damage marks before this wake is delivered.
+func (w *paneWatch) takeLayout() bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	changed := w.layout
+	w.layout = false
+	return changed
 }
 
 func (w *paneWatch) signal() {

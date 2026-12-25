@@ -299,6 +299,14 @@ func (c *Client) KillSession(ctx context.Context, id string, force bool) error {
 	return c.Call(ctx, VerbSessionKill, &SessionKillRequest{ID: id, Force: force}, &out)
 }
 
+// Workspace manages named workspaces within one session. A daemon without
+// [FeatureWorkspaces] answers [CodeUnknownVerb] or [CodeUnimplemented].
+func (c *Client) Workspace(ctx context.Context, req SessionWorkspaceRequest) (SessionInfo, error) {
+	var out SessionWorkspaceResponse
+	err := c.Call(ctx, VerbSessionWorkspace, &req, &out)
+	return out.Session, err
+}
+
 // CreatePane starts a pane.
 func (c *Client) CreatePane(ctx context.Context, req PaneCreateRequest) (PaneInfo, error) {
 	var out PaneCreateResponse

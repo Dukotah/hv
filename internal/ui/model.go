@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -333,6 +334,9 @@ func (m *model) toggleGrid() tea.Cmd {
 func (m *model) leavePanes() {
 	if m.mode == modePanes {
 		m.mode = modeList
+		if m.panes != nil {
+			m.panes.ws = nil
+		}
 	}
 }
 
@@ -648,6 +652,15 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode != modePanes || m.panes == nil {
 			return m, nil // the next paneTickCmd starts a new wait
 		}
+		// Another client can switch workspaces between ticks. Refresh the
+		// input target on a layout wake, without polling Info for output.
+		if m.panes.watch.takeLayout() {
+			// A client can switch away and back before this wake. The shape
+			// is unchanged, but another viewer may have consumed the damage.
+			m.panes.full = true
+			m.panes.sync(context.Background())
+			return m, tea.Batch(m.resizeIfReshaped(), m.panes.watch.waitCmd())
+		}
 		// The frame is drawn by the render that follows this Update.
 		return m, m.panes.watch.waitCmd()
 
@@ -669,7 +682,21 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case paneMsg:
 		if m.panes != nil {
 			if msg.Err != nil {
-				m.panes.status = msg.Verb + " failed: " + startFailure(msg.Err)
+				// Keep the remedy visible on an 80-column status row.
+				switch {
+				case errors.Is(msg.Err, session.ErrLastWorkspace):
+					m.panes.status = "keep one workspace"
+				case errors.Is(msg.Err, session.ErrWorkspaceNotEmpty):
+					m.panes.status = "move or close panes"
+				default:
+					m.panes.status = msg.Verb + " failed: " + startFailure(msg.Err)
+				}
+				m.panes.scr.dirty = true
+				m.panes.lastFrame = ""
+			} else if msg.reported != ([2]int{}) && !m.panes.grid {
+				// A resize measured before a workspace switch can finish
+				// last. Compare the shape below with what actually arrived.
+				m.panes.sentSize = msg.reported
 			} else if msg.Verb != "resize" {
 				// A resize is hv's own bookkeeping, sent after most actions;
 				// its success must not wipe what that action just said.
@@ -863,8 +890,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// a keystroke the agent needed, and `q` would quit the Console out from
 		// under a running session.
 		if m.mode == modePanes && m.panes != nil {
-			if cmd, ok := m.directKey(msg.String()); ok {
-				return m, cmd
+			if m.panes.ws == nil {
+				if cmd, ok := m.directKey(msg.String()); ok {
+					return m, cmd
+				}
 			}
 			act, cmd := m.panes.key(msg)
 			return m, m.paneOutcome(act, cmd)
@@ -924,7 +953,7 @@ func (m *model) resizeCmd(w, h int) tea.Cmd {
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		return paneMsg{Verb: "resize", Err: pv.reportSize(ctx, cols, rows)}
+		return paneMsg{Verb: "resize", Err: pv.reportSize(ctx, cols, rows), reported: [2]int{cols, rows}}
 	}
 }
 

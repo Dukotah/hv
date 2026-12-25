@@ -75,6 +75,9 @@ const (
 	VerbSessionList Verb = "session.list"
 	// VerbSessionKill ends a session and every pane in it.
 	VerbSessionKill Verb = "session.kill"
+	// VerbSessionWorkspace manages named workspaces within a session. Only a
+	// daemon that advertises [FeatureWorkspaces] knows it.
+	VerbSessionWorkspace Verb = "session.workspace"
 
 	// VerbPaneCreate starts a pane, optionally by splitting an existing one.
 	VerbPaneCreate Verb = "pane.create"
@@ -180,6 +183,14 @@ const (
 
 	// CodePaneWriteTimeout does not imply the input was discarded.
 	CodePaneWriteTimeout = "pane_write_timeout"
+
+	// session.workspace failures. A workspace name can itself contain words
+	// from an error message, so clients identify the failure by code.
+	CodeNoWorkspace       = "workspace_not_found"
+	CodeWorkspaceNotEmpty = "workspace_not_empty"
+	CodeLastWorkspace     = "last_workspace"
+	CodeWorkspaceExists   = "workspace_exists"
+	CodeWorkspaceName     = "invalid_workspace_name"
 )
 
 // Error is a protocol-level failure. It is the body of a non-OK response.
@@ -253,6 +264,11 @@ const FeatureSplitRatio = "split.ratio"
 // FeatureRecord is recording panes ([VerbRecordStart], [VerbRecordStop],
 // [VerbRecordList]). A daemon without it predates `hv record`.
 const FeatureRecord = "record"
+
+// FeatureWorkspaces is named workspaces per session ([VerbSessionWorkspace]).
+// A daemon without it has one workspace per session and rejects workspace
+// commands.
+const FeatureWorkspaces = "workspaces"
 
 // Has reports whether the daemon advertised a feature.
 func (h HelloResponse) Has(feature string) bool {
@@ -333,6 +349,12 @@ type SessionLayout struct {
 	Tree json.RawMessage `json:"tree,omitempty"`
 }
 
+// WorkspaceInfo is one named workspace in a session, in workspace order.
+type WorkspaceInfo struct {
+	Name  string `json:"name"`
+	Panes int    `json:"panes"`
+}
+
 // SessionInfo describes one session.
 type SessionInfo struct {
 	ID        string     `json:"id"`
@@ -345,6 +367,9 @@ type SessionInfo struct {
 	Attached int `json:"attached,omitempty"`
 	// Workspace names the layout workspace this session's panes live in.
 	Workspace string `json:"workspace,omitempty"`
+	// Workspaces lists every workspace in the session, in order, with its pane
+	// count. Additive: older daemons omit it and older clients ignore it.
+	Workspaces []WorkspaceInfo `json:"workspaces,omitempty"`
 	// Focused is the pane keystrokes go to.
 	Focused string `json:"focused,omitempty"`
 	// Zoomed identifies a pane explicitly zoomed in the active workspace.
@@ -528,6 +553,39 @@ type SplitRatioRequest struct {
 // SplitRatioResponse confirms. Like [PaneZoomResponse] it carries no geometry:
 // the change arrives as [EventLayout] and the client re-reads the session.
 type SplitRatioResponse struct{}
+
+// WorkspaceOp selects one operation for [VerbSessionWorkspace].
+type WorkspaceOp string
+
+const (
+	WorkspaceCreate WorkspaceOp = "create"
+	WorkspaceRename WorkspaceOp = "rename"
+	WorkspaceSwitch WorkspaceOp = "switch"
+	WorkspaceClose  WorkspaceOp = "close"
+	WorkspaceMove   WorkspaceOp = "move"
+)
+
+// SessionWorkspaceRequest manages named workspaces in one session. Only a
+// daemon that advertises [FeatureWorkspaces] accepts it.
+//
+//   - create: Name is the new workspace name (empty auto-names).
+//   - rename: Name is the workspace to rename (empty means active); Target is the new name.
+//   - switch: Name is the workspace to activate.
+//   - close:  Name is the empty workspace to remove (empty means active).
+//   - move:   PaneID (empty means active focused pane) moves to Target workspace.
+type SessionWorkspaceRequest struct {
+	SessionID string      `json:"sessionId"`
+	Op        WorkspaceOp `json:"op"`
+	Name      string      `json:"name,omitempty"`
+	Target    string      `json:"target,omitempty"`
+	PaneID    string      `json:"paneId,omitempty"`
+}
+
+// SessionWorkspaceResponse answers [VerbSessionWorkspace] with the updated
+// session state.
+type SessionWorkspaceResponse struct {
+	Session SessionInfo `json:"session"`
+}
 
 // PaneZoomResponse confirms. Geometry is deliberately not returned: the layout
 // change arrives as [EventLayout] and the client re-reads the session, which is
@@ -759,23 +817,24 @@ type VerbSpec struct {
 
 // Verbs is the complete verb table. Adding a verb means adding a line here.
 var Verbs = map[Verb]VerbSpec{
-	VerbHello:         {func() any { return new(HelloRequest) }, func() any { return new(HelloResponse) }},
-	VerbPing:          {func() any { return new(PingRequest) }, func() any { return new(PingResponse) }},
-	VerbSessionCreate: {func() any { return new(SessionCreateRequest) }, func() any { return new(SessionCreateResponse) }},
-	VerbSessionList:   {func() any { return new(SessionListRequest) }, func() any { return new(SessionListResponse) }},
-	VerbSessionKill:   {func() any { return new(SessionKillRequest) }, func() any { return new(SessionKillResponse) }},
-	VerbPaneCreate:    {func() any { return new(PaneCreateRequest) }, func() any { return new(PaneCreateResponse) }},
-	VerbPaneWrite:     {func() any { return new(PaneWriteRequest) }, func() any { return new(PaneWriteResponse) }},
-	VerbPaneInput:     {func() any { return new(PaneInputRequest) }, func() any { return new(PaneInputResponse) }},
-	VerbPaneResize:    {func() any { return new(PaneResizeRequest) }, func() any { return new(PaneResizeResponse) }},
-	VerbPaneClose:     {func() any { return new(PaneCloseRequest) }, func() any { return new(PaneCloseResponse) }},
-	VerbPaneFocus:     {func() any { return new(PaneFocusRequest) }, func() any { return new(PaneFocusResponse) }},
-	VerbPaneZoom:      {func() any { return new(PaneZoomRequest) }, func() any { return new(PaneZoomResponse) }},
-	VerbSplitRatio:    {func() any { return new(SplitRatioRequest) }, func() any { return new(SplitRatioResponse) }},
-	VerbAttach:        {func() any { return new(AttachRequest) }, func() any { return new(AttachResponse) }},
-	VerbDetach:        {func() any { return new(DetachRequest) }, func() any { return new(DetachResponse) }},
-	VerbSnapshotFetch: {func() any { return new(SnapshotFetchRequest) }, func() any { return new(SnapshotFetchResponse) }},
-	VerbShutdown:      {func() any { return new(ShutdownRequest) }, func() any { return new(ShutdownResponse) }},
+	VerbHello:            {func() any { return new(HelloRequest) }, func() any { return new(HelloResponse) }},
+	VerbPing:             {func() any { return new(PingRequest) }, func() any { return new(PingResponse) }},
+	VerbSessionCreate:    {func() any { return new(SessionCreateRequest) }, func() any { return new(SessionCreateResponse) }},
+	VerbSessionList:      {func() any { return new(SessionListRequest) }, func() any { return new(SessionListResponse) }},
+	VerbSessionKill:      {func() any { return new(SessionKillRequest) }, func() any { return new(SessionKillResponse) }},
+	VerbSessionWorkspace: {func() any { return new(SessionWorkspaceRequest) }, func() any { return new(SessionWorkspaceResponse) }},
+	VerbPaneCreate:       {func() any { return new(PaneCreateRequest) }, func() any { return new(PaneCreateResponse) }},
+	VerbPaneWrite:        {func() any { return new(PaneWriteRequest) }, func() any { return new(PaneWriteResponse) }},
+	VerbPaneInput:        {func() any { return new(PaneInputRequest) }, func() any { return new(PaneInputResponse) }},
+	VerbPaneResize:       {func() any { return new(PaneResizeRequest) }, func() any { return new(PaneResizeResponse) }},
+	VerbPaneClose:        {func() any { return new(PaneCloseRequest) }, func() any { return new(PaneCloseResponse) }},
+	VerbPaneFocus:        {func() any { return new(PaneFocusRequest) }, func() any { return new(PaneFocusResponse) }},
+	VerbPaneZoom:         {func() any { return new(PaneZoomRequest) }, func() any { return new(PaneZoomResponse) }},
+	VerbSplitRatio:       {func() any { return new(SplitRatioRequest) }, func() any { return new(SplitRatioResponse) }},
+	VerbAttach:           {func() any { return new(AttachRequest) }, func() any { return new(AttachResponse) }},
+	VerbDetach:           {func() any { return new(DetachRequest) }, func() any { return new(DetachResponse) }},
+	VerbSnapshotFetch:    {func() any { return new(SnapshotFetchRequest) }, func() any { return new(SnapshotFetchResponse) }},
+	VerbShutdown:         {func() any { return new(ShutdownRequest) }, func() any { return new(ShutdownResponse) }},
 
 	VerbDaemonUpgrade: {func() any { return new(DaemonUpgradeRequest) }, func() any { return new(DaemonUpgradeResponse) }},
 
