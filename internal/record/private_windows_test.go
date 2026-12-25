@@ -34,7 +34,14 @@ func TestCreatePrivateDACL(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = f.Close()
-	for _, p := range []string{dir, path} {
+	for p, isDir := range map[string]bool{dir: true, path: false} {
+		// What was asked for, rendered the way Windows renders a DACL: it
+		// writes a well-known account by its alias (the built-in
+		// Administrator, which CI runs as, is "LA"), not by its SID.
+		want, err := windows.SecurityDescriptorFromString(privateSDDL(sid, isDir))
+		if err != nil {
+			t.Fatal(err)
+		}
 		sd, err := windows.GetNamedSecurityInfo(p, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 		if err != nil {
 			t.Fatal(err)
@@ -48,8 +55,8 @@ func TestCreatePrivateDACL(t *testing.T) {
 				t.Fatalf("%s: DACL %q grants %s", p, s, strings.Trim(bad, ";)"))
 			}
 		}
-		if !strings.Contains(s, sid) || !strings.Contains(s, ";SY)") {
-			t.Fatalf("%s: DACL %q does not grant the user (%s) and SYSTEM", p, s, sid)
+		if s != want.String() {
+			t.Fatalf("%s: DACL %q, want %q (the user %s and SYSTEM only)", p, s, want.String(), sid)
 		}
 	}
 	if _, err := CreatePrivate(path); !errors.Is(err, fs.ErrExist) {
