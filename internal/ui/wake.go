@@ -49,6 +49,8 @@ type paneWatch struct {
 	wake    chan struct{}         // capacity 1: "something happened"
 	done    chan struct{}
 	closed  bool
+	// float marks the overseer panel's watch; see paneWakeMsg.
+	float bool
 }
 
 func newPaneWatch() *paneWatch {
@@ -207,8 +209,10 @@ func (f *paneFrame) needs(sid session.ID, id session.PaneID) bool {
 	return f.dirty[paneKey{sid, id}]
 }
 
-// paneWakeMsg is a frame's worth of "something happened".
-type paneWakeMsg struct{}
+// paneWakeMsg is a frame's worth of "something happened". float says it
+// came from the overseer panel's watch (overseer.go) rather than the pane
+// view's, since the two keep separate clocks.
+type paneWakeMsg struct{ float bool }
 
 // waitCmd waits for the next wakeup. At most one is outstanding, so entering
 // the pane view twice does not double the frames.
@@ -230,8 +234,9 @@ func (w *paneWatch) waitCmd() tea.Cmd {
 		}
 		w.mu.Lock()
 		w.waiting = false
+		float := w.float
 		w.mu.Unlock()
-		return paneWakeMsg{}
+		return paneWakeMsg{float: float}
 	}
 }
 

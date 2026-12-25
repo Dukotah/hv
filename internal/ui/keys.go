@@ -99,6 +99,10 @@ const (
 	actSnooze   action = "snooze"      // set aside for snoozeShort
 	// actSnoozeLong sets aside for snoozeLong.
 	actSnoozeLong action = "snooze.long"
+	// actOverseer opens or closes the overseer panel (overseer.go);
+	// actOverseerFocus gives the open panel the keys.
+	actOverseer      action = "overseer"
+	actOverseerFocus action = "overseer.focus"
 
 	// Text-box intents, shared by modeFilter and modePrompt.
 	actTextRune      action = "text.rune"
@@ -194,6 +198,14 @@ var bindings = []binding{
 		desc: "pick a project, open its agent"},
 	{keys: []string{"a", "alt+g"}, modes: inList, act: actGrid,
 		desc: "all agents on one screen"},
+	// The overseer, floated over this list rather than opened in place of it.
+	// A backtick because `o` is taken and a letter reads as typing; see
+	// overseer.go. In the panel every key but alt+0 and the prefix is the
+	// overseer's, so the way back is listed with the panel's own keys.
+	{keys: []string{"`"}, modes: inList, act: actOverseer,
+		desc: "overseer panel beside the list: open/close"},
+	{keys: []string{"tab"}, modes: inList, act: actOverseerFocus,
+		desc: "keys to the open overseer panel"},
 	{keys: []string{","}, modes: inList, act: actSettings,
 		desc: "settings (prompts, mouse, banner)"},
 	{keys: []string{"s"}, modes: inList, act: actStop, desc: "stop a background agent"},
@@ -312,11 +324,11 @@ func hintLine() string { return hintFit(1<<20, true) }
 // key that leads to all the others, and a hint cut to "? al…" (which is what an
 // 80-column footer used to show) teaches nothing.
 var (
-	hintActs  = []action{actActivate, actWaiting, actProjects, actGrid, actSettings, actHelp, actQuit}
-	hintDrop  = []action{actQuit, actSettings, actGrid, actActivate, actProjects, actWaiting}
+	hintActs  = []action{actActivate, actWaiting, actProjects, actGrid, actOverseer, actSettings, actHelp, actQuit}
+	hintDrop  = []action{actOverseer, actQuit, actSettings, actGrid, actActivate, actProjects, actWaiting}
 	hintShort = map[action]string{
 		actActivate: "open", actWaiting: "next waiting", actProjects: "projects", actGrid: "all at once",
-		actSettings: "settings", actHelp: "all keys", actQuit: "quit",
+		actSettings: "settings", actHelp: "all keys", actQuit: "quit", actOverseer: "overseer",
 	}
 )
 

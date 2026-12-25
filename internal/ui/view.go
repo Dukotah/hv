@@ -146,7 +146,18 @@ func (m *model) render() string {
 		// zero viewport, and the Inbox is a better thing to show than nothing.
 		m.mode = modeList
 	}
+	out := m.renderInbox()
+	// The overseer panel floats over the Inbox, which is drawn whole under it
+	// and keeps updating around it (overseer.go, float.go).
+	if r, ok := m.overseerRect(); ok {
+		out = overlay(out, m.width, m.height, m.renderOverseer(r), r)
+	}
+	return out
+}
 
+// renderInbox is the Inbox screen: the list, or whichever of its own screens
+// (help, settings, the project picker) is up.
+func (m *model) renderInbox() string {
 	width, height := m.width, m.height
 	if width < 1 {
 		width = 1
@@ -223,8 +234,17 @@ func (m *model) renderCramped(width, height int) string {
 
 func (m *model) renderHeader(width int) string {
 	right := styDim.Render(truncate(m.freshness(), width/2))
+	room := width - 2 - lipgloss.Width(right) - 1
 	left := styTitle.Render(truncate("hv", width)) +
-		styDim.Render(truncate(" · console", width-2-lipgloss.Width(right)-1))
+		styDim.Render(truncate(" · console", room))
+	// The overseer's marker, when its panel is not on screen and it has
+	// something for the user (overseer.go). After "console", so a narrow
+	// header loses the marker before it loses which screen this is.
+	if hint, st := m.overseerHint(); hint != "" {
+		if rest := room - displayWidth(" · console"); rest > 8 {
+			left += st.Render(truncate(" · "+hint, rest))
+		}
+	}
 	return pad(left, right, width)
 }
 

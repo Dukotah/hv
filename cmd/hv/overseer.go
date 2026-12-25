@@ -18,6 +18,7 @@ import (
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/overseer"
+	"github.com/Dukotah/hv/internal/session"
 	"github.com/Dukotah/hv/internal/worktree"
 )
 
@@ -78,7 +79,8 @@ func runOverseer(args []string) int {
 	if err != nil {
 		return exitFor(err)
 	}
-	info, err := findOrStartOverseer(ctx, c, *model)
+	w, h := terminalSize(0, 0)
+	info, err := findOrStartOverseer(ctx, c, *model, w, h)
 	_ = c.Close()
 	if err != nil {
 		return exitFor(err)
@@ -91,7 +93,10 @@ func runOverseer(args []string) int {
 	return runAttach([]string{info.ID})
 }
 
-func findOrStartOverseer(ctx context.Context, c *daemon.Client, model string) (daemon.SessionInfo, error) {
+// findOrStartOverseer returns the running overseer, or starts one at cols x
+// rows. `hv overseer` and the Console's overseer panel both come through here,
+// so the panel starts exactly what the command does.
+func findOrStartOverseer(ctx context.Context, c *daemon.Client, model string, cols, rows int) (daemon.SessionInfo, error) {
 	list, err := c.ListSessions(ctx)
 	if err != nil {
 		return daemon.SessionInfo{}, err
@@ -117,8 +122,7 @@ func findOrStartOverseer(ctx context.Context, c *daemon.Client, model string) (d
 	if err != nil {
 		return daemon.SessionInfo{}, err
 	}
-	w, h := terminalSize(0, 0)
-	return c.CreateSession(ctx, daemon.SessionCreateRequest{Name: "overseer", CWD: dir, Command: cmd, Cols: w, Rows: h})
+	return c.CreateSession(ctx, daemon.SessionCreateRequest{Name: "overseer", CWD: dir, Command: cmd, Cols: cols, Rows: rows})
 }
 
 // overseerDir is a folder of the overseer's own, so continuing its
@@ -380,4 +384,13 @@ func plain(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// consoleOverseer is the Console's way to start an overseer for its panel
+// (ui.Options.StartOverseer), on the Console's own connection.
+func consoleOverseer(c *daemon.Client) func(ctx context.Context, cols, rows int) (session.ID, error) {
+	return func(ctx context.Context, cols, rows int) (session.ID, error) {
+		info, err := findOrStartOverseer(ctx, c, "", cols, rows)
+		return session.ID(info.ID), err
+	}
 }

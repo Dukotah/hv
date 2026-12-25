@@ -21,6 +21,7 @@
 package ui
 
 import (
+	"context"
 	"log/slog"
 	"time"
 
@@ -73,6 +74,11 @@ type Options struct {
 	// Lost is the agents that were running when hv last stopped without
 	// shutting them down. The Console offers to bring them back.
 	Lost []roster.Entry
+	// StartOverseer starts an overseer as `hv overseer -d` does, at cols x rows,
+	// and returns its session. The overseer panel (` in the Inbox) calls it
+	// only when the user presses the key it offers. nil means this Console
+	// cannot start one (it has no daemon), and the panel says so.
+	StartOverseer func(ctx context.Context, cols, rows int) (session.ID, error)
 	// Logger receives what the Console must not print over its own screen (a
 	// desktop notification that failed); nil discards it.
 	Logger *slog.Logger
