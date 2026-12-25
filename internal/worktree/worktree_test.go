@@ -47,6 +47,23 @@ func write(t *testing.T, path, s string) {
 	}
 }
 
+// TestListOutsideARepository is #109: `hv worktree ls` outside a repository
+// printed git's raw "fatal: not a git repository ...".
+func TestListOutsideARepository(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+	_, err := List(context.Background(), dir)
+	if !errors.Is(err, ErrNotRepo) {
+		t.Fatalf("List outside a repository = %v, want ErrNotRepo", err)
+	}
+	if strings.Contains(err.Error(), "fatal:") {
+		t.Fatalf("the error still carries git's raw text: %v", err)
+	}
+}
+
 func TestCreateMarksExcludesAndIsFound(t *testing.T) {
 	ctx := context.Background()
 	root := repo(t)

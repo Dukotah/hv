@@ -700,6 +700,9 @@ func (m *model) renderFooter(width int) string {
 	return pad(left, right, width)
 }
 
+// statusFit is a status line with a shorter wording for a narrow footer.
+type statusFit struct{ long, short string }
+
 // minFooterLeft is the narrowest left half worth keeping: "2 waiting" and a
 // little more.
 const minFooterLeft = 12
@@ -723,7 +726,13 @@ func (m *model) footerRightFit(width int) (string, lipgloss.Style) {
 		return m.answerPrompt(), styTitle
 	case m.scanErr != nil:
 		return m.scanErr.Error(), styErr
+	case m.mode == modeList && m.ovFooterOK():
+		s, st, _ := m.overseerFooter()
+		return s, st
 	case m.status != "":
+		if displayWidth(m.status) > width && m.statusShort.long == m.status && m.statusShort.short != "" {
+			return m.statusShort.short, styDim
+		}
 		return m.status, styDim
 	default:
 		waiting := m.counts[rank.BucketBlocked] > 0

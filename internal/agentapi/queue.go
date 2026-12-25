@@ -212,7 +212,7 @@ func (a *API) CancelQueued(ctx context.Context, ref, id string) ([]respond.Item,
 		if id == "all" {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("%w: no message %s is held for %s (it may already have been delivered: hv queue %s shows what became of it)", ErrNotFound, id, ag.Name, ag.Name)
+		return nil, a.notHeld(key, id, ag.Name)
 	}
 	var out []respond.Item
 	for _, it := range targets {
@@ -228,6 +228,37 @@ func (a *API) CancelQueued(ctx context.Context, ref, id string) ([]respond.Item,
 		return nil, fmt.Errorf("%w: message %s was claimed for delivery before it could be cancelled", ErrRefused, id)
 	}
 	return out, nil
+}
+
+// notHeldError is a cancel of a message that is not held. It is
+// [ErrNotFound] to errors.Is (exit 3, as documented), but its text does not
+// start with "no such agent": the agent exists, only the message is gone
+// (#109).
+type notHeldError struct{ msg string }
+
+func (e *notHeldError) Error() string { return e.msg }
+func (e *notHeldError) Unwrap() error { return ErrNotFound }
+
+// notHeld says what became of message id, from the queue's history when it is
+// still there.
+func (a *API) notHeld(key, id, agent string) error {
+	if f, err := a.Queue.Read(key); err == nil {
+		if f.Claimed != nil && f.Claimed.Item.ID == id {
+			return &notHeldError{fmt.Sprintf("message %s is no longer held for %s: it is being typed into the agent now", id, agent)}
+		}
+		for i := len(f.History) - 1; i >= 0; i-- {
+			r := f.History[i]
+			if r.Item.ID != id {
+				continue
+			}
+			msg := fmt.Sprintf("message %s is no longer held for %s: it was %s", id, agent, r.Outcome)
+			if r.Detail != "" {
+				msg += " (" + r.Detail + ")"
+			}
+			return &notHeldError{msg}
+		}
+	}
+	return &notHeldError{fmt.Sprintf("message %s is not held for %s: it was never queued, or it settled too long ago to remember (hv queue %s lists what is held and what became of the last few)", id, agent, agent)}
 }
 
 // QueueEvent is what [API.DeliverQueued] did for one queue.

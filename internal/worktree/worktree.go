@@ -65,6 +65,8 @@ const (
 var (
 	// ErrNoGit: git is not installed or not on PATH.
 	ErrNoGit = errors.New("git is not installed or not on your PATH")
+	// ErrNotRepo: the directory is not in a git repository.
+	ErrNotRepo = errors.New("not in a git repository")
 	// ErrExists: the branch or the directory is already there.
 	ErrExists = errors.New("already exists")
 	// ErrNotFound: no worktree of that name that hv made.
@@ -219,6 +221,12 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
 			msg = err.Error()
+		}
+		// LC_ALL=C above keeps this text stable. Said plainly rather than as
+		// git's "fatal: not a git repository (or any of the parent
+		// directories): .git" (#109).
+		if strings.Contains(msg, "not a git repository") {
+			return "", fmt.Errorf("%w: %s", ErrNotRepo, dir)
 		}
 		return "", fmt.Errorf("git %s: %s", args[0], msg)
 	}

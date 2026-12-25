@@ -114,6 +114,10 @@ type model struct {
 	// ID; asidePath the cache file they are shared through, "" in a test.
 	asides    aside.Marks
 	asidePath string
+	// asideNote is the status line m, z or Z last wrote, about which agent,
+	// and whether it said the agent was set aside. A mark changed elsewhere
+	// (`hv ack` in another terminal) makes it false, and applyAsides clears it.
+	asideNote asideNote
 
 	logID   string
 	logText string
@@ -127,11 +131,14 @@ type model struct {
 	answer   *answerPeek
 	registry *harness.Registry
 
-	status    string // transient message (last action result)
-	scanErr   error  // sticky until a clean poll
-	width     int
-	height    int
-	attaching bool
+	status string // transient message (last action result)
+	// statusShort is a shorter wording of status, shown when status does not
+	// fit the footer. It counts only while status is still statusShort.long.
+	statusShort statusFit
+	scanErr     error // sticky until a clean poll
+	width       int
+	height      int
+	attaching   bool
 
 	// panes is the Phase 2e pane view. Nil when this process has no session
 	// Manager, in which case the Console is the Phase 1 Inbox exactly.

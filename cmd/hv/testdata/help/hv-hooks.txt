@@ -6,8 +6,8 @@ Usage:
 install adds hv's hooks to Claude Code's settings, so each agent reports what
 it is doing instead of hv reading it off the screen. uninstall removes only
 the entries hv wrote. status (the default) says whether they are installed and
-current. diff prints the settings file install would write and changes
-nothing. -path acts on another settings file than ~/.claude/settings.json.
+current. diff prints what install would change, as a unified diff, and
+changes nothing. -path acts on another settings file than ~/.claude/settings.json.
 
 Flags:
   -path string

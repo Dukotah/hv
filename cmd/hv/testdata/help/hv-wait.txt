@@ -12,7 +12,8 @@ Flags:
       ignore agents already in the state when the wait starts; wait for the next
       time
   -for string
-      condition: waiting, idle, done, stopped, any-change (default "stopped")
+      condition: waiting, idle, done, stopped, any-change, needs_input,
+      limit_reached (default "stopped")
   -interval duration
       how often to look (default 500ms)
   -json
@@ -24,7 +25,7 @@ Flags:
 
 Examples:
   hv wait api
-  hv wait -for needs_input -timeout 30m
+  hv wait -for waiting -timeout 30m
   hv send api "run the tests" && hv wait -for idle api
 
 Exit codes:

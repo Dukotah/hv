@@ -210,6 +210,52 @@ func TestInstallUninstallIsByteIdentical(t *testing.T) {
 	}
 }
 
+// TestInstallKeepsUTF8BOM is #108: a settings.json that starts with a UTF-8
+// byte-order mark (Windows PowerShell 5 writes one) was refused with
+// "invalid character 'ï'". hv now reads past the mark, writes it back, and
+// install→uninstall stays byte-identical, with or without the backup.
+func TestInstallKeepsUTF8BOM(t *testing.T) {
+	const orig = "\xef\xbb\xbf{\r\n  \"model\": \"sonnet\"\r\n}\r\n"
+	for _, keepBak := range []bool{true, false} {
+		path := filepath.Join(t.TempDir(), "settings.json")
+		writeFile(t, path, orig)
+		in := testInstaller("/cache")
+
+		if err := in.Install(path); err != nil {
+			t.Fatalf("Install: %v", err)
+		}
+		got := read(t, path)
+		if !strings.HasPrefix(got, "\xef\xbb\xbf{") || strings.HasPrefix(got, "\xef\xbb\xbf\xef\xbb\xbf") {
+			t.Fatalf("installed file does not start with exactly one BOM: %q", got)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(got, "\xef\xbb\xbf")), &doc); err != nil || doc["model"] != "sonnet" || doc["hooks"] == nil {
+			t.Fatalf("installed file = %q (%v)", got, err)
+		}
+		if installed, current, err := in.Status(path); err != nil || !installed || !current {
+			t.Fatalf("Status = %v, %v, %v", installed, current, err)
+		}
+		if err := in.Install(path); err != nil || read(t, path) != got {
+			t.Fatalf("second install changed the file (%v)", err)
+		}
+		if !keepBak {
+			if err := os.Remove(path + BackupSuffix); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := in.Uninstall(path); err != nil {
+			t.Fatalf("Uninstall: %v", err)
+		}
+		after := read(t, path)
+		if keepBak && after != orig {
+			t.Fatalf("install→uninstall is not byte-identical:\n want %q\n  got %q", orig, after)
+		}
+		if !strings.HasPrefix(after, "\xef\xbb\xbf{") {
+			t.Fatalf("uninstall dropped the BOM: %q", after)
+		}
+	}
+}
+
 func TestInstallPreservesUserSettings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	writeFile(t, path, userSettings)

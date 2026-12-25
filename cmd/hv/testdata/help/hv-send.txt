@@ -10,7 +10,9 @@ agent is at rest: idle, its input box empty, no menu on the screen. Otherwise
 nothing is typed and it exits 4. - reads the text from stdin (at most 1 MiB);
 -- ends the flags, so the text may start with -. -queue holds the text for the
 daemon to deliver once the agent is at rest. -option answers the menu on the
-screen by the exact label of one of its options. It never retries: exit 1 with
+screen by the exact label of one of its options (Claude Code's trust dialog
+says "Yes, I trust this folder", or "Yes, I trust this repository" in a git
+repository or a -worktree agent). It never retries: exit 1 with
 "may have reached the agent" means check with hv peek before sending again.
 The rules are in docs/AGENT-API.md.
 
@@ -36,6 +38,7 @@ Examples:
   git diff | hv send api -
   hv send -queue api "now open a PR"
   hv send -option "Yes, I trust this folder" api
+  hv send -option "Yes, I trust this repository" api
 
 Exit codes:
   0  success

@@ -287,7 +287,11 @@ agent's input box as **one paste**, then presses the agent's submit key once.
   menu it presses the option's key, as above. An option the menu does not list,
   or an agent not on a menu, is refused with exit `4` and nothing is typed.
   Trusting a folder lets the agent run code from it; hv never picks an option
-  the caller did not name.
+  the caller did not name. The label depends on where the agent runs: in a
+  plain folder Claude Code says "Yes, I trust this folder"; in a git repository,
+  including a worktree made by `hv new -worktree`, it says "Yes, I trust this
+  repository". `hv peek` shows the labels on the screen, and a refused label is
+  answered with the ones the menu has.
 - **The paste gate always holds**, `-force` or not: multi-line text is sent as a
   bracketed paste, and is refused if the program in the pane has not enabled
   bracketed paste (each line would otherwise submit separately), or if the
@@ -365,6 +369,8 @@ a message is being typed.
 | `idle` | `idle`, `done` |
 | `done` | `exited`, `gone` |
 | `any-change` | any change of state from the first reading (`unknown` readings are ignored); an agent appearing counts |
+| `needs_input` | `needs_input` only |
+| `limit_reached` | `limit_reached` only |
 
 - With names, only those agents are watched; they are resolved to ids once, so a
   new session reusing a name is not mistaken for the old one. With no names,
@@ -452,7 +458,8 @@ in `dir`, waits up to 90 s for it to be ready, then sends the prompt as
 `send_to_agent` would. If the agent stops on a question first — Claude Code's
 folder-trust dialog in a directory it has never seen — `promptSent` is false and
 `promptError` says why; `peek_agent` shows the question, and `send_to_agent`
-with `option` (the label, for example `"Yes, I trust this folder"`) answers it.
+with `option` (the label: `"Yes, I trust this folder"`, or `"Yes, I trust this
+repository"` in a git repository or a `worktree`) answers it.
 
 `start_agent` with `worktree` starts the agent in a new git worktree of the
 repository `dir` is in, on a new branch `hv/<name>`, so agents sharing a

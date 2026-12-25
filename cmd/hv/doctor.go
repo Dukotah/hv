@@ -194,9 +194,12 @@ func cacheHVDir() string {
 const doctorProbeTimeout = 2 * time.Second
 
 // agentVersionTimeout bounds one `<agent> --version`. Some agent CLIs are
-// Node programs that take a second to start; one that takes longer is
-// reported as "version unknown", not waited on.
-const agentVersionTimeout = 5 * time.Second
+// Node or Python programs that take a while to start cold: aider on Windows
+// took more than the 5 s this used to be, so the text report said "version
+// unknown" while a warm `hv doctor -json` run straight after had it (#109).
+// One that takes longer still is reported as not answering in time, not
+// waited on.
+const agentVersionTimeout = 15 * time.Second
 
 func runDoctor(args []string) int {
 	fs := newFlagSet("doctor")
@@ -446,6 +449,7 @@ func checkAgents(ctx context.Context, env doctorEnv, cfg config.Config) []doctor
 	type found struct {
 		name, path, version string
 		err                 error
+		timedOut            bool
 	}
 	def := cfg.PaneCommand()
 	defName := cfg.DefaultAgentName()
@@ -496,11 +500,15 @@ func checkAgents(ctx context.Context, env doctorEnv, cfg config.Config) []doctor
 			vctx, cancel := context.WithTimeout(ctx, agentVersionTimeout)
 			defer cancel()
 			f.version, f.err = env.agentVersion(vctx, f.path)
+			f.timedOut = errors.Is(f.err, context.DeadlineExceeded) || errors.Is(vctx.Err(), context.DeadlineExceeded)
 		}()
 	}
 	wg.Wait()
 
 	describe := func(f *found) string {
+		if f.timedOut && f.version == "" {
+			return f.name + " at " + f.path + " (version unknown: `--version` did not answer within " + agentVersionTimeout.String() + ")"
+		}
 		if f.err != nil || f.version == "" {
 			return f.name + " at " + f.path + " (version unknown)"
 		}

@@ -65,6 +65,31 @@ func overseerModel(t *testing.T, mgr *fakeManager, w, h int) *model {
 	return m
 }
 
+// TestOverseerTooSmallSaysTheSizeInTheFooter is #109 item 5: at 39x12 the
+// footer showed "1 WAITING  1 wait… too small for the …", cut before the
+// size the panel needs.
+func TestOverseerTooSmallSaysTheSizeInTheFooter(t *testing.T) {
+	mgr := overseerManager(t, true)
+	m := overseerModel(t, mgr, 39, 12)
+	press(t, m, "`")
+	if m.ov.open {
+		t.Fatal("the panel opened at 39x12")
+	}
+	lines := screenLines(m.render())
+	footer := lines[len(lines)-1]
+	if !strings.Contains(footer, "panel needs 40x10") {
+		t.Fatalf("the footer does not say what size is needed: %q", footer)
+	}
+	// Wide enough for the whole line, the whole line is shown.
+	m.width, m.height = 160, 9
+	m.status = ""
+	press(t, m, "`")
+	lines = screenLines(m.render())
+	if footer := lines[len(lines)-1]; !strings.Contains(footer, "too small for the overseer panel: need 40x10, have 160x9") {
+		t.Fatalf("the full reason is not shown where it fits: %q", footer)
+	}
+}
+
 // press sends one key through the whole Update, as the runtime would, and
 // runs whatever it asked for that finishes at once.
 func press(t *testing.T, m *model, chord string) {
@@ -462,6 +487,43 @@ func TestOverseerPanelComposesOverTheInbox(t *testing.T) {
 		if !strings.Contains(strings.Join(plain, "\n"), "tab types here") {
 			t.Errorf("%dx%d: the unfocused panel does not say how to type into it", tc.w, tc.h)
 		}
+	}
+}
+
+// TestOverseerStatusIsInTheFooterNotUnderThePanel is from the v0.4.0
+// playtest: "hv … typing into overseer · ctrl+] ? keys" was drawn on the row
+// under the panel's bottom border, outside the box. The box now runs to its
+// last row and the words are in the Console's own status line.
+func TestOverseerStatusIsInTheFooterNotUnderThePanel(t *testing.T) {
+	mgr := overseerManager(t, true)
+	m := overseerModel(t, mgr, 120, 30)
+	press(t, m, "`")
+	if !m.ov.focus {
+		t.Fatal("the panel did not take the keys")
+	}
+	r, ok := m.overseerRect()
+	if !ok {
+		t.Fatal("no panel")
+	}
+	plain := screenLines(m.render())
+	bottom := plain[r.Y+r.Height-1]
+	if got := ansi.Cut(bottom, r.X, r.X+1); got != "┗" {
+		t.Fatalf("the panel's last row is not its bottom border: %q", bottom)
+	}
+	for y := r.Y; y < r.Y+r.Height; y++ {
+		if strings.Contains(plain[y], "typing into") {
+			t.Fatalf("row %d of the panel carries the pane view's status line: %q", y, plain[y])
+		}
+	}
+	footer := plain[len(plain)-1]
+	if !strings.Contains(footer, "typing into") || !strings.Contains(footer, "WAITING") {
+		t.Fatalf("the footer does not say where the keys go, or lost its counts: %q", footer)
+	}
+	// Keys back on the list: the footer is the list's again.
+	press(t, m, "alt+0")
+	plain = screenLines(m.render())
+	if footer := plain[len(plain)-1]; strings.Contains(footer, "typing into") {
+		t.Fatalf("the footer still says the keys go to the overseer: %q", footer)
 	}
 }
 

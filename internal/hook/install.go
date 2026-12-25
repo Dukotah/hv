@@ -295,6 +295,7 @@ func (in Installer) Uninstall(settingsPath string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	next = withBOM(orig, next)
 
 	bakPath := path + BackupSuffix
 	usedBackup := false
@@ -420,7 +421,7 @@ func (in Installer) render(path string, orig []byte, existed bool) ([]byte, erro
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return next, nil
+	return withBOM(orig, next), nil
 }
 
 // keepOrder puts the keys that were in order back where they were, and the
@@ -445,6 +446,21 @@ func keepOrder(o *jsonObject, order []string) {
 		}
 	}
 	o.keys = keys
+}
+
+// utf8BOM is the UTF-8 byte-order mark. Windows tools write it often
+// (Windows PowerShell 5's Set-Content -Encoding UTF8, Out-File, some editors),
+// and encoding/json rejects it as "invalid character 'ï'" (#108). hv reads past
+// it and writes it back, so a file that had one keeps it and install→uninstall
+// stays byte-identical.
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
+// withBOM puts orig's byte-order mark, if it had one, in front of next.
+func withBOM(orig, next []byte) []byte {
+	if !bytes.HasPrefix(orig, utf8BOM) || bytes.HasPrefix(next, utf8BOM) {
+		return next
+	}
+	return append(append([]byte(nil), utf8BOM...), next...)
 }
 
 // resolveTarget follows a symlink to the file hv should rewrite. Replacing a
@@ -498,6 +514,7 @@ func readSettings(path string) (data []byte, existed bool, perm os.FileMode, err
 // right: hv cannot tell a corrupt file from a format it does not know, and
 // rewriting either one destroys the user's configuration.
 func parseSettings(path string, data []byte, existed bool) (*jsonObject, bool, error) {
+	data = bytes.TrimPrefix(data, utf8BOM)
 	if !existed || len(bytes.TrimSpace(data)) == 0 {
 		return newObject(), true, nil
 	}
@@ -706,6 +723,7 @@ func sameDocument(a, b []byte) (bool, error) {
 }
 
 func canonical(b []byte) ([]byte, error) {
+	b = bytes.TrimPrefix(b, utf8BOM)
 	if len(bytes.TrimSpace(b)) == 0 {
 		return encodeDocument(newObject(), false)
 	}

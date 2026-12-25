@@ -417,7 +417,7 @@ func (s *Server) registerBuiltins() {
 			return nil, &Error{Code: CodeBadRequest, Message: err.Error()}
 		}
 		if !req.Force && s.SessionCount != nil && s.SessionCount() > 0 {
-			return nil, &Error{Code: CodeBadRequest, Message: "sessions are still alive; pass force to shut down anyway"}
+			return nil, &Error{Code: CodeBadRequest, Message: "sessions are still alive; pass -f (hv kill-daemon -f) to shut down anyway"}
 		}
 		// Answer first, then stop: the response must reach the client.
 		go func() {

@@ -156,6 +156,41 @@ from conventional-commit messages.
 
 ### Fixed
 
+- `hv hooks` accepts a `settings.json` that starts with a UTF-8 byte-order
+  mark, as Windows PowerShell 5 and some editors write it. It was refused with
+  "invalid character 'ï'". The mark is kept: install writes it back, and
+  install then uninstall still gives the same bytes. `hv doctor`'s hooks check
+  reads such a file too. (#108)
+- `hv wait -for needs_input` works, as `hv wait -h` showed it: `needs_input`
+  and `limit_reached` are conditions for exactly that state, beside `waiting`
+  for either. The help example is now `-for waiting`. (#109)
+- Refusals name the real flag: `hv send` says `-force`, `hv kill-daemon` says
+  `-f`, and kill-daemon no longer prints the protocol's `bad_request:` in
+  front of the message. (#109)
+- `hv queue cancel` of a message that is no longer held says what became of it
+  ("message … is no longer held for api: it was delivered"), not "no such
+  agent". The exit code is still 3. (#109)
+- `hv worktree ls` outside a git repository says so plainly instead of
+  printing git's "fatal: not a git repository". (#109)
+- At 39x12 the overseer panel's "too small" message was cut off before the
+  size it needs; a narrow footer now shows "panel needs 40x10". (#109)
+- `hv hooks diff` prints a unified diff (`-`/`+` lines with context) instead
+  of the whole proposed file under `---`/`+++` headers. (#109)
+- `hv restart -h` and `hv restore -h` list their exit codes. (#109)
+- `hv doctor` waits up to 15s for an agent's `--version` (aider on Windows took
+  more than the old 5s cold) and says when it did not answer in time, rather
+  than a bare "version unknown". (#109)
+- The `-option` docs give both labels of Claude Code's trust dialog: "Yes, I
+  trust this folder", and "Yes, I trust this repository" in a git repository
+  or a `-worktree` agent. (#109)
+- The Console footer no longer says "<agent> is back in the list" after the
+  agent was set aside again from the CLI (`hv ack`, `hv snooze`).
+- The overseer panel's status line ("typing into overseer · ctrl+] ? keys")
+  was drawn under the panel's bottom border. The panel's box now runs to its
+  last row and the line is in the Console's footer while the panel has the
+  keys.
+- `hv kill <unknown>` exits 3 (no such session) and names what it could not
+  find; it said "no sessions" and exited 1.
 - Copy mode reads a line of wide (CJK, emoji) characters as it looks: it used
   to show and copy a space after each one.
 - `hv send` no longer refuses a fresh Claude Code agent when `NO_COLOR` is set.

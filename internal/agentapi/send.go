@@ -138,7 +138,7 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 
 	if !rest.AtRest {
 		if !o.Force {
-			return out, fmt.Errorf("%w: %s is not at rest (state %s): %s — wait for it, or pass force to type anyway", ErrRefused, r.agent.Name, r.agent.State, rest.Reason)
+			return out, fmt.Errorf("%w: %s is not at rest (state %s): %s — wait for it, or pass -force (force: true over MCP) to type anyway", ErrRefused, r.agent.Name, r.agent.State, rest.Reason)
 		}
 		out.Forced = true
 	}

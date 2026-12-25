@@ -206,8 +206,12 @@ func (m *model) openOverseer() tea.Cmd {
 	m.ov.open = true
 	if _, ok := m.overseerRect(); !ok {
 		m.ov.open = false
+		needW, needH := overseerFloat.minW, overseerFloat.minH+overseerFloat.top+overseerFloat.bottom
 		m.status = fmt.Sprintf("too small for the overseer panel: need %dx%d, have %dx%d (enter on its row opens it full screen)",
-			overseerFloat.minW, overseerFloat.minH+overseerFloat.top+overseerFloat.bottom, m.width, m.height)
+			needW, needH, m.width, m.height)
+		// In a window this small the footer has about 19 cells for it, and
+		// the long line was cut before the size it needs (#109).
+		m.statusShort = statusFit{long: m.status, short: fmt.Sprintf("panel needs %dx%d", needW, needH)}
 		return nil
 	}
 	cfg, _ := config.LoadFile()
@@ -485,7 +489,7 @@ func (m *model) overseerKeep() tea.Cmd {
 		}
 		return nil
 	}
-	pv.setSize(r.Width, r.Height)
+	pv.setSize(r.Width, r.Height+overseerStatusRow)
 	if c := m.overseerCaption(); c != pv.caption {
 		pv.caption = c
 		pv.full = true
@@ -587,16 +591,71 @@ func (m *model) overseerStarted(msg overseerStartedMsg) tea.Cmd {
 	return m.ownersCmd()
 }
 
+// overseerStatusRow is the pane view's own status line, which the panel does
+// not draw. A paneView's last row is its status line; in the panel that row
+// sat under the panel's bottom border, outside the box, as a stray line above
+// the Console's footer (v0.4.0 playtest). The panel's view is sized one row
+// taller than the panel, so its frame fills the whole box, its status row is
+// dropped, and overseerFooter says the same things in the Console's real
+// status line.
+const overseerStatusRow = 1
+
 // renderOverseer draws the panel into r.
 func (m *model) renderOverseer(r pane.Region) string {
 	pv := m.ov.pv
 	if pv != nil && pv.sid != "" {
-		pv.setSize(r.Width, r.Height)
+		pv.setSize(r.Width, r.Height+overseerStatusRow)
 		if out := pv.render(); out != "" {
-			return out
+			rows := strings.Split(out, "\n")
+			if len(rows) > r.Height {
+				rows = rows[:r.Height]
+			}
+			return strings.Join(rows, "\n")
 		}
 	}
 	return m.renderNoOverseer(r)
+}
+
+// overseerFooter is what the panel's own status line would say, for the
+// Console's footer: where the keys go while the panel has them, and any note,
+// message or error the panel's view has. ok is false while the keys are on
+// the list (the panel's caption says "tab types here" then), and the footer
+// says its usual things.
+func (m *model) overseerFooter() (string, lipgloss.Style, bool) {
+	pv := m.ov.pv
+	if pv == nil || pv.sid == "" || !m.ov.focus {
+		return "", styDim, false
+	}
+	if _, shown := m.overseerRect(); !shown {
+		return "", styDim, false
+	}
+	var bits []string
+	if s, ok := pv.slot(pv.focused()); ok && s.info.Exited {
+		bits = append(bits, pv.exitBit(s.info, m.width/2))
+	}
+	if pv.note != "" {
+		bits = append(bits, pv.note)
+	}
+	if pv.status != "" {
+		bits = append(bits, pv.status)
+	}
+	if pv.err != nil {
+		bits = append(bits, "hv: "+pv.err.Error())
+	}
+	bits = append(bits, pv.modeWords())
+	style := styDim
+	switch pv.mode() {
+	case input.ModeCommand:
+		style = styBand
+	case input.ModeCopy:
+		style = styBlocked
+	}
+	return strings.Join(bits, " · "), style, true
+}
+
+func (m *model) ovFooterOK() bool {
+	_, _, ok := m.overseerFooter()
+	return ok
 }
 
 // renderNoOverseer is the panel with no overseer in it: the offer to start
