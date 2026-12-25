@@ -83,6 +83,7 @@ hv                  # the Console: every agent, and which are waiting on you
 hv open myproject   # the agent in that repo — started if it is not running
 hv new -agent codex # start any supported agent CLI in a daemon-owned pane
 hv ls               # what hv is running
+hv up               # start the agents and layout a checked-in hv.json describes
 hv overseer         # an agent that looks after the others (hv overseer mode)
 hv hooks install    # optional: Claude Code reports its exact state
 ```

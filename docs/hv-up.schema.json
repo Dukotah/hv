@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Dukotah/hv/main/docs/hv-up.schema.json",
+  "title": "hv up file (hv.json)",
+  "description": "The agents a project runs and how their panes are laid out. `hv up` starts them, `hv down` stops what it started. See docs/HV.md, \"Starting a day of work: hv up\". hv itself checks more than this schema can: that folders exist, agents are known and worktree panes are in a git repository.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sessions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "sessions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/session" }
+    }
+  },
+  "$defs": {
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "layout"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The session's name, unique in the file. `hv up` leaves a running session of this name alone; `hv attach <name>` opens it."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Typed into the session's first pane, once, when its agent is ready (the queue `hv send -queue` uses). The first pane must run an agent."
+        },
+        "layout": { "$ref": "#/$defs/node" }
+      }
+    },
+    "node": {
+      "description": "A pane, or a split of two or more panes.",
+      "oneOf": [{ "$ref": "#/$defs/split" }, { "$ref": "#/$defs/pane" }]
+    },
+    "split": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["split", "panes"],
+      "properties": {
+        "split": {
+          "enum": ["columns", "rows"],
+          "description": "columns: side by side. rows: one above the other."
+        },
+        "ratio": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 0.9,
+          "description": "The first pane's share of a split of exactly two. Leave it out to share evenly."
+        },
+        "panes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/node" }
+        }
+      }
+    },
+    "pane": {
+      "type": "object",
+      "additionalProperties": false,
+      "not": { "required": ["agent", "command"] },
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A label for the pane in hv up's output; unique in its session."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An agent hv knows (`hv config` lists them): claude, codex, gemini, ... Leave out both agent and command for the configured default agent.",
+          "examples": ["claude", "codex", "gemini", "opencode", "aider", "goose"]
+        },
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "A command line to run instead of an agent: a test watcher, a shell."
+        },
+        "dir": {
+          "type": "string",
+          "minLength": 1,
+          "default": ".",
+          "description": "The folder the pane starts in, relative to this file's folder. It must exist."
+        },
+        "worktree": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "Start in the hv worktree of this name of the repository `dir` is in (branch hv/<name>), making it the first time and reusing it after."
+        },
+        "focus": {
+          "type": "boolean",
+          "description": "Give this pane the session's focus. At most one per session; default the first pane."
+        }
+      }
+    }
+  }
+}

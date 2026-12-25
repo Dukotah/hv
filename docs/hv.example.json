@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Dukotah/hv/main/docs/hv-up.schema.json",
+  "sessions": [
+    {
+      "name": "api",
+      "prompt": "Read TODO.md and start on the first item.",
+      "layout": {
+        "split": "columns",
+        "ratio": 0.6,
+        "panes": [
+          { "name": "main", "agent": "claude", "dir": "services/api", "focus": true },
+          {
+            "split": "rows",
+            "panes": [
+              { "name": "review", "agent": "codex", "dir": "services/api", "worktree": "review" },
+              { "name": "tests", "command": ["go", "test", "-count=1", "./..."], "dir": "services/api" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "web",
+      "layout": { "agent": "claude", "dir": "web" }
+    },
+    {
+      "name": "docs",
+      "layout": {
+        "split": "columns",
+        "panes": [
+          { "agent": "gemini", "dir": "docs" },
+          { "agent": "claude", "dir": "docs" },
+          { "command": ["sh"], "dir": "docs" }
+        ]
+      }
+    }
+  ]
+}

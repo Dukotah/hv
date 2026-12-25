@@ -224,6 +224,9 @@ flags and exit codes, generated from the code, are in [CLI.md](CLI.md);
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Linux, macOS and WSL; on native Windows it refuses and points at `hv restart` (see [What works today, and what does not](#what-works-today-and-what-does-not)). |
 | `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
 | `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). A split session comes back whole: every pane, in the same tree with the same ratios, focus and zoom, at the session's size. A pane that cannot come back is named with the reason (`alpha: 2 of 3 panes back`) and its siblings still come back; then the command exits `1` and keeps the list. `R` in the Console does the same. |
+| `hv up [-f file] [-d] [-dry-run]` | start the sessions a checked-in `hv.json` describes, in their layout, and attach to the first (see [hv up](#starting-a-day-of-work-hv-up)). Running it again starts only what is missing. `-dry-run` prints the plan and starts nothing; `-d` does not attach. A problem in the file is reported with its line and nothing starts (exit `2`); a pane that would not start exits `1`. |
+| `hv up -init [-f file]` | write a starter `hv.json` from the sessions running now. Never overwrites a file. |
+| `hv down [-f file] [-y]` | stop the sessions that file started, and nothing else. Asks first; `-y` does not, and without a terminal it refuses unless `-y`. |
 | `hv hooks install` | teach Claude Code to report its state to `hv`. |
 | `hv hooks status` | is it installed, and current? Exit `0` yes, `1` no or stale. |
 | `hv hooks diff` | print the settings file `install` would write, and change nothing. |
@@ -352,6 +355,155 @@ and light while the list does. Closing the panel never stops the overseer.
   overseer's row still opens it full screen; below 64 columns the panel covers
   the whole list. Splitting, the grid and switching agents are refused inside
   the panel: open the overseer full screen for those.
+
+## Starting a day of work: hv up
+
+Opening three repositories, starting an agent in each, splitting one for a
+test watcher and dragging the dividers is the same ritual every morning.
+`hv up` does it from a file you check in: `hv.json` in the repository, which
+names the sessions, the agent or command in each pane, and how the panes are
+split.
+
+```sh
+hv up -init         # write hv.json from what is running now (never overwrites)
+hv up -dry-run      # print what would start; starts nothing, not even a daemon
+hv up               # start what is not running, then attach to the first session
+hv up -d            # the same, without attaching
+hv down             # stop what this file started (asks first; -y does not)
+```
+
+`hv up` reads `hv.json` in the current folder or the nearest folder above it;
+`-f <file>` or `hv up <file>` names another. A full example
+([docs/hv.example.json](hv.example.json)):
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/Dukotah/hv/main/docs/hv-up.schema.json",
+  "sessions": [
+    {
+      "name": "api",
+      "prompt": "Read TODO.md and start on the first item.",
+      "layout": {
+        "split": "columns",
+        "ratio": 0.6,
+        "panes": [
+          { "name": "main", "agent": "claude", "dir": "services/api", "focus": true },
+          {
+            "split": "rows",
+            "panes": [
+              { "name": "review", "agent": "codex", "dir": "services/api", "worktree": "review" },
+              { "name": "tests", "command": ["go", "test", "-count=1", "./..."], "dir": "services/api" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "web",
+      "layout": { "agent": "claude", "dir": "web" }
+    },
+    {
+      "name": "docs",
+      "layout": {
+        "split": "columns",
+        "panes": [
+          { "agent": "gemini", "dir": "docs" },
+          { "agent": "claude", "dir": "docs" },
+          { "command": ["sh"], "dir": "docs" }
+        ]
+      }
+    }
+  ]
+}
+```
+
+| Field | Where | Meaning |
+| --- | --- | --- |
+| `sessions` | file | the sessions, each started as one hv session |
+| `name` | session | required and unique in the file; what `hv attach` and `hv up` know it by |
+| `prompt` | session | typed into the session's first pane once its agent is ready, through the same queue as `hv send -queue`, so `hv up` does not wait for it. A folder-trust dialog still needs you first |
+| `layout` | session | one pane, or a split |
+| `split` | split | `"columns"` (side by side) or `"rows"` (one above the other) |
+| `panes` | split | two or more panes or splits; more than two share the space evenly |
+| `ratio` | split | the first pane's share of a split of exactly two, `0.1` to `0.9`; default even |
+| `agent` | pane | an agent `hv config` lists (`claude`, `codex`, `gemini`, ...), started with your configured command for it |
+| `command` | pane | a command line to run instead, such as a test watcher. Neither `agent` nor `command`: the configured default agent |
+| `dir` | pane | the folder, relative to the file's folder; default `.` |
+| `worktree` | pane | start in the hv worktree of that name of `dir`'s repository, on branch `hv/<name>`: made the first time, reused after (see [worktrees](#several-agents-in-one-repository-worktrees)) |
+| `focus` | pane | give this pane the focus; default the first pane |
+| `name` | pane | a label for the pane in `hv up`'s output |
+
+**Why JSON.** hv reads it with Go's standard library, as it does its config
+file, so `hv up` adds no dependency; and editors that understand `"$schema"`
+complete and check the file against
+[docs/hv-up.schema.json](hv-up.schema.json). TOML would be nicer to write by
+hand but needs a library; YAML needs a bigger one.
+
+**Checked before anything starts.** Every problem in the file is reported at
+once, each with its line, column and place in the document, and nothing
+starts until there are none:
+
+```
+hv: hv.json:16:89: sessions[0].layout.panes[1].panes[1].dir: /home/me/src/services/ap does not exist (it is relative to /home/me/src)
+hv: hv.json:24:28: sessions[1].layout.agent: config: no agent called "cluade" (known: claude, codex, gemini, opencode, aider, cursor, copilot, amp, goose, qwen)
+hv: nothing was started
+```
+
+Unknown fields, a misspelled `split`, two focused panes, a `ratio` on a
+three-way split and a worktree pane outside git are refused the same way.
+
+`hv up -dry-run` on the example prints the plan, and starts nothing:
+
+```
+hv.json (dry run: nothing is started):
+  api                  would start 3 pane(s)
+    2 panes side by side, first takes 60%:
+      main: claude in services/api: claude  [focus]
+      2 panes one above the other, evenly:
+        review: codex in services/api (worktree review): codex
+        tests: go in services/api: go test -count=1 ./...
+    then type its first prompt (41 bytes) when the agent is ready
+  web                  would start 1 pane(s)
+    claude in web: claude
+  docs                 would start 3 pane(s)
+    3 panes side by side, evenly:
+      gemini in docs: gemini
+      claude in docs: claude
+      sh in docs: sh
+```
+
+**Running it again starts only what is missing.** For each session:
+
+- a session of that name that this file started is left alone (`already running`);
+- a session of that name that somebody else started is left alone, and `hv down`
+  will not touch it either;
+- a session that would start an agent in a folder where the same agent already
+  runs, in a session of another name, is not started: a second copy of an
+  agent in one folder is never what "bring my agents up" means. Panes in a
+  worktree and plain commands are exempt.
+
+**What a file started.** `hv up` labels each session it starts with the file's
+absolute path (`up:/home/me/src/hv.json`). The daemon keeps that label with
+the session, `hv upgrade` carries it, and the restore list records it, so after
+`hv restart` or `hv restore` the session is still the file's. `hv down` stops
+the sessions with its file's label and nothing else: never one you started by
+hand, whatever it is called. It lists them and asks before stopping them;
+`-y` skips the question, and without a terminal it refuses rather than guess.
+A worktree is kept, as with `hv kill`. There is no other record of ownership:
+hv keeps no state of its own beyond the restore list. A daemon older than this
+release does not keep the label; `hv up` says so, and `hv restart` fixes it.
+
+The overseer has no tool that runs `hv down`, and its `stop_agent` refuses
+any session it did not start itself, so it cannot stop what a file started.
+
+`hv up -init` writes a starter `hv.json` from the sessions running now: their
+panes, splits, ratios and focus, as `hv restore` records them, with folders
+relative to the file. An agent is written by name, not by the command line it
+runs, because a restored agent runs a resume command a checked-in file should
+not repeat; a pane in an hv worktree is written as its repository and the
+worktree's name. With nothing running it writes a one-agent template. Sessions
+`-init` wrote down were not started by the file, so `hv up` reports them as
+somebody else's until they are stopped and started with `hv up`.
 
 ## Several agents in one repository: worktrees
 

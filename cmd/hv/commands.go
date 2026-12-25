@@ -199,6 +199,46 @@ reboot, a crash, ` + "`hv kill-daemon -f`" + `. R in the Console does the same. 
 daemon if none is running.`,
 		},
 		{
+			Name: "up", Section: secAgents, Run: runUp,
+			Args:    "[-f file] [-d] [-dry-run] [-init] [file]",
+			Summary: "start the agents and layout a checked-in hv.json describes",
+			Long: `Read hv.json (in this folder or the nearest one above, or the file named) and
+start each session it describes that is not running: every pane with its agent
+or command, folder and worktree, in its split tree with its ratios and focus,
+and its first prompt once the agent is ready. Then attach to the first session,
+unless -d. Running it again starts only what is missing: a session the file
+started, one somebody else started under the same name, and an agent already
+running in that folder are left alone. Every problem in the file is reported
+with its line and column before anything starts. -dry-run prints the plan and
+starts nothing, not even a daemon. -init writes a starter file from the
+sessions running now, and never overwrites one. The format is in docs/HV.md
+and docs/hv-up.schema.json.`,
+			Examples: []string{
+				"hv up -init",
+				"hv up -dry-run",
+				"hv up",
+				"hv up -d -f ~/src/hv.json",
+			},
+			Exit: []exitDoc{
+				{exitError, "a pane did not start, or the daemon could not be reached"},
+				{exitUsage, "the file has a problem (each is printed with its line); nothing was started"},
+			},
+		},
+		{
+			Name: "down", Section: secAgents, Run: runDown,
+			Args:    "[-f file] [-y] [file]",
+			Summary: "stop the sessions hv up started from a file",
+			Long: `Stop the sessions that hv up started from this file, and nothing else: a
+session somebody started by hand is never stopped, whatever it is called. It
+lists them and asks first; -y does not ask, and without a terminal it refuses
+unless -y. Worktrees are kept, as with hv kill.`,
+			Examples: []string{"hv down", "hv down -y -f ~/src/hv.json"},
+			Exit: []exitDoc{
+				{exitError, "a session could not be stopped"},
+				{exitUsage, "no terminal to ask on and no -y; nothing was stopped"},
+			},
+		},
+		{
 			Name: "worktree", Section: secAgents,
 			Summary: "list or remove the worktrees hv made",
 			Long: `hv new -worktree puts an agent in a git worktree of its own. These list and
