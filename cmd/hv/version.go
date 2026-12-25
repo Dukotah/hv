@@ -118,10 +118,12 @@ func writeVersion(w io.Writer, rep versionReport, goos string) {
 }
 
 // reloadVerb is the command that moves a running daemon onto the installed
-// build. `hv upgrade` keeps agents running but does not exist on Windows.
+// build. On Windows `hv upgrade` hands the agents to a new daemon process, but
+// only a daemon that has that code can do it: an older one refuses, and says
+// to use `hv restart`.
 func reloadVerb(goos string) string {
 	if goos == "windows" {
-		return "`hv restart`"
+		return "`hv upgrade` (agents keep running; a daemon older than the Windows handoff refuses it) or `hv restart`"
 	}
 	return "`hv upgrade` (agents keep running) or `hv restart`"
 }

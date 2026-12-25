@@ -134,8 +134,8 @@ func TestDoctorVersionMismatch(t *testing.T) {
 		rep := diagnose(context.Background(), env)
 		c := find(t, rep, "version")
 		expect(t, c, doctorWarn, "0.2.0 (ffff)", testBuild, "hv restart", "stops every agent")
-		if hasUpgrade := strings.Contains(c.Fix, "hv upgrade"); hasUpgrade != (goos != "windows") {
-			t.Errorf("%s: fix %q; `hv upgrade` exists only off Windows", goos, c.Fix)
+		if !strings.Contains(c.Fix, "hv upgrade") {
+			t.Errorf("%s: fix %q does not name `hv upgrade`", goos, c.Fix)
 		}
 		if !rep.OK {
 			t.Errorf("%s: a version mismatch is a warning, not a failure", goos)

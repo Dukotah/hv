@@ -1,6 +1,9 @@
 # ADR-002 — Reloading the daemon on Windows without stopping agents
 
-- **Status:** proposed. The spike is done and passes; the daemon side is not built.
+- **Status:** accepted and implemented. The spike (#99) is `internal/winconpty`; the
+  daemon side is `internal/session` (`ptyrunner_windows.go`, `handoff_windows.go`)
+  and `internal/daemon/upgrade_windows.go`, proven end to end by
+  `internal/remote/upgrade_live_windows_test.go`.
 - **Date:** 2026-12-24
 - **Issue:** #55
 
@@ -113,8 +116,8 @@ relayed twice. It is not proposed here.
 
 ## Decision
 
-1. Keep `hv upgrade` refusing on Windows until the daemon side below exists and
-   is tested end to end. The refusal no longer claims the impossible: it says
+1. (Superseded once the daemon side landed.) Keep `hv upgrade` refusing on
+   Windows until the daemon side below exists and is tested end to end. The refusal no longer claims the impossible: it says
    the handoff is designed but not built, what `hv restart` costs (every agent
    is stopped and brought back with its Claude conversation; a turn in progress
    and the pane's scrollback are lost), and that under WSL `hv upgrade` keeps
@@ -122,72 +125,93 @@ relayed twice. It is not proposed here.
 2. Build the daemon side in a later PR, to the design below. #55 stays open
    until it lands.
 
-## Design for the daemon side
+## The daemon side, as built
 
-**A ConPTY runner that can be fenced.** `session` uses its own `ptyRunner` on
-Unix because the handoff needs to stop a pane's output pump without killing the
-pane (handoff.go, "The fence"). Windows needs the same: a `conptyRunner` that
-creates the pseudoconsole itself (or takes it from `x/conpty` and `Inspect`s it),
-pumps output, drains input, resizes the emulator first and then the console. Its
-fence: set a stop flag, then `CancelIoEx` on the output pipe until the pump
-returns. A cancelled `ReadFile` transfers nothing, and a read that completed
-first is written to the emulator before the pump sees the flag, so every byte
-the old daemon read is in the snapshot and every byte it did not read is still
-in the pipe for the new daemon. This needs its own test with a fast writer.
+**A ConPTY runner that can be fenced** (`internal/session/ptyrunner_windows.go`).
+`session` uses its own runner on both platforms because the handoff needs to
+stop a pane's output pump without killing the pane (handoff.go, "The fence").
+The Windows `conptyRunner` creates the pseudoconsole with `x/conpty`, reads its
+handles with `winconpty.Inspect`, pumps output, drains input, and resizes the
+emulator first and then the console. Its fence: set a stop flag, then cancel the
+pump's in-flight `ReadFile` (`CancelSynchronousIo` on the pump's locked OS
+thread, and `CancelIoEx` on the handle) until the pump returns. A cancelled pipe
+read transfers nothing, and a read that completed first is written to the
+emulator before the pump sees the flag, so every byte the old daemon read is in
+the snapshot and every byte it did not read is still in the pipe for the new
+daemon. `TestTheConPTYFenceStopsOutputWithoutLosingIt` holds that: output
+written while fenced is absent from the emulator, and present after `resume`.
+A pane whose HPCON fails `Inspect` runs normally and makes `PrepareHandoff`
+refuse before anything is fenced.
 
-**Handing the handles over.** Per pane: signal, reference, conhost process,
-input write end, output read end, and the agent's process handle (so the new
-daemon can wait for it and read its real exit code, which is better than the
-Unix side's `wait4` on an inherited child). The old daemon duplicates them as
-inheritable and starts the new `hv daemon` with exactly those handles in
-`PROC_THREAD_ATTRIBUTE_HANDLE_LIST` (Go's `SysProcAttr.AdditionalInheritedHandles`),
-plus one anonymous pipe carrying the encoded `Handoff`. Nothing touches disk,
-as on Unix. Handle values are only meaningful in the process they were
-inherited into, so the handoff names the successor it was prepared for and a
-handoff read by any other process is refused (the Windows form of
-`ErrHandoffForeign`).
+**Handing the handles over** (`internal/daemon/upgrade_windows.go`). Per pane:
+signal, reference, conhost process, input write end, output read end, and the
+agent's process handle (so the new daemon can wait for it and read its real exit
+code). The old daemon starts the new `hv daemon` (this binary, this argv)
+inheriting only the two ends of the protocol pipes, then `DuplicateHandle`s each
+pane's handles into it through a `PROCESS_DUP_HANDLE` handle and rewrites the
+handoff with their values THERE. The handoff itself (layout, grids) goes over
+the pipe, length-prefixed; nothing touches disk. Handle values are only
+meaningful in one process, so the handoff names the successor it was prepared
+for, and a process that is not it refuses (`ErrHandoffForeign`).
 
-**Two-phase, so a failure is always an abort.**
+**Two-phase, so a failure is always an abort** (`internal/session/handoff_windows.go`
+is the successor's half).
 
-1. Old: fence every pane, snapshot, start the successor with the handles.
-2. New: adopt every pane, report "adopted" on the handoff pipe. Do not pump yet.
-3. Old: stop accepting, close its listener, report "go", exit without
-   `ClosePseudoConsole` and without killing anything.
-4. New: start the pumps, bind the named pipe (retrying while the old instances
-   drain), serve.
+1. Old: start the successor, fence every pane, snapshot, duplicate the handles,
+   send the handoff.
+2. New: adopt every pane with its output pump held at a gate, then answer `A`
+   only if EVERY live pane was adopted, otherwise `N`.
+3. Old: on `A`, send `G` and exit without `ClosePseudoConsole` and without
+   killing anything. On `N`, a timeout, or the successor dying: kill the
+   successor (closing its duplicates and nothing else), resume the pumps, keep
+   serving.
+4. New: on `G`, wait for the old process to be gone (its control pipe goes with
+   it), open the gate, bind the named pipe, serve. With anything other than `G`
+   it exits at once without closing the Mux (`ErrHandoffAbandoned`; cmd/hv's
+   daemon calls `os.Exit` on it), because the old daemon still owns the agents.
 
-If the successor fails to start, refuses the handoff, or dies before step 3,
-the old daemon still holds its own handles, so it resumes its pumps and keeps
-serving: the same contract as `Upgrader.Upgrade` on Unix. If the successor dies
-after step 3, the agents end with it (finding 3), which is the same outcome as a
-crashed daemon today and never an orphan.
+If the successor dies after `G`, the agents end with it (finding 3): the same
+outcome as a crashed daemon, never an orphan.
 
 **What `hv upgrade` checks.** The Unix client proves success by the pid NOT
-changing. On Windows it must change, so the response says which rule applies,
-and success is: a new pid, a later start time, and the same set of pane ids
-reported by the new daemon. A different pid with missing panes is reported as
-the loss it is.
+changing. On Windows it must change, so `DaemonUpgradeResponse.NewProcess` says
+which rule applies, and success is a new pid with a later start time that
+serves at least the sessions that were handed over. Fewer is reported as a loss.
 
 **Security.** Unchanged. The client still cannot choose the binary, its
 arguments or its environment: the successor is `os.Executable()` started by the
-daemon itself, under the daemon's token. Handles are given by an explicit
-inheritance list to that one child and nothing else; no handle is made
-inheritable for longer than the `CreateProcess` call. The new daemon creates its
-named pipe with the same protected DACL and the same one-user rule.
+daemon itself, under the daemon's own token. Only the two protocol-pipe ends are
+inheritable, and only for the `CreateProcess` call; the panes' handles are
+duplicated into that one process by handle, never made inheritable. The new
+daemon creates its named pipe with the same protected DACL and one-user rule.
 
-**Tests for that PR (on `windows-latest`).** A real daemon with a stand-in agent
-(`cmd.exe` or a PowerShell loop) in a pane: `hv upgrade`, then the agent's pid
-is unchanged, it still answers input, its screen and scrollback are intact, and
-`hv upgrade` reports a new daemon pid. The abort paths: a successor that exits
-before "adopted", and a handoff that fails `Inspect`, each leave the old daemon
-serving with every pane still rendering. And killing the new daemon ends the
-agents (no orphans).
+**Tests** (all on `windows-latest`):
+
+- `internal/remote/upgrade_live_windows_test.go`: two real daemon processes and a
+  `cmd.exe` agent. After `hv upgrade`: a new daemon pid, the old one gone, the
+  same agent pid, the screen carried, typed input runs, a resize reaches the
+  console (`mode con` reports the new width).
+- `internal/daemon/upgrade_windows_test.go`: a successor that exits without
+  answering is an abort (the panes resume, the daemon does not exit); a missing
+  binary is refused before anything is fenced.
+- `internal/session/handoff_windows_test.go`: the fence, and a pane that cannot
+  be fenced refused by name with nothing left quiesced.
+- `internal/winconpty`: the survival findings, including that killing the last
+  holder ends the agent.
+
+By hand on Windows 11 with the real `hv.exe` under `HV_INSTANCE`: two upgrades
+in a row with the agent pid unchanged and its screen intact, input after each;
+then the daemon was killed outright and the agent ended with it.
+
+Not covered by a test: a pane whose HPCON fails `Inspect` (no way to make
+Windows produce one); the code path refuses before fencing.
 
 ## Consequences
 
 - The code and docs no longer say a ConPTY cannot be handed over; they say what
-  was measured.
+  was measured, and `hv upgrade` works on Windows.
 - The undocumented layout is confined to one small package with a checked
-  entry point and a test that fails loudly if a Windows release changes it.
-- Until the daemon side lands, Windows users reload with `hv restart`, which is
-  honest about what it loses.
+  entry point and a test that fails loudly if a Windows release changes it. If
+  one does, `hv upgrade` refuses on that machine and `hv restart` still works.
+- A daemon from before this release cannot hand over, so the first reload onto
+  it is `hv restart`.

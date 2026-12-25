@@ -30,7 +30,7 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
 - **Getting around.** Projects picker and `hv open`, tabs, the grid, mouse,
   scrollback and copy mode, a JSON config file.
 - **Surviving restarts.** `hv upgrade` reloads the daemon without stopping
-  agents (Unix). After a crash, reboot or `hv restart`, `hv restore` brings
+  agents (Unix by exec, Windows by handing the ConPTYs to a new process). After a crash, reboot or `hv restart`, `hv restore` brings
   agents back in their folders with their Claude conversations continued,
   and a split session with every pane in the layout it had (#72).
 - **Keep-awake,** including the `hv-awake` Windows helper for WSL.
@@ -106,10 +106,9 @@ never touches sessions a person started, and `hv usage`. See the changelog.
   notification for a very short turn (#45).
 - The daemon: write deadlines (#41), event coalescing (#42).
 - Windows: winget and Scoop (#50; manifests are generated, publishing waits on
-  the bucket repository and tokens in `packaging/README.md`), `hv upgrade`
-  (#55: a ConPTY can be handed to a new daemon, proven by `internal/winconpty`;
-  the daemon side is designed in `docs/ADR-002-windows-upgrade.md` and not
-  built).
+  the bucket repository and tokens in `packaging/README.md`), a Windows
+  daemon that survives its own CRASH (a per-pane holder process; ADR-002
+  explains why `hv upgrade` does not need one).
 - Reserved keys per agent (#46), scrollback search (#48), a comparison page
   (#54).
 - Floating panes (#70). The overseer panel (`` ` `` in the Inbox) is the first

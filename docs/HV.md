@@ -221,7 +221,7 @@ flags and exit codes, generated from the code, are in [CLI.md](CLI.md);
 | `hv record ls [-json]` | the recordings in progress, and where a recording without `-o` goes. |
 | `hv replay <file.cast> [-speed n] [-idle-limit d]` | play a recording in this terminal: `-speed 4` is four times as fast, `-idle-limit 2s` cuts every pause to at most two seconds. Also `hv play`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
-| `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Linux, macOS and WSL; on native Windows it refuses and points at `hv restart` (see [What works today, and what does not](#what-works-today-and-what-does-not)). |
+| `hv upgrade` | reload the daemon's code **without restarting the agents in it**. On Linux, macOS and WSL the daemon execs itself and keeps its pid; on native Windows it hands its panes to a new daemon process, so the pid changes and the agents do not. A Windows daemon older than that handoff refuses and points at `hv restart`. |
 | `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
 | `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). A split session comes back whole: every pane, in the same tree with the same ratios, focus and zoom, at the session's size. A pane that cannot come back is named with the reason (`alpha: 2 of 3 panes back`) and its siblings still come back; then the command exits `1` and keeps the list. `R` in the Console does the same. |
 | `hv up [-f file] [-d] [-dry-run]` | start the sessions a checked-in `hv.json` describes, in their layout, and attach to the first (see [hv up](#starting-a-day-of-work-hv-up)). Running it again starts only what is missing. `-dry-run` prints the plan and starts nothing; `-d` does not attach. A problem in the file is reported with its line and nothing starts (exit `2`); a pane that would not start exits `1`. |
@@ -1063,6 +1063,19 @@ Works:
   the previous image already reaped reports "status unknown" instead of
   inventing a success. Attached consoles are dropped and reattach; that trade is
   deliberate, because a client is cheap and a pane is not.
+- **The same on native Windows, by a different road**: Windows has no exec, so
+  `hv upgrade` starts a new daemon process, duplicates each pane's ConPTY
+  handles into it (the pseudoconsole's signal pipe, which is what keeps conhost
+  and the agent alive, plus its data pipes, its conhost and the agent's process
+  handle) and hands it the same versioned handoff over a pipe. It is two-phase:
+  the old daemon fences its panes, the new one adopts every pane with its
+  output held and says so, and only then does the old one let go and exit. Any
+  failure before that point — the new daemon not starting, refusing, dying or
+  going quiet — leaves the old daemon serving every pane. The daemon pid
+  changes, the agent's does not; `hv upgrade` reports both and checks the new
+  daemon serves every session it was handed. Proven live on Windows 11 and on
+  `windows-latest`: same agent process, screen intact, input and resize work
+  afterwards, twice in a row ([ADR-002](ADR-002-windows-upgrade.md)).
 - **The daemon lifecycle**: `hv new` starts a daemon if none is running
   (detached, own process group, logging to `<cache>/hv/daemon.log`), `hv ls`
   never starts one, `hv kill-daemon` refuses while a session is alive.
@@ -1085,16 +1098,13 @@ Does not, yet:
   (or `R` in the Console) starts each agent again in its folder and continues its
   Claude conversation, but whatever it was doing at that moment is lost, and its
   scrollback is not restored.
-- **`hv upgrade` does not work on native Windows yet.** There is no exec there,
-  so the new daemon is a different process and has to be handed each pane.
-  That is possible: a ConPTY and its agent survive the daemon that created them
-  for as long as another process holds the pseudoconsole's signal pipe, which
-  `internal/winconpty` proves on every Windows CI run
-  ([ADR-002](ADR-002-windows-upgrade.md), #55). The daemon side of the handoff
-  is not built, so on Windows `hv upgrade` refuses and says so. Use `hv restart`:
-  it stops every agent and brings each back in its folder with its Claude
-  conversation continued, but a turn in progress and the pane's scrollback are
-  lost. Under WSL `hv upgrade` keeps the agents running.
+- **On Windows, a new daemon that dies during the hand-over takes the agents
+  with it.** Once the old daemon has let go there is one owner, and if that
+  process dies in the moment before it is serving, its agents end, as they
+  would with any crashed daemon. They are never orphaned: a pseudoconsole
+  whose last holder is gone ends its agent. And the first upgrade onto this
+  release is from a daemon that predates the Windows handoff, which refuses
+  `hv upgrade`; that one reload has to be `hv restart`.
 - **A client's preferences do not all cross the wire.** Layout constraints and a
   per-pane scrollback size have no protocol field, so a remote client gets the
   daemon's defaults for both.
