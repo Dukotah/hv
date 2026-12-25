@@ -124,7 +124,7 @@ func (b *RestoreBatch) BringSession(ctx context.Context, e Entry, m session.Mana
 		return session.LeafStart{Pane: session.PaneSpec{Command: resume.Command, Dir: p.Dir}, Fallback: resume.Fallback}, nil
 	}
 	c, rr := e.Size(cols, rows)
-	built, _ := session.Build(ctx, m, session.BuildSpec{Name: e.Name, Cols: c, Rows: rr, Tree: e.Tree()}, plan, FallbackGrace)
+	built, _ := session.Build(ctx, m, session.BuildSpec{Name: e.Name, Origin: e.Origin, Cols: c, Rows: rr, Tree: e.Tree()}, plan, FallbackGrace)
 	for _, l := range built.Leaves {
 		i, ok := index[l.Leaf]
 		if !ok {

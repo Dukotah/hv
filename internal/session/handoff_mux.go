@@ -176,7 +176,7 @@ func (m *Mux) PrepareHandoff() (*Handoff, []*os.File, error) {
 			return fail(fmt.Errorf("session: handoff: encode layout of %s: %w", s.id, err))
 		}
 		hs := HandoffSession{
-			ID: s.id, Name: s.name, Created: s.created,
+			ID: s.id, Name: s.name, Created: s.created, Origin: s.origin,
 			BaseCols: s.baseCols, BaseRows: s.baseRows,
 			NextPane: s.nextPane, Layout: doc,
 		}
@@ -351,7 +351,7 @@ func (m *Mux) Adopt(h *Handoff) (AdoptReport, error) {
 			continue
 		}
 		s := &sess{
-			mux: m, id: hs.ID, name: hs.Name, created: hs.Created,
+			mux: m, id: hs.ID, name: hs.Name, created: hs.Created, origin: hs.Origin,
 			set: set, panes: make(map[PaneID]*paneState), clients: make(map[string]viewport),
 			baseCols: max(1, hs.BaseCols), baseRows: max(1, hs.BaseRows),
 			subs: make(map[uint64]*sub), nextPane: hs.NextPane,

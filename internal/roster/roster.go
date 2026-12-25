@@ -71,6 +71,10 @@ type Entry struct {
 	// panes' IDs. Nil for a one-pane session, and when the daemon did not
 	// report its tree; restore then puts the panes side by side.
 	Layout *layout.WorkspaceDoc `json:"layout,omitempty"`
+	// Origin is what started the session ("up:<file>" for `hv up`), carried
+	// so a restored session is still the one that file started and `hv down`
+	// still finds it. Empty for a person's session.
+	Origin string `json:"origin,omitempty"`
 }
 
 // Pane is one pane of a split session: the same facts Entry keeps for a
@@ -211,7 +215,7 @@ func FromSessions(list []session.Info) []Entry {
 func FromDaemon(list []daemon.SessionInfo) []Entry {
 	conv := make([]session.Info, 0, len(list))
 	for _, in := range list {
-		si := session.Info{ID: session.ID(in.ID), Name: in.Name, Focused: session.PaneID(in.Focused)}
+		si := session.Info{ID: session.ID(in.ID), Name: in.Name, Origin: in.Origin, Focused: session.PaneID(in.Focused)}
 		if in.Zoomed != nil {
 			si.Zoomed = session.PaneID(*in.Zoomed)
 		}
@@ -241,7 +245,7 @@ func fromInfo(in session.Info) (Entry, bool) {
 	if name == "" {
 		name = string(in.ID)
 	}
-	e := Entry{Name: name}
+	e := Entry{Name: name, Origin: in.Origin}
 	live := map[layout.ID]bool{}
 	sizes := map[layout.ID][2]int{}
 	for _, p := range in.Panes {

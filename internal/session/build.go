@@ -58,6 +58,8 @@ func (r LeafResult) Started() bool { return r.Pane != "" }
 // BuildSpec describes a session to build.
 type BuildSpec struct {
 	Name string
+	// Origin is passed to [CreateSpec].Origin.
+	Origin string
 	// Cols and Rows are the session's size. Zero means the Manager's default.
 	Cols, Rows int
 	// Tree is the layout: its root, focus and zoom. Leaf ids name panes in
@@ -219,7 +221,7 @@ func (b *builder) start(ctx context.Context, l layout.ID, target PaneID, o layou
 
 func (b *builder) open(ctx context.Context, spec PaneSpec, target PaneID, o layout.Orient) (PaneID, error) {
 	if target == "" {
-		info, err := b.m.Create(ctx, CreateSpec{Name: b.spec.Name, Cols: b.spec.Cols, Rows: b.spec.Rows, First: &spec})
+		info, err := b.m.Create(ctx, CreateSpec{Name: b.spec.Name, Origin: b.spec.Origin, Cols: b.spec.Cols, Rows: b.spec.Rows, First: &spec})
 		if err != nil {
 			return "", err
 		}

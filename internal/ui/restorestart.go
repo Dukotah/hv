@@ -21,7 +21,7 @@ type mgrStarter struct {
 func (s *mgrStarter) Start(ctx context.Context, cmd []string) error {
 	cols, rows := s.e.Size(s.cols, s.rows)
 	info, err := s.mgr.Create(ctx, session.CreateSpec{
-		Name: s.e.Name, Cols: cols, Rows: rows,
+		Name: s.e.Name, Origin: s.e.Origin, Cols: cols, Rows: rows,
 		First: &session.PaneSpec{Command: cmd, Dir: s.e.Dir},
 	})
 	s.id = info.ID

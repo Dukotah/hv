@@ -354,11 +354,18 @@ type SessionInfo struct {
 	// deliberately does not specify its contents: it is carried as raw JSON so
 	// 2c can define it without a protocol change.
 	Layout json.RawMessage `json:"layout,omitempty"`
+	// Origin is what started the session when it was not a person: "up:<file>"
+	// for `hv up`. Empty for a person's session, and from a daemon older than
+	// the field, which does not keep it.
+	Origin string `json:"origin,omitempty"`
 }
 
 // SessionCreateRequest starts a session with one initial pane.
 type SessionCreateRequest struct {
-	Name    string   `json:"name,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Origin labels the session with what started it (see SessionInfo). An
+	// older daemon ignores it.
+	Origin  string   `json:"origin,omitempty"`
 	CWD     string   `json:"cwd,omitempty"`
 	Command []string `json:"command,omitempty"`
 	Env     []string `json:"env,omitempty"`

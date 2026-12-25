@@ -259,9 +259,10 @@ func (m *Manager) Create(ctx context.Context, spec session.CreateSpec) (session.
 		return session.Info{}, err
 	}
 	req := daemon.SessionCreateRequest{
-		Name: spec.Name,
-		Cols: spec.Cols,
-		Rows: spec.Rows,
+		Name:   spec.Name,
+		Origin: spec.Origin,
+		Cols:   spec.Cols,
+		Rows:   spec.Rows,
 	}
 	if spec.First != nil {
 		req.Command = spec.First.Command
@@ -752,6 +753,7 @@ func (m *Manager) sessionInfo(in daemon.SessionInfo) session.Info {
 		Focused:   session.PaneID(in.Focused),
 		Attached:  in.Attached,
 		Created:   in.CreatedAt,
+		Origin:    in.Origin,
 	}
 	if in.Zoomed != nil {
 		out.Zoomed = session.PaneID(*in.Zoomed)

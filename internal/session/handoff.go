@@ -131,6 +131,9 @@ type HandoffSession struct {
 	ID      ID        `json:"id"`
 	Name    string    `json:"name"`
 	Created time.Time `json:"created"`
+	// Origin is what started the session (CreateSpec.Origin). Absent from a
+	// handoff an older build wrote, which reads as a person's session.
+	Origin string `json:"origin,omitempty"`
 	// BaseCols/BaseRows is the viewport with no client attached. Per-client
 	// viewports are deliberately NOT carried: every client is dropped by the
 	// exec, and a viewport that is never given back would clamp the session to

@@ -90,7 +90,7 @@ func TestPrepareHandoffFencesOutputBeforeSnapshottingAndLosesNothing(t *testing.
 	ctx := context.Background()
 
 	info, err := m.Create(ctx, CreateSpec{
-		Name: "work", Cols: 80, Rows: 24,
+		Name: "work", Cols: 80, Rows: 24, Origin: "up:/work/hv.json",
 		First: &PaneSpec{Command: []string{"/bin/sh", "-c", "printf 'FENCEME\\n'; sleep 60"}},
 	})
 	if err != nil {
@@ -111,6 +111,9 @@ func TestPrepareHandoffFencesOutputBeforeSnapshottingAndLosesNothing(t *testing.
 	}
 	if len(h.Sessions) != 1 || len(h.Sessions[0].Panes) != 1 {
 		t.Fatalf("handoff = %d session(s), want 1 with 1 pane", len(h.Sessions))
+	}
+	if got := h.Sessions[0].Origin; got != "up:/work/hv.json" {
+		t.Fatalf("handoff origin = %q: a session hv up started would not be found by hv down after hv upgrade", got)
 	}
 	hp := h.Sessions[0].Panes[0]
 	if hp.PID != childPID {
