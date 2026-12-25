@@ -18,6 +18,11 @@ import (
 
 // modeWords is the status line's account of where the next keystroke goes.
 func (pv *paneView) modeWords() string {
+	if pv.blurred {
+		// The overseer panel with the keys on the Inbox: saying "typing into"
+		// here would be the one lie this line exists to prevent.
+		return "keys on the agent list · tab types here"
+	}
 	switch pv.mode() {
 	case input.ModeCommand:
 		return "HV COMMAND · press a key, ? lists them"
@@ -57,6 +62,10 @@ func (pv *paneView) helpEntries() []helpRow {
 		rows = append(rows, helpRow{Keys: d.keys, Desc: d.desc})
 	}
 	rows = append(rows, helpRow{Keys: "r / enter", Desc: "in an agent that exited: restart it"})
+	if pv.float {
+		rows = append(rows, helpRow{Desc: "in the overseer panel:"})
+		rows = append(rows, overseerPanelKeys(pv.keymap.Prefix.Pretty())...)
+	}
 	return rows
 }
 
@@ -70,6 +79,8 @@ func consoleHelpEntries() []helpRow {
 			rows = append(rows, helpRow{Keys: d.keys, Desc: d.desc})
 		}
 	}
+	rows = append(rows, helpRow{Desc: "in the overseer panel:"})
+	rows = append(rows, overseerPanelKeys(input.DefaultPrefix)...)
 	return rows
 }
 

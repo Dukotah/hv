@@ -173,6 +173,10 @@ type model struct {
 	projQuery    string
 	projIdx      int
 	projLoading  bool
+
+	// The overseer panel (overseer.go), and how to start an overseer for it.
+	ov            overseerPanel
+	startOverseer func(ctx context.Context, cols, rows int) (session.ID, error)
 }
 
 func newModel(opts Options) *model {
@@ -198,6 +202,8 @@ func newModel(opts Options) *model {
 		projectRoots: opts.ProjectRoots,
 		status:       opts.Notice,
 		lost:         opts.Lost,
+
+		startOverseer: opts.StartOverseer,
 	}
 	m.cfg, _ = config.LoadFile()
 	m.baseCommand = opts.PaneCommand
@@ -603,7 +609,20 @@ func (m *model) visible() []rank.Item {
 	return filterItems(m.items, m.filter)
 }
 
+// Update is the Console's one entry point. The overseer panel (overseer.go)
+// sees each message first, because while it has the keys a key press is the
+// overseer's and the Inbox must not act on it, and it is kept in step after
+// every message, because almost anything (a resize, a new session list, a
+// mode change) can move or reshape it.
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd, done := m.overseerUpdate(msg)
+	if !done {
+		_, cmd = m.update(msg)
+	}
+	return m, tea.Batch(cmd, m.overseerKeep())
+}
+
+func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -1037,6 +1056,16 @@ func (m *model) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.toggleAside(items, snoozeShort)
 	case actSnoozeLong:
 		return m, m.toggleAside(items, snoozeLong)
+
+	case actOverseer:
+		return m, m.toggleOverseer() // overseer.go
+	case actOverseerFocus:
+		if _, shown := m.overseerRect(); shown {
+			m.focusOverseer(true)
+		} else {
+			m.status = "the overseer panel is closed: ` opens it"
+		}
+		return m, nil
 
 	case actNew:
 		m.mode, m.prompt = modePrompt, ""

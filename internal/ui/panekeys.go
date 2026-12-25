@@ -203,6 +203,19 @@ func (pv *paneView) key(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 
 // act performs one resolved hv action.
 func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
+	if pv.float {
+		switch res.Action {
+		case input.ActSplitRight, input.ActSplitDown, input.ActGrid,
+			input.ActNextSession, input.ActPrevSession:
+			// The panel is for talking to the overseer. A split would start a
+			// second agent inside the overseer's own session, and the grid or
+			// another agent would swap the panel's content under the user; all
+			// of those belong to the full pane view, one enter away.
+			pv.status = "not in the overseer panel: open the overseer full screen (enter on its row) for that"
+			pv.scr.dirty = true
+			return paneStay, nil
+		}
+	}
 	switch res.Action {
 	case input.ActEnterCopy:
 		return paneStay, pv.enterScroll()

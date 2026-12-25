@@ -108,6 +108,9 @@ never touches sessions a person started, and `hv usage`. See the changelog.
   built).
 - Reserved keys per agent (#46), scrollback search (#48), a comparison page
   (#54).
+- Floating panes (#70). The overseer panel (`` ` `` in the Inbox) is the first
+  float, drawn by `internal/ui/float.go`; a float for any pane, over the tiled
+  layout and moved or resized with the mouse, is the rest.
 
 Every open task is on the
 [challenge board](https://github.com/Dukotah/hv/issues/57).

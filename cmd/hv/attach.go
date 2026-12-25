@@ -63,6 +63,8 @@ func attachTo(c *daemon.Client, id string) int {
 		Session:      session.ID(id),
 		Notice:       staleDaemonNotice,
 		Logger:       logger,
+
+		StartOverseer: consoleOverseer(c),
 	})
 	// The client is closed after the Console, not before: a Manager still
 	// draining its event pump needs the connection.

@@ -144,6 +144,16 @@ type paneView struct {
 	gridList   []session.Info // every session, in tab order
 	gridHidden int            // agents that did not fit
 	gridSig    string         // the tile sizes last reported to the Manager
+
+	// The overseer panel (overseer.go) is a second paneView drawn in a float
+	// over the Inbox. float marks it: it refuses the actions that would turn
+	// the overseer's session into something else (a split, the grid, another
+	// agent) and its `?` lists the panel's own keys. caption, when set,
+	// replaces the border label; blurred draws the border light and hides the
+	// cursor, because the keyboard is on the Inbox.
+	float   bool
+	caption string
+	blurred bool
 }
 
 func newPaneView(mgr session.Manager, client string) *paneView {
@@ -600,7 +610,7 @@ func (pv *paneView) buildSlots() bool {
 			// Hidden behind a zoom, per layout.Tree.Geometry.
 			continue
 		}
-		s := paneSlot{id: pi.ID, sid: pv.sid, name: pv.info.Name, outer: r, content: borderInset(r), info: pi}
+		s := paneSlot{id: pi.ID, sid: pv.sid, name: pv.info.Name, caption: pv.caption, outer: r, content: borderInset(r), info: pi}
 		if pv.mgr != nil {
 			s.be = pv.managerBackend(pi.ID)
 		}
@@ -810,7 +820,7 @@ func (pv *paneView) paintRegion(s paneSlot, reg pane.Region) {
 // cursor is merely blinking is still a quiet pane.
 func (pv *paneView) syncCursor() {
 	next := cursorOverlay{}
-	if s, ok := pv.slot(pv.focused()); ok && s.be != nil && !s.info.Exited {
+	if s, ok := pv.slot(pv.focused()); ok && s.be != nil && !s.info.Exited && !pv.blurred {
 		c := s.be.Cursor()
 		if !c.Hidden && !c.OffScreen {
 			x, y := s.content.X+c.X, s.content.Y+c.Y
@@ -839,7 +849,7 @@ func (pv *paneView) paintBorder(s paneSlot) {
 	if s.content == s.outer {
 		return // too small for a frame; the content got the whole rectangle
 	}
-	focused := s.id == pv.focused()
+	focused := s.id == pv.focused() && !pv.blurred
 	g := lightBox
 	st := pane.Style{Fg: pane.Indexed(8)}
 	if focused {

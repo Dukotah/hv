@@ -90,6 +90,8 @@ hv hooks install    # optional: Claude Code reports its exact state
 In the Console: `↑` `↓` and `enter` to open an agent, `o` to pick a project,
 `n` for a new agent (`tab` picks which CLI), `w` for the next agent waiting on
 you, `/` to filter, `a` for the grid, `,` for settings, `?` for every key.
+`` ` `` opens the overseer in a panel beside the list, so you can talk to it
+without leaving the list.
 Inside an agent every key goes to the agent except `ctrl+]`, hv's prefix;
 `alt+w` jumps to whichever agent is waiting on you, `alt+1`…`alt+9` jump
 between agents, `alt+g` shows the grid and `alt+0` goes back to the list.

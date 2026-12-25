@@ -19,6 +19,15 @@ from conventional-commit messages.
   alone it dies, and when the last holder is killed the agent ends with it, so
   a handoff cannot leave orphans. Windows CI runs this with real processes. The
   daemon side of the handoff is designed in the ADR, not built.
+- The overseer panel: `` ` `` in the Inbox floats the overseer's live pane over
+  the right of the list, so you can talk to it while the list stays on screen.
+  Keys and pastes go to it as in any pane (one prefix key, the multi-line paste
+  gate); `alt+0` or `ctrl+] w` gives the keys back to the list without closing
+  it, `tab` gives them to it again, and `` ` `` closes it. With no overseer it
+  offers to start one in the configured mode. It sizes the overseer to the panel
+  and gives the size back when it closes. With the panel closed, the Inbox
+  header marks an overseer that is waiting on you or has new output. The float
+  is the first step towards floating panes (#70).
 - `hv doctor [-json]`: one command for when something is off. It checks the
   daemon (reachable, same build as this `hv`, control socket or pipe private,
   stale socket), the config file (parses, unknown keys, bad values), Claude
