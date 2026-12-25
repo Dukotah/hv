@@ -104,14 +104,28 @@ between agents, `alt+g` shows the grid and `alt+0` goes back to the list.
 - **Agents outlive the window.** A daemon owns the terminals. Detach, close the
   window, lose the SSH connection; reattach later and the agent never noticed.
 - **Comes back after a reboot.** `hv restore` (or `R` in the Console) restarts
-  the agents that were running, in the same folders, continuing each
-  conversation where the agent CLI supports it. `hv restart` does the same for a deliberate daemon restart.
+  the agents that were running, in the same folders and the same split layout,
+  continuing each conversation where the agent CLI supports it, and names
+  anything it could not bring back. `hv restart` does the same for a deliberate
+  daemon restart; `hv upgrade` replaces the daemon without stopping any agent,
+  on Windows too.
 - **Tells you when you are needed.** A desktop notification when an agent starts
   waiting on you or finishes, even with hv closed (`"notify"` in the config:
   `off`, `bell`, `desktop`, `both`). Whoever has waited longest is listed first.
 - **An overseer, on a leash you choose.** `hv overseer` is an agent that watches
   the others, tells you what needs you and hands out work. Four modes set what it
   may do unasked, from `watch` to `auto`, and hv enforces them, not the prompt.
+- **Parallel agents, one repo.** `hv new -worktree` gives an agent its own git
+  worktree and branch, so several can work on one repository without editing
+  each other's files; `hv worktree rm` refuses to throw away unmerged work.
+- **A checked-in setup.** `hv up` starts the sessions, agents and layout an
+  `hv.json` in the repo describes, and starts only what is missing; `hv down`
+  stops only what it started.
+- **Set an agent aside.** `m` acknowledges a waiting agent and `z` snoozes it,
+  so the Inbox and the notifications only carry what still needs you.
+- **Search, record, replay.** `/` searches an agent's scrollback;
+  `hv record start` writes a pane to an asciicast file and `hv replay` plays it
+  back, with no other tool installed.
 - **Exited is not the end.** A dead agent says how it ended (`finished: exit 0`,
   `failed: exit 3`); press `r` on it to start it again in the same folder.
 - **Projects, not paths.** `hv open api` finds the repo, and either takes you to
@@ -137,7 +151,8 @@ and `enter` jumps to them. See [what works today](docs/HV.md#what-works-today-an
 hv is meant to be driven by agents as much as by people. `hv -json` prints the
 ranked inbox; `hv status`, `hv peek`, `hv send` and `hv wait` (all with
 `-json`) let a script or an orchestrating agent see what other agents are doing
-and talk to them, and `hv mcp` exposes the same as an MCP server. See
+and talk to them, `hv send -queue` holds a message until a busy agent is free,
+and `hv mcp` exposes the same as an MCP server. See
 [docs/AGENT-API.md](docs/AGENT-API.md).
 
 Agent-authored pull requests are welcome, and two shipped in v0.1.3. The
@@ -162,6 +177,9 @@ when something is broken. More in [docs/HV.md](docs/HV.md#troubleshooting).
   (generated; `hv help <command>` prints the same)
 - [docs/AGENT-API.md](docs/AGENT-API.md) — scripting hv and driving it from agents
 - [docs/AGENTS-SUPPORTED.md](docs/AGENTS-SUPPORTED.md) — which agent CLIs work, and how well
+- [docs/COMPARISON.md](docs/COMPARISON.md) — hv, tmux, Zellij and Windows Terminal, honestly
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — benchmarks, reference numbers and the CI regression gate
+- [docs/VERIFY.md](docs/VERIFY.md) — checking a release's signature, SBOM and provenance
 - [docs/ROADMAP.md](docs/ROADMAP.md) — done, next, ideas, non-goals
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) ·
   [SECURITY.md](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
@@ -172,9 +190,9 @@ Pre-1.0 and used daily on Windows and under WSL. Known gaps are listed in
 [docs/ROADMAP.md](docs/ROADMAP.md); the main ones today: Claude Code has the
 deepest integration (hooks, and it is the only agent exercised past its
 sign-in screen; the other nine are checked against their real CLIs up to that
-point), `hv upgrade` (reload the daemon without
-restarting agents) is Unix-only, and a killed daemon still kills its agents —
-`hv restore` brings them back, but not their in-flight work or scrollback.
+point), and a killed daemon still kills its agents — `hv restore` brings them
+back, but not their in-flight work or scrollback. A deliberate reload with
+`hv upgrade` keeps every agent running on Linux, macOS and Windows.
 
 ## Credits
 
