@@ -39,7 +39,13 @@ type scrollMsg struct {
 	sid   session.ID
 	pane  session.PaneID
 	lines []string
-	err   error
+	// rows are the same lines as cells, for search and highlighting; cols is
+	// the width they were taken at; searchable is how many of them a search
+	// may read (all of them, except an alt-screen frame).
+	rows       []pane.Row
+	cols       int
+	searchable int
+	err        error
 }
 
 type scrollView struct {
@@ -49,6 +55,11 @@ type scrollView struct {
 	cur     int // cursor line
 	sel     int // selection anchor, or -1
 	loading bool
+
+	rows       []pane.Row // lines as cells; see scrollMsg
+	cols       int
+	searchable int
+	find       *scrollFind // the search, once / or ? was pressed
 }
 
 // enterScroll opens copy mode on the focused pane and fetches its history.
@@ -80,11 +91,7 @@ func (pv *paneView) enterScroll() tea.Cmd {
 		if err != nil {
 			return scrollMsg{sid: sid, pane: p, err: err}
 		}
-		lines := append(pane.RowsText(snap.Scrollback), pane.RowsText(snap.Grid)...)
-		for len(lines) > 1 && lines[len(lines)-1] == "" {
-			lines = lines[:len(lines)-1]
-		}
-		return scrollMsg{sid: sid, pane: p, lines: lines}
+		return scrollFromSnapshot(sid, p, snap)
 	}
 }
 
@@ -102,6 +109,7 @@ func (pv *paneView) setScroll(msg scrollMsg) {
 	}
 	sv.loading = false
 	sv.lines = msg.lines
+	sv.rows, sv.cols, sv.searchable = msg.rows, msg.cols, msg.searchable
 	sv.cur = len(sv.lines) - 1
 	if sv.cur < 0 {
 		sv.cur = 0
@@ -174,6 +182,11 @@ func (pv *paneView) scrollAct(act input.Action) (paneAction, tea.Cmd) {
 		} else {
 			sv.sel = sv.cur
 		}
+	case input.ActSearchForward, input.ActSearchBackward:
+		sv.openFind(act == input.ActSearchBackward)
+	case input.ActSearchNext, input.ActSearchPrev:
+		sv.stepFind(act == input.ActSearchPrev, page)
+		return paneStay, nil
 	case input.ActCopySelection:
 		lo, hi := sv.cur, sv.cur
 		if sv.sel >= 0 {
@@ -234,15 +247,18 @@ func (pv *paneView) renderScroll() string {
 		lo, hi = min(sv.sel, sv.cur), max(sv.sel, sv.cur)
 	}
 	for i := sv.top; i < sv.top+page && i < len(sv.lines) && !sv.loading; i++ {
-		text := padRight(truncate(sv.lines[i], pv.w), pv.w)
+		base := styText
 		switch {
 		case i == sv.cur:
-			out = append(out, styScrollCur.Render(text))
+			base = styScrollCur
 		case i >= lo && i <= hi:
-			out = append(out, styScrollSel.Render(text))
-		default:
-			out = append(out, styText.Render(text))
+			base = styScrollSel
 		}
+		if row, ok := sv.foundRow(i, pv.w, base); ok {
+			out = append(out, row)
+			continue
+		}
+		out = append(out, base.Render(padRight(truncate(sv.lines[i], pv.w), pv.w)))
 	}
 	for len(out) < page {
 		out = append(out, "")
@@ -252,7 +268,14 @@ func (pv *paneView) renderScroll() string {
 	if sv.sel >= 0 {
 		left += fmt.Sprintf(" · %d selected", hi-lo+1)
 	}
-	right := "j/k move · space select · y copy · q back"
+	right := "j/k move · / search · space select · y copy · q back"
+	if f := sv.find; f != nil {
+		if f.editing {
+			left, right = f.prompt(), "enter search · ctrl+r regex · esc cancel"
+		} else if s := f.status(); s != "" {
+			left += " · " + s
+		}
+	}
 	status := left
 	if displayWidth(left)+displayWidth(right)+2 <= pv.w {
 		status = padRight(left, pv.w-displayWidth(right)) + right

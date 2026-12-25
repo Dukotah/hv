@@ -317,13 +317,16 @@ func printAgent(w io.Writer, a agentapi.Agent) {
 // hv peek
 // ---------------------------------------------------------------------------
 
-// runPeek implements `hv peek <name|id> [-lines N] [-scrollback N] [-json] [-ansi]`.
+// runPeek implements `hv peek <name|id> [-lines N] [-scrollback N] [-json] [-ansi]`
+// and `hv peek <name|id> -grep <pattern> [-regex] [-scrollback N] [-json]`.
 func runPeek(args []string) int {
 	fs := newFlagSet("peek")
 	lines := fs.Int("lines", 0, "print only the last N lines (0 = all)")
 	scroll := fs.Int("scrollback", 0, "also include up to N lines of history above the screen")
 	asJSON := fs.Bool("json", false, "print JSON (schema in docs/AGENT-API.md)")
 	ansi := fs.Bool("ansi", false, "keep colours and attributes as ANSI escape sequences")
+	grep := fs.String("grep", "", "print only the lines of the screen and its history that contain this `pattern` (smart case: any capital makes it exact)")
+	regex := fs.Bool("regex", false, "-grep's pattern is a regular expression (Go RE2 syntax), not literal text")
 	refs, code, done := parseOrExit(fs, args)
 	if done {
 		return code
@@ -336,6 +339,20 @@ func runPeek(args []string) int {
 		fmt.Fprintln(os.Stderr, "hv: -lines and -scrollback cannot be negative")
 		return exitUsage
 	}
+	if *regex && *grep == "" {
+		fmt.Fprintln(os.Stderr, "hv: -regex needs -grep")
+		return exitUsage
+	}
+	if *grep != "" {
+		if *ansi {
+			fmt.Fprintln(os.Stderr, "hv: -grep prints plain lines; it does not combine with -ansi")
+			return exitUsage
+		}
+		if _, err := agentapi.GrepQuery(*grep, *regex); err != nil {
+			fmt.Fprintf(os.Stderr, "hv: -grep: %v\n", err)
+			return exitUsage
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	api, release, err := openAPI(ctx)
@@ -343,13 +360,22 @@ func runPeek(args []string) int {
 	if err != nil {
 		return exitFor(noDaemon(err, "no agent "+refs[0]))
 	}
-	scr, err := api.Peek(ctx, refs[0], agentapi.PeekOptions{Scrollback: *scroll, Lines: *lines, ANSI: *ansi})
+	scr, err := api.Peek(ctx, refs[0], agentapi.PeekOptions{Scrollback: *scroll, Lines: *lines, ANSI: *ansi, Grep: *grep, Regex: *regex})
 	if err != nil {
 		return exitFor(err)
 	}
 	if *asJSON {
 		if err := writeJSON(os.Stdout, scr); err != nil {
 			return exitFor(err)
+		}
+		return exitOK
+	}
+	if scr.Grep != nil {
+		for _, l := range grepLines(scr.Grep) {
+			fmt.Println(l)
+		}
+		if scr.Grep.Capped {
+			fmt.Fprintf(os.Stderr, "hv: stopped at %d matches\n", agentapi.GrepMax)
 		}
 		return exitOK
 	}
@@ -361,6 +387,21 @@ func runPeek(args []string) int {
 		fmt.Println(l)
 	}
 	return exitOK
+}
+
+// grepLines is the text form of a search: each matching line once, oldest
+// first, as grep prints them.
+func grepLines(g *agentapi.Grep) []string {
+	out := make([]string, 0, len(g.Matches))
+	last := 0
+	for i, m := range g.Matches {
+		if i > 0 && m.Line == last {
+			continue
+		}
+		out = append(out, m.Text)
+		last = m.Line
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------

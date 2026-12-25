@@ -32,6 +32,50 @@ type Screen struct {
 	// ANSI is the same rows with their colours and attributes as SGR escape
 	// sequences, only when asked for (-ansi).
 	ANSI []string `json:"ansi,omitempty"`
+	// Grep is the result of a search, only when one was asked for (-grep).
+	Grep *Grep `json:"grep,omitempty"`
+}
+
+// Grep is a search over an agent's screen and history.
+type Grep struct {
+	Pattern string `json:"pattern"`
+	Regex   bool   `json:"regex"`
+	// Searched is how many lines were read: history then the screen.
+	Searched int         `json:"searched"`
+	Matches  []GrepMatch `json:"matches"`
+	// Capped is true when the search stopped at [GrepMax] matches.
+	Capped bool `json:"capped,omitempty"`
+}
+
+// GrepMatch is one hit. Lines are numbered from the top row of the visible
+// screen: 0 is that row, 1 the next, and -1 the line of history just above the
+// screen, so a number means the same line however much history was read.
+// Columns are cells (a wide character is two), EndCol exclusive; EndLine is
+// past Line only for a match across a soft wrap. Text is the whole line the
+// match starts on.
+type GrepMatch struct {
+	Line    int    `json:"line"`
+	Col     int    `json:"col"`
+	EndLine int    `json:"endLine"`
+	EndCol  int    `json:"endCol"`
+	Text    string `json:"text"`
+}
+
+// GrepHistory is how much history a search reads when the caller does not say:
+// the same 10,000 lines copy mode reads.
+const GrepHistory = 10000
+
+// GrepMax caps the matches one search returns.
+const GrepMax = 1000
+
+// GrepQuery is the search a pattern makes, checked: smart case (any upper-case
+// letter makes it exact), literal unless regex.
+func GrepQuery(pattern string, regex bool) (pane.Query, error) {
+	q := pane.Query{Pattern: pattern, Regex: regex, Max: GrepMax + 1}
+	if _, err := pane.NewMatcher(q); err != nil {
+		return q, err
+	}
+	return q, nil
 }
 
 // Cursor is a cell position.
@@ -57,12 +101,29 @@ type PeekOptions struct {
 	Lines int
 	// ANSI also renders the rows with their styles.
 	ANSI bool
+	// Grep searches the screen and the history above it (Scrollback lines of
+	// it, or [GrepHistory] when Scrollback is 0) and returns the matches in
+	// [Screen].Grep. Lines does not narrow the search. The alternate screen is
+	// never searched. Regex makes Grep a regular expression.
+	Grep  string
+	Regex bool
 }
 
 // Peek reads an agent's screen without attaching to it. It changes nothing:
 // it is one session.list and one snapshot.fetch.
 func (a *API) Peek(ctx context.Context, ref string, o PeekOptions) (Screen, error) {
-	r, err := a.readRef(ctx, ref, o.Scrollback)
+	var q pane.Query
+	fetch := o.Scrollback
+	if o.Grep != "" {
+		var err error
+		if q, err = GrepQuery(o.Grep, o.Regex); err != nil {
+			return Screen{}, fmt.Errorf("grep: %w", err)
+		}
+		if fetch == 0 {
+			fetch = GrepHistory
+		}
+	}
+	r, err := a.readRef(ctx, ref, fetch)
 	if err != nil {
 		return Screen{}, err
 	}
@@ -73,6 +134,10 @@ func (a *API) Peek(ctx context.Context, ref string, o PeekOptions) (Screen, erro
 	s := r.snap
 	out.Cols, out.Rows, out.AltScreen = s.Cols, s.Rows, s.AltScreen
 	out.Cursor = Cursor{X: s.Cursor.X, Y: s.Cursor.Y, Visible: !s.Cursor.Hidden}
+
+	if o.Grep != "" {
+		out.Grep = grepSnapshot(s, s.Grid[:len(r.lines)], q, fetch)
+	}
 
 	var sbRows []pane.Row
 	if o.Scrollback > 0 && len(s.Scrollback) > 0 {
@@ -113,6 +178,41 @@ func (a *API) Peek(ctx context.Context, ref string, o PeekOptions) (Screen, erro
 		}
 	}
 	return out, nil
+}
+
+// grepSnapshot searches up to history lines of s's scrollback, then grid.
+func grepSnapshot(s *pane.Snapshot, grid []pane.Row, q pane.Query, history int) *Grep {
+	sb := s.Scrollback
+	if len(sb) > history {
+		sb = sb[len(sb)-history:]
+	}
+	if s.AltScreen {
+		// An alt-screen frame is a program's redraw, not history.
+		grid = nil
+	}
+	g := &Grep{Pattern: q.Pattern, Regex: q.Regex, Searched: len(sb) + len(grid), Matches: []GrepMatch{}}
+	m, err := pane.NewMatcher(q)
+	if err != nil {
+		return g
+	}
+	hits := m.Search(sb, s.Cols, -len(sb), nil)
+	hits = m.Search(grid, s.Cols, 0, hits)
+	if len(hits) > GrepMax {
+		hits, g.Capped = hits[:GrepMax], true
+	}
+	for _, h := range hits {
+		var row pane.Row
+		if h.Line < 0 {
+			row = sb[len(sb)+h.Line]
+		} else {
+			row = grid[h.Line]
+		}
+		g.Matches = append(g.Matches, GrepMatch{
+			Line: h.Line, Col: h.Col, EndLine: h.EndLine, EndCol: h.EndCol,
+			Text: rowsText([]pane.Row{row}, s.Cols)[0],
+		})
+	}
+	return g
 }
 
 // ScreenText renders a snapshot's visible grid as plain text, one string per

@@ -149,7 +149,6 @@ Not committed to; open an issue to discuss before building one.
 - Bulk actions on a filtered set, with the count spelled out before confirming.
 - Sort and group by project, by agent, by age.
 - Per-session history: how long it sat blocked, how often it needed input.
-- Scrollback search, as an optional backend interface.
 - State from an agent's own transcript, only with the harness `Verify` fields
   enforced so one agent's state is never attributed to another.
 - A configurable keymap and paste/clipboard caps — after the defaults are right.

@@ -436,10 +436,18 @@ and exits 0. -json is the schema in docs/AGENT-API.md.`,
 			Name: "peek", Section: secScript, Run: runPeek,
 			Args:    "[flags] <name|id>",
 			Summary: "print what is on an agent's screen",
+			Long: `Print the agent's visible screen, and with -scrollback N the history above it.
+-grep prints only the lines of the screen and its history (-scrollback N lines,
+10,000 when not given) that contain the pattern, each once, oldest first:
+literal text unless -regex, smart case (any capital letter makes it exact). The
+alternate screen is never searched. No match is not an error: it exits 0 and
+prints nothing.`,
 			Examples: []string{
 				"hv peek api",
 				"hv peek api -lines 20",
 				"hv peek -json -scrollback 200 api",
+				"hv peek api -grep 'error'",
+				"hv peek -json -regex -grep 'exit code [0-9]+' api",
 			},
 			Exit: []exitDoc{
 				{exitNotFound, "no such agent, an ambiguous name, or no daemon running"},

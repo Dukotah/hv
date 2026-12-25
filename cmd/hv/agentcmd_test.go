@@ -95,11 +95,30 @@ func TestUsageCommandsNeedArgs(t *testing.T) {
 	if got := runPeek(nil); got != exitUsage {
 		t.Errorf("peek with no agent = %d, want %d", got, exitUsage)
 	}
+	// -grep's pattern is checked before any daemon is dialled.
+	for _, args := range [][]string{
+		{"api", "-regex"},
+		{"api", "-grep", "(", "-regex"},
+		{"api", "-grep", "x", "-ansi"},
+	} {
+		if got := runPeek(args); got != exitUsage {
+			t.Errorf("peek %q = %d, want %d", args, got, exitUsage)
+		}
+	}
 	if got := runSend([]string{"only-an-agent"}); got != exitUsage {
 		t.Errorf("send with no text = %d, want %d", got, exitUsage)
 	}
 	if got := runWait([]string{"-for", "finished"}); got != exitUsage {
 		t.Errorf("wait with an unknown condition = %d, want %d", got, exitUsage)
+	}
+}
+
+func TestGrepLinesPrintsEachLineOnce(t *testing.T) {
+	g := &agentapi.Grep{Matches: []agentapi.GrepMatch{
+		{Line: -2, Text: "a x x"}, {Line: -2, Col: 4, Text: "a x x"}, {Line: 0, Text: "x"},
+	}}
+	if got := grepLines(g); len(got) != 2 || got[0] != "a x x" || got[1] != "x" {
+		t.Fatalf("grepLines = %q", got)
 	}
 }
 

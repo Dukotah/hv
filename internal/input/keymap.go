@@ -136,6 +136,11 @@ const (
 	ActSelectStart    Action = "select.start"
 	ActCopySelection  Action = "select.copy"
 	ActPasteClipboard Action = "clipboard.paste"
+
+	ActSearchForward  Action = "search.forward"
+	ActSearchBackward Action = "search.backward"
+	ActSearchNext     Action = "search.next"
+	ActSearchPrev     Action = "search.prev"
 )
 
 // After is what happens to the mode once a binding fires.
@@ -249,6 +254,10 @@ func DefaultBindings() []Binding {
 		{Keys: []string{"pgdown", "ctrl+f"}, Modes: InCopy, Act: ActScrollPageDown, Desc: "down a page"},
 		{Keys: []string{"g", "home"}, Modes: InCopy, Act: ActScrollTop, Desc: "oldest line"},
 		{Keys: []string{"G", "end"}, Modes: InCopy, Act: ActScrollBottom, Desc: "newest line"},
+		{Keys: []string{"/"}, Modes: InCopy, Act: ActSearchForward, Desc: "search towards the newest line"},
+		{Keys: []string{"?"}, Modes: InCopy, Act: ActSearchBackward, Desc: "search towards the oldest line"},
+		{Keys: []string{"n"}, Modes: InCopy, Act: ActSearchNext, Desc: "next match, the way the search went"},
+		{Keys: []string{"N"}, Modes: InCopy, Act: ActSearchPrev, Desc: "previous match"},
 		{Keys: []string{"space", "v"}, Modes: InCopy, Act: ActSelectStart, Desc: "start selecting"},
 		{Keys: []string{"y", "enter"}, Modes: InCopy, Act: ActCopySelection, After: AfterExit, Desc: "copy the selection and leave"},
 		{Keys: []string{"esc", "q"}, Modes: InCopy, Act: ActCancel, After: AfterExit, Desc: "back to the pane"},

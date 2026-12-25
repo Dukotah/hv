@@ -632,6 +632,10 @@ Copy mode stays put between keys, because scrolling is repetitive:
 | `pgdown` / `ctrl+f` | down a page |
 | `g` / `home` | oldest line |
 | `G` / `end` | newest line |
+| `/` | search towards the newest line |
+| `?` | search towards the oldest line |
+| `n` | next match, the way the search went |
+| `N` | previous match |
 | `space` / `v` | start selecting |
 | `y` / `enter` | copy the selection and leave |
 | `esc` / `q` | back to the pane |
@@ -641,6 +645,18 @@ under the cursor while the agent keeps working. The mouse wheel opens it too.
 An agent that draws on the terminal's alternate screen (Claude Code does)
 leaves no history behind it: copy mode then holds only the screen you see, and
 the wheel goes to the agent, which scrolls its own transcript.
+`/` and `?` open a search prompt on the status row; enter runs it over the same
+frozen copy, history and screen together. The search is literal text, and the
+case is smart: no capital letter matches either case, any capital matches
+exactly. `ctrl+r` in the prompt switches to a regular expression (Go RE2
+syntax), `backspace` on an empty prompt or `esc` closes it, and enter on an
+empty prompt repeats the last search. Every match on screen is underlined; the
+current one is also bold on amber, sits on the cursor line, and is scrolled
+into view. `n` and `N` wrap at either end and the status row says so. A word
+the terminal soft-wrapped is found across the wrap when the backend recorded
+the wrap, and wide (CJK, emoji) characters count as two columns. An
+alternate-screen frame is shown but never searched. Scripts get the same search
+from `hv peek <agent> -grep <pattern>` ([AGENT-API.md](AGENT-API.md)).
 `y` puts the selection (or the cursor's line) on the system clipboard. To paste
 into an agent, use your terminal's own paste: it arrives as one bracketed paste
 and passes the same safety gate.

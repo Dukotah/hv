@@ -119,11 +119,14 @@ func init() {
 			Title: "Read an agent's screen",
 			Description: "Read what is on an agent's terminal screen right now, as plain text, without disturbing it. Use it to see " +
 				"what a blocked agent is asking (a permission prompt, a question) or what a finished agent reported. When a " +
-				"prompt is recognised, its kind, text and numbered options are returned too. Read-only.",
+				"prompt is recognised, its kind, text and numbered options are returned too. With grep, returns only the lines of the " +
+				"screen and its history that match, numbered from the top of the screen (negative numbers are history). Read-only.",
 			InputSchema: obj(map[string]any{
 				"agent":      agentProp,
 				"lines":      map[string]any{"type": "integer", "minimum": 0, "description": "Return only the last N lines (0 or omitted: the whole screen)."},
-				"scrollback": map[string]any{"type": "integer", "minimum": 0, "description": "Also include up to N lines of history above the screen."},
+				"scrollback": map[string]any{"type": "integer", "minimum": 0, "description": "Also include up to N lines of history above the screen. With grep: how much history to search (default 10000)."},
+				"grep":       map[string]any{"type": "string", "description": "Search the screen and its history for this text instead of returning the screen. Smart case: any capital letter makes it exact."},
+				"regex":      map[string]any{"type": "boolean", "description": "grep is a regular expression (Go RE2 syntax), not literal text."},
 			}, "agent"),
 			Annotations: annotations("Read an agent's screen", true, false, true),
 			run:         runPeek,
@@ -390,6 +393,8 @@ func runPeek(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		Agent      string `json:"agent"`
 		Lines      int    `json:"lines"`
 		Scrollback int    `json:"scrollback"`
+		Grep       string `json:"grep"`
+		Regex      bool   `json:"regex"`
 	}
 	if err := decode(args, &a); err != nil {
 		return errorResult(err)
@@ -397,12 +402,20 @@ func runPeek(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 	if a.Lines < 0 || a.Scrollback < 0 {
 		return errorResult(errors.New("lines and scrollback cannot be negative"))
 	}
+	if a.Regex && a.Grep == "" {
+		return errorResult(errors.New("regex needs grep"))
+	}
+	if a.Grep != "" {
+		if _, err := agentapi.GrepQuery(a.Grep, a.Regex); err != nil {
+			return errorResult(fmt.Errorf("grep: %w", err))
+		}
+	}
 	api, release, err := s.open(ctx, false)
 	defer release()
 	if err != nil {
 		return errorResult(err)
 	}
-	scr, err := api.Peek(ctx, a.Agent, agentapi.PeekOptions{Lines: a.Lines, Scrollback: a.Scrollback})
+	scr, err := api.Peek(ctx, a.Agent, agentapi.PeekOptions{Lines: a.Lines, Scrollback: a.Scrollback, Grep: a.Grep, Regex: a.Regex})
 	if err != nil {
 		return errorResult(err)
 	}
@@ -413,6 +426,17 @@ func runPeek(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		for _, o := range scr.Prompt.Options {
 			fmt.Fprintf(&b, "  %d. %s\n", o.Number, o.Label)
 		}
+	}
+	if g := scr.Grep; g != nil {
+		fmt.Fprintf(&b, "%d match(es) for %q in %d lines (line 0 is the top of the screen; negative is history)", len(g.Matches), g.Pattern, g.Searched)
+		if g.Capped {
+			fmt.Fprintf(&b, "; stopped at %d", agentapi.GrepMax)
+		}
+		b.WriteString("\n")
+		for _, m := range g.Matches {
+			fmt.Fprintf(&b, "%d: %s\n", m.Line, m.Text)
+		}
+		return toolResult{Content: []content{{Type: "text", Text: b.String()}}, StructuredContent: scr}
 	}
 	b.WriteString("----- screen -----\n")
 	for _, l := range append(append([]string{}, scr.Scrollback...), scr.Lines...) {

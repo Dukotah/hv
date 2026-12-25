@@ -12,11 +12,11 @@ package pane
 //       keymap table; fixing the names here would have forced 2d to translate.
 //     - Reflow on [PaneBackend.Resize]. 2b states and tests the policy; the
 //       interface only promises the resize is not dropped.
-//     - Scrollback search and selection. Phase 5. If search lands, it is a new
-//       optional interface a backend may also implement, not a method added to
-//       [PaneBackend] — libghostty has Search and x/vt does not, and widening
-//       the required surface to the union of both backends is how this seam
-//       would rot.
+//     - Scrollback selection. Phase 5. Search landed (#48) the way this note
+//       asked: [Searcher] is a separate optional interface a backend may also
+//       implement, not a method added to [PaneBackend] — libghostty has Search
+//       and x/vt does not, and widening the required surface to the union of
+//       both backends is how this seam would rot. Selection must follow suit.
 //     - Kitty graphics. ADR-001 makes it a non-goal; there is no [Cell] field
 //       for an image placement and adding one is a version bump, not a patch.
 //
