@@ -1,0 +1,14 @@
+hv worktree ls — list the worktrees hv made in this repository
+
+Usage:
+  hv worktree ls [-dir d] [-json]
+
+For each worktree hv made in the repository: its branch, the agents working
+in it, and what removing it would lose (uncommitted changes, commits no other
+branch has).
+
+Flags:
+  -dir string
+      the repository (default: the current directory's)
+  -json
+      print JSON

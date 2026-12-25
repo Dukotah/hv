@@ -1,0 +1,24 @@
+hv worktree rm — remove a worktree hv made (refuses to lose work)
+
+Usage:
+  hv worktree rm [-force] [-dir d] <name>...
+
+Remove each named worktree. It refuses while an agent works in it, and on
+uncommitted changes or commits that no other branch has, unless -force. With
+-force the changes are lost; the branch is kept, so its commits are not.
+
+Flags:
+  -dir string
+      the repository (default: the current directory's)
+  -force
+      remove even with uncommitted changes (lost) or commits on no other branch
+      (the branch is kept)
+
+Examples:
+  hv worktree rm fix-login
+
+Exit codes:
+  0  success
+  3  no worktree of that name
+  4  an agent works in it, or removing it would lose work; nothing was removed
+  (the codes every command shares: docs/CLI.md)

@@ -1,0 +1,46 @@
+hv send — type into an agent that is idle, and submit
+
+Usage:
+  hv send [flags] <name|id> [--] <text...>
+  hv send [flags] <name|id> -
+  hv send -option <label> <name|id>
+
+Type the text into the agent's input and press its submit key, only when the
+agent is at rest: idle, its input box empty, no menu on the screen. Otherwise
+nothing is typed and it exits 4. - reads the text from stdin (at most 1 MiB);
+-- ends the flags, so the text may start with -. -queue holds the text for the
+daemon to deliver once the agent is at rest. -option answers the menu on the
+screen by the exact label of one of its options. It never retries: exit 1 with
+"may have reached the agent" means check with hv peek before sending again.
+The rules are in docs/AGENT-API.md.
+
+Flags:
+  -confirm duration
+      after submitting, wait up to this long to see the agent start working (0 =
+      do not wait) (default 3s)
+  -force
+      type even if the agent is not at rest (working, on a prompt, unidentified)
+  -json
+      print JSON (schema in docs/AGENT-API.md)
+  -no-submit
+      paste the text but do not press the submit key
+  -option label
+      answer the menu on the agent's screen with the option of this exact label
+      (for example a folder-trust dialog); no text is typed
+  -queue
+      if the agent is not at rest, hold the text and let the daemon deliver it
+      once, when it is
+
+Examples:
+  hv send api "run the tests"
+  git diff | hv send api -
+  hv send -queue api "now open a PR"
+  hv send -option "Yes, I trust this folder" api
+
+Exit codes:
+  0  success
+  1  the write failed, perhaps part-way
+  2  missing text, or text with control characters
+  3  no such agent, an ambiguous name, or no daemon running
+  4  the agent is not at rest, or the menu has no such option; nothing was typed
+  (the codes every command shares: docs/CLI.md)

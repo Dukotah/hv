@@ -15,7 +15,7 @@ import (
 func runRestore(args []string) int {
 	fs := newFlagSet("restore")
 	forget := fs.Bool("forget", false, "drop the list instead of bringing the agents back")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 

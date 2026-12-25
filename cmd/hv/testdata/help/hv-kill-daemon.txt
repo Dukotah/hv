@@ -1,0 +1,17 @@
+hv kill-daemon — stop the daemon (refuses while agents are running)
+
+Usage:
+  hv kill-daemon [-f]
+
+Stop the daemon. It refuses while any session is alive unless -f, which kills
+their panes and keeps the list for `hv restore`. With no daemon it says so and
+exits 0.
+
+Flags:
+  -f
+      stop even with sessions still alive (kills their panes)
+
+Exit codes:
+  0  success
+  1  the daemon refused (sessions alive, no -f) or could not be reached
+  (the codes every command shares: docs/CLI.md)

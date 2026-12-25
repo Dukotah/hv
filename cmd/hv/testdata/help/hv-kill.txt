@@ -1,0 +1,21 @@
+hv kill — stop an agent and its panes
+
+Usage:
+  hv kill [-f] <name|id>...
+
+End each named session and its panes. There is no flag to kill every
+session: killing one stops a live agent mid-task. An agent's worktree is kept,
+and kill says how to remove it.
+
+Flags:
+  -f
+      kill panes that do not exit on request
+
+Examples:
+  hv kill api
+  hv kill -f api web
+
+Exit codes:
+  0  success
+  1  no daemon, or any one of the sessions could not be found or killed
+  (the codes every command shares: docs/CLI.md)

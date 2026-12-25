@@ -1,0 +1,19 @@
+hv doctor — check everything hv depends on and say how to fix it
+
+Usage:
+  hv doctor [-json]
+
+Check the daemon (reachable, the same build, its control channel private),
+the config file, Claude Code's hooks, the agent CLIs on PATH, the cache
+directory, keep-awake, the terminal, WSL, notifications and the restore list,
+and print each as ✓, ! or ✗ with the command that fixes it. It only looks: it
+never starts, stops or upgrades a daemon and never edits a setting.
+
+Flags:
+  -json
+      print the report as JSON
+
+Exit codes:
+  0  success
+  1  a check failed (✗)
+  (the codes every command shares: docs/CLI.md)

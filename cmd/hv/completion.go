@@ -7,14 +7,9 @@ import (
 )
 
 // completionSubcommands are the words completed in first position: every
-// subcommand main() dispatches (aliases like -v aside) plus "completion"
-// itself. TestCompletionScriptsMatchMain keeps this tied to main.go's switch,
-// so a new subcommand cannot be forgotten here.
-var completionSubcommands = []string{
-	"ack", "agent-hook", "attach", "completion", "config", "daemon", "doctor", "help",
-	"hooks", "keep-awake", "kill", "kill-daemon", "ls", "mcp", "new",
-	"open", "overseer", "overseer-gate", "peek", "queue", "restore", "restart", "send", "snooze", "status", "unsnooze", "upgrade", "usage",
-	"version", "wait", "worktree",
+// command in commands.go that is not hidden (aliases like -v aside).
+func completionSubcommands() []string {
+	return topWords()
 }
 
 // completionAgentCommands are the subcommands whose first argument is an agent
@@ -27,16 +22,17 @@ var completionShells = []string{"powershell", "bash", "zsh", "fish"}
 // runCompletion implements `hv completion <shell>`.
 func runCompletion(args []string) int {
 	fs := newFlagSet("completion")
-	if code, done := parseFlags(fs, args); done {
+	pos, code, done := parseOrExit(fs, args)
+	if done {
 		return code
 	}
-	if fs.NArg() != 1 {
+	if len(pos) != 1 {
 		fmt.Fprintf(os.Stderr, "hv: completion needs a shell: %s\n", strings.Join(completionShells, ", "))
 		return 2
 	}
-	script, ok := completionScript(fs.Arg(0))
+	script, ok := completionScript(pos[0])
 	if !ok {
-		fmt.Fprintf(os.Stderr, "hv: no completion script for %q: %s\n", fs.Arg(0), strings.Join(completionShells, ", "))
+		fmt.Fprintf(os.Stderr, "hv: no completion script for %q: %s\n", pos[0], strings.Join(completionShells, ", "))
 		return 2
 	}
 	fmt.Print(script)
@@ -49,14 +45,15 @@ func runCompletion(args []string) int {
 func completionScript(shell string) (string, bool) {
 	switch shell {
 	case "bash":
-		return fmt.Sprintf(bashCompletion, strings.Join(completionSubcommands, " "), strings.Join(completionAgentCommands, "|")), true
+		return fmt.Sprintf(bashCompletion, strings.Join(completionSubcommands(), " "), strings.Join(completionAgentCommands, "|")), true
 	case "zsh":
-		return fmt.Sprintf(zshCompletion, strings.Join(completionSubcommands, " "), strings.Join(completionAgentCommands, "|")), true
+		return fmt.Sprintf(zshCompletion, strings.Join(completionSubcommands(), " "), strings.Join(completionAgentCommands, "|")), true
 	case "fish":
-		return fmt.Sprintf(fishCompletion, strings.Join(completionSubcommands, " "), strings.Join(completionAgentCommands, " ")), true
+		return fmt.Sprintf(fishCompletion, strings.Join(completionSubcommands(), " "), strings.Join(completionAgentCommands, " ")), true
 	case "powershell":
-		quoted := make([]string, len(completionSubcommands))
-		for i, c := range completionSubcommands {
+		words := completionSubcommands()
+		quoted := make([]string, len(words))
+		for i, c := range words {
 			quoted[i] = "'" + c + "'"
 		}
 		agents := make([]string, len(completionAgentCommands))

@@ -1,0 +1,20 @@
+hv unsnooze — put an agent that is set aside back in the list
+
+Usage:
+  hv unsnooze <agent> | -all
+
+Undo `hv ack` or `hv snooze`; Z in the Console does the same. With no agent,
+list every agent that is set aside.
+
+Flags:
+  -all
+      put back every agent that is set aside
+
+Examples:
+  hv unsnooze api
+  hv unsnooze -all
+
+Exit codes:
+  0  success
+  1  no such agent, or it is not set aside
+  (the codes every command shares: docs/CLI.md)

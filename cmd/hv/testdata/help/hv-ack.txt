@@ -1,0 +1,16 @@
+hv ack — set a waiting agent aside until its state changes
+
+Usage:
+  hv ack <agent>
+
+Move an agent out of the needs-you list until its state changes; m in the
+Console does the same. <agent> is an id from `hv -json` (or a unique start of
+one, like pid:1234), a name, or an hv session. Never starts a daemon.
+
+Examples:
+  hv ack api
+
+Exit codes:
+  0  success
+  1  no such agent, or the mark could not be saved
+  (the codes every command shares: docs/CLI.md)

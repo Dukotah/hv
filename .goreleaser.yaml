@@ -13,6 +13,10 @@ before:
   hooks:
     - go mod tidy -diff
     - go mod verify
+    # hv(1) and hv-<command>(1), from the same table as `hv help` and
+    # docs/CLI.md (cmd/hv/commands.go). Written to man/, which .gitignore
+    # keeps out of the tree; the archives carry them (files: below).
+    - go run ./cmd/hv gen-docs -md= -man man -version {{ .Version }}
 
 builds:
   - id: hv
@@ -72,6 +76,12 @@ archives:
       - README.md
       - CHANGELOG.md
       - docs/HV.md
+      - docs/CLI.md
+      # Man pages, at man/hv.1 and man/hv-<command>.1. scripts/install.sh
+      # unpacks only the hv binary and install.ps1 copies only the .exe files,
+      # so neither installs them; `man -l man/hv.1` reads one in place, or copy
+      # man/*.1 into a man1 directory on MANPATH.
+      - man/*.1
 
 checksum:
   name_template: checksums.txt

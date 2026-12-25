@@ -1,0 +1,42 @@
+hv new — start an agent here and open it
+
+Usage:
+  hv new [flags] [-- command...]
+
+Start a session in the daemon and attach to it, starting the daemon if none
+is running. With no command it runs the configured agent (`hv config` lists
+them). Flags go before the command; everything after the first argument that is
+not a flag is the command to run.
+
+-worktree starts the agent in a new git worktree of this repository, on a new
+branch hv/<name>, so several agents can work on one repository without editing
+each other's files. An existing branch or worktree of that name is refused
+unless -reuse.
+
+Flags:
+  -agent string
+      agent to run: claude, codex, gemini, ... (default: the configured one; hv
+      config lists them)
+  -cols int
+      initial width (default: this terminal's)
+  -d
+      create the session but do not attach
+  -dir string
+      working directory for the first pane (default: cwd)
+  -name string
+      session name (default: the directory's base name)
+  -reuse
+      with -worktree: use the hv worktree or hv/<name> branch that already
+      exists instead of refusing
+  -rows int
+      initial height (default: this terminal's)
+  -worktree
+      start in a new git worktree of this repository, on branch hv/<name>
+      (-worktree, or -worktree NAME)
+
+Examples:
+  hv new
+  hv new -name api -dir ~/src/api
+  hv new -agent codex
+  hv new -worktree fix-login
+  hv new -d -- bash -l

@@ -1,0 +1,9 @@
+hv ls — list the agents hv is running
+
+Usage:
+  hv ls
+
+List the daemon's sessions with a STATUS column: running, or how the agent
+ended (finished: exit 0, failed: exit 3, failed: signal: killed). It never
+starts a daemon: asking what runs must not change what runs. With no daemon it
+prints "no hv daemon running" and exits 0.

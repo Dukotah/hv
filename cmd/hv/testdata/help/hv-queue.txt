@@ -1,0 +1,21 @@
+hv queue — messages held by send -queue until an agent is at rest
+
+Usage:
+  hv queue [-json] [name|id...]
+
+List the messages `hv send -queue` holds, per agent, and what became of the
+last few: delivered, cancelled, undelivered, abandoned or failed.
+
+Commands:
+  cancel  take back a held message
+
+Flags:
+  -json
+      print JSON (schema in docs/AGENT-API.md)
+
+Exit codes:
+  0  success
+  3  a named agent does not exist, or no daemon is running
+  (the codes every command shares: docs/CLI.md)
+
+Run 'hv help queue <command>' for one of them.

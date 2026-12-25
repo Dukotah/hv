@@ -159,22 +159,6 @@ type worktreeDoc struct {
 	Agents       []string `json:"agents"`
 }
 
-// runWorktree implements `hv worktree ls|rm`.
-func runWorktree(args []string) int {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		fmt.Fprintln(os.Stderr, "hv: worktree needs a subcommand: ls, or rm <name>")
-		return exitUsage
-	}
-	switch args[0] {
-	case "ls", "list":
-		return runWorktreeLs(args[1:], os.Stdout)
-	case "rm", "remove":
-		return runWorktreeRm(args[1:], os.Stdout)
-	}
-	fmt.Fprintf(os.Stderr, "hv: unknown worktree subcommand %q (want ls or rm)\n", args[0])
-	return exitUsage
-}
-
 func worktreeRepoDir(flagDir string) string {
 	if flagDir != "" {
 		return flagDir
@@ -187,7 +171,7 @@ func runWorktreeLs(args []string, w io.Writer) int {
 	fs := newFlagSet("worktree ls")
 	dir := fs.String("dir", "", "the repository (default: the current directory's)")
 	asJSON := fs.Bool("json", false, "print JSON")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

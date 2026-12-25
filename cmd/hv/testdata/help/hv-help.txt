@@ -1,0 +1,17 @@
+hv help — this list, or one command's usage, flags and exit codes
+
+Usage:
+  hv help [command]
+
+hv help <command> prints the same text as hv <command> -h and
+hv <command> --help.
+
+Examples:
+  hv help
+  hv help send
+  hv help worktree rm
+
+Exit codes:
+  0  success
+  2  no such command
+  (the codes every command shares: docs/CLI.md)

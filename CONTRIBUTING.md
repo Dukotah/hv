@@ -135,6 +135,38 @@ Read a few files near the code you are changing first; the style is consistent.
 - **docs/HV.md mirrors the keymap.** If you change a binding, change the table
   in the same commit (`TestDocsKeyTableMatchesTheKeymap` checks the Inbox one).
 
+## Adding a command
+
+Every subcommand is an entry in `cmd/hv/commands.go`. main dispatches only
+what is there, and `hv help`, `hv <command> -h`, the shell completion,
+[docs/CLI.md](docs/CLI.md) and the man pages are all made from it, so a command
+cannot be added without its help, and its help cannot be missing from the
+reference.
+
+1. Write `runThing(args []string) int`. Make its flag set with
+   `newFlagSet("thing")` (the name is how its help is found; a subcommand's is
+   `"group thing"`) and parse with `parseOrExit` (flags anywhere among the
+   arguments), `parseNoArgs` (it takes no arguments) or `parseFlags` (flags
+   stop at the first argument, as in `hv new`). Those give `-h`, `--help` and
+   the "did you mean" errors; do not call `fs.Parse` yourself. Return the exit
+   codes in `agentcmd.go` (`exitOK`, `exitUsage`, ...).
+2. Add an entry to `commands` in `commands.go`: `Name`, `Args` (the usage line
+   after the name), `Summary` (a short phrase in lower case, no full stop),
+   `Long`, `Examples`, `Exit` (only the codes that mean something more than
+   the shared table), `Section` and `Run`. A subcommand goes in its parent's
+   `Subs`. A command other programs invoke is `Hidden`.
+3. Regenerate the reference and the help goldens, and commit both:
+
+   ```sh
+   go run ./cmd/hv gen-docs
+   go test ./cmd/hv -run 'TestHelpGolden|TestCLIReference' -update
+   ```
+
+`TestEveryCommandHasHelp` fails on an entry without a summary, a flag without
+usage text, or a command whose `-h` does not reach its help; `TestHelpGolden`
+and CI's `docs/CLI.md is current` step fail until the regenerated files are
+committed.
+
 ## Commits and pull requests
 
 - [Conventional commits](https://www.conventionalcommits.org/):
@@ -151,6 +183,8 @@ Read a few files near the code you are changing first; the style is consistent.
       platform code)
 - [ ] New behaviour has a test; a bug fix has a test that failed before it
 - [ ] User-visible changes are reflected in `docs/HV.md` (and README if needed)
+- [ ] A new or changed command or flag: `go run ./cmd/hv gen-docs` and the
+      help goldens are regenerated ([Adding a command](#adding-a-command))
 - [ ] No invariant from [AGENTS.md](AGENTS.md#invariants) is weakened
 
 ## Reporting bugs and security issues
