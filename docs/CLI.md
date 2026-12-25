@@ -735,11 +735,20 @@ Print what is on an agent's screen.
 hv peek [flags] <name|id>
 ```
 
+Print the agent's visible screen, and with -scrollback N the history above it.
+-grep prints only the lines of the screen and its history (-scrollback N lines,
+10,000 when not given) that contain the pattern, each once, oldest first:
+literal text unless -regex, smart case (any capital letter makes it exact). The
+alternate screen is never searched. No match is not an error: it exits 0 and
+prints nothing.
+
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-ansi` |  | keep colours and attributes as ANSI escape sequences |
+| `-grep pattern` |  | print only the lines of the screen and its history that contain this pattern (smart case: any capital makes it exact) |
 | `-json` |  | print JSON (schema in docs/AGENT-API.md) |
 | `-lines int` |  | print only the last N lines (0 = all) |
+| `-regex` |  | -grep's pattern is a regular expression (Go RE2 syntax), not literal text |
 | `-scrollback int` |  | also include up to N lines of history above the screen |
 
 Examples:
@@ -748,6 +757,8 @@ Examples:
 hv peek api
 hv peek api -lines 20
 hv peek -json -scrollback 200 api
+hv peek api -grep 'error'
+hv peek -json -regex -grep 'exit code [0-9]+' api
 ```
 
 | Exit | Meaning |
