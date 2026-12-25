@@ -253,6 +253,7 @@ Driving agents from a script or another agent (docs/AGENT-API.md):
   hv status [name]      an agent's state (-json for machines)
   hv peek <name>        print what is on an agent's screen
   hv send <name> <text> type into an agent that is idle, and submit
+  hv queue [name...]    messages held by send -queue until an agent is at rest
   hv wait [name...]     sleep until an agent needs you or finishes (-for, -timeout)
   hv mcp                the same as an MCP server: claude mcp add hv -- hv mcp
 `)

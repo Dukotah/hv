@@ -30,6 +30,10 @@ type SendOptions struct {
 	Confirm time.Duration
 	// Poll is the confirm poll interval; 0 means 200ms.
 	Poll time.Duration
+	// Queue holds the text when the agent is not at rest, for the daemon to
+	// deliver once when it is (issue #53). An agent already at rest with
+	// nothing held gets it now. It cannot be combined with Force or NoSubmit.
+	Queue bool
 }
 
 // SendResult is what [API.Send] did.
@@ -52,6 +56,12 @@ type SendResult struct {
 	// manifest's own), and nothing was pasted or submitted.
 	Answered bool     `json:"answered,omitempty"`
 	Keys     []string `json:"keys,omitempty"`
+	// Queued is true when the text was held rather than typed (SendOptions
+	// .Queue): QueueID names it for `hv queue cancel`, and Pending is how many
+	// messages are now held for the agent, this one included.
+	Queued  bool   `json:"queued,omitempty"`
+	QueueID string `json:"queueId,omitempty"`
+	Pending int    `json:"pending,omitempty"`
 }
 
 // Send types text into an agent as ONE paste and submits it with the harness's
@@ -72,6 +82,12 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 	if err != nil {
 		return out, fmt.Errorf("%w: %w", ErrBadInput, err)
 	}
+	if o.Queue && (o.Force || o.NoSubmit) {
+		return out, fmt.Errorf("%w: a queued message is always submitted, and only to an agent at rest: drop force and no-submit", ErrBadInput)
+	}
+	if o.Queue && a.Queue == nil {
+		return out, ErrNoQueue
+	}
 	r, err := a.readRef(ctx, ref, 0)
 	if err != nil {
 		return out, err
@@ -91,22 +107,40 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		// The faint-blanked view, so Claude Code's suggested next prompt is
 		// not refused as somebody's draft.
 		Shown: func(context.Context, fleet.Session) ([]string, bool) { return shown, len(shown) > 0 },
+		Turn:  hookTurn(r.agent),
 	}
 	rest, err := pk.Rest(ctx, fleet.Session{ID: r.agent.ID, Harness: r.agent.Harness})
 	if err != nil {
 		return out, err
 	}
 	out.Rest = rest.Reason
+
+	t := &paneTypist{
+		c: a.Conn, ctx: ctx, sid: r.agent.ID, pid: r.agent.PaneID,
+		modes: r.snap.Modes,
+	}
+
+	// Queued: held unless the agent is at rest now with nothing held before
+	// it, so a message never overtakes an older one.
+	if o.Queue {
+		held := 0
+		if key, ok := QueueKey(r.agent); ok {
+			p, err := a.Queue.Pending(key)
+			if err != nil {
+				return out, err
+			}
+			held = len(p)
+		}
+		if held > 0 || !rest.AtRest {
+			return out, a.hold(r, t, msg, rest, &out)
+		}
+	}
+
 	if !rest.AtRest {
 		if !o.Force {
 			return out, fmt.Errorf("%w: %s is not at rest (state %s): %s — wait for it, or pass force to type anyway", ErrRefused, r.agent.Name, r.agent.State, rest.Reason)
 		}
 		out.Forced = true
-	}
-
-	t := &paneTypist{
-		c: a.Conn, ctx: ctx, sid: r.agent.ID, pid: r.agent.PaneID,
-		modes: r.snap.Modes,
 	}
 
 	// A bare option number forced into an agent sitting on a numbered menu is
@@ -139,6 +173,19 @@ func (a *API) Send(ctx context.Context, ref, text string, o SendOptions) (SendRe
 		out.StateAfter, out.Confirmed = a.confirmLeft(ctx, r.info.ID, rest.State, o)
 	}
 	return out, nil
+}
+
+// hookTurn hands an agent's hook-decided state to respond.Peeker.Rest, which
+// prefers it to the screen for whether the turn has ended (issue #47). read
+// has already applied the hook exactly as `hv status` does — including
+// fleet.Released, which un-believes an answered permission prompt — so a
+// reading whose source is the hook is the hook's word, and any other is not.
+func hookTurn(ag Agent) respond.TurnFunc {
+	if ag.Source != SourceHook {
+		return nil
+	}
+	st, why := fleet.State(ag.State), ag.Why
+	return func(context.Context, fleet.Session) (fleet.State, string, bool) { return st, why, true }
 }
 
 // optionNumber reads text as a menu option number: digits only, 1 or more.

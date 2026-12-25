@@ -212,7 +212,7 @@ func overseerMayTouch(ctx context.Context, tool string, args json.RawMessage) er
 	if tool == "remove_worktree" {
 		return overseerMayRemoveWorktree(ctx, args)
 	}
-	if tool != "send_to_agent" && tool != "stop_agent" {
+	if tool != "send_to_agent" && tool != "stop_agent" && tool != "cancel_queued" {
 		return nil
 	}
 	var a struct {

@@ -40,6 +40,10 @@ const (
 	// retried, because an error from a half-written paste does not prove the
 	// agent got nothing.
 	OutcomeFailed = "failed"
+	// OutcomeUndelivered: the agent exited, or its session closed, while the
+	// message was still held. Nothing was typed; the message is reported here
+	// rather than dropped silently.
+	OutcomeUndelivered = "undelivered"
 )
 
 // Item is one queued message.
@@ -120,17 +124,29 @@ type Queue struct {
 	locks map[string]*sync.Mutex
 }
 
+// instanceEnv is daemon.InstanceEnv, repeated so this package does not depend
+// on the daemon's (as internal/awake and internal/notify repeat it).
+const instanceEnv = "HV_INSTANCE"
+
 // DefaultQueueDir is where queue files live: os.UserCacheDir()/hv/queue, or
 // $HV_QUEUE_DIR. A cache dir, as hook.DefaultDir is, because hv keeps no
 // durable state of its own.
+//
+// A daemon run under $HV_INSTANCE keeps its own directory (queue-<name>): its
+// sessions are numbered from s1 like the real daemon's, and a test daemon must
+// never deliver a message queued for a real agent, nor write one off.
 func DefaultQueueDir() string {
 	if v := strings.TrimSpace(os.Getenv(QueueDirEnv)); v != "" {
 		return v
 	}
-	if cache, err := os.UserCacheDir(); err == nil && cache != "" {
-		return filepath.Join(cache, "hv", "queue")
+	name := "queue"
+	if inst := strings.TrimSpace(os.Getenv(instanceEnv)); inst != "" {
+		name += "-" + filepath.Base(inst)
 	}
-	return filepath.Join(os.TempDir(), "hv-queue")
+	if cache, err := os.UserCacheDir(); err == nil && cache != "" {
+		return filepath.Join(cache, "hv", name)
+	}
+	return filepath.Join(os.TempDir(), "hv-"+name)
 }
 
 func (q *Queue) dir() string {
@@ -298,6 +314,35 @@ func (q *Queue) Cancel(sessionID, itemID string) error {
 		return fmt.Errorf("%w: %s", ErrNotQueued, itemID)
 	}
 	return nil
+}
+
+// Drop settles every pending message queued before cutoff as
+// [OutcomeUndelivered], with detail as the reason, and returns them. It is for
+// a session that can never be delivered to again (its agent exited, its
+// session closed). A message queued at or after cutoff is left alone: it was
+// queued after whoever decided the session was gone last looked.
+func (q *Queue) Drop(sessionID string, cutoff time.Time, detail string) ([]Item, error) {
+	var out []Item
+	err := q.with(sessionID, func(f *File) (bool, error) {
+		keep := f.Pending[:0:0]
+		for _, it := range f.Pending {
+			if it.QueuedAt.Before(cutoff) {
+				f.settle(it, OutcomeUndelivered, detail, q.now())
+				out = append(out, it)
+				continue
+			}
+			keep = append(keep, it)
+		}
+		if len(out) == 0 {
+			return false, nil
+		}
+		f.Pending = keep
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Claim takes the oldest pending message for delivery and persists that it was

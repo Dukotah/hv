@@ -12,6 +12,7 @@ import (
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/overseer"
+	"github.com/Dukotah/hv/internal/respond"
 )
 
 // Who notifies.
@@ -45,6 +46,8 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		cfg       config.Config
 		nudge     nudger
 		health    = &notify.Health{Path: notify.StatusPath(), Log: log, By: "daemon"}
+		queue     = &respond.Queue{}
+		queueLog  queueLogger
 	)
 	defer func() {
 		if c != nil {
@@ -80,7 +83,7 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 				continue
 			}
 		}
-		api := &agentapi.API{Conn: c, Registry: loadRegistry(), Hooks: hookReports}
+		api := &agentapi.API{Conn: c, Registry: loadRegistry(), Hooks: hookReports, Queue: queue}
 		lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		started := time.Now()
 		agents, readings, err := watchAgents(lctx, api)
@@ -97,6 +100,13 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 			_, err := api.Send(ctx, ref, text, agentapi.SendOptions{})
 			return err
 		})
+		cancel()
+
+		// Messages `hv send -queue` holds: one to each agent now at rest.
+		qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		for _, ev := range api.DeliverQueued(qctx, agents, started) {
+			queueLog.record(log, ev)
+		}
 		cancel()
 
 		obs := agentObservations(agents)
@@ -150,6 +160,34 @@ func agentStatus(a agentapi.Agent) notify.Status {
 		return notify.StatusOther
 	}
 	return notify.StatusUnknown
+}
+
+// queueLogger logs what the watcher's queue pass did. A delivery error that
+// repeats every pass (a message the paste gate refuses while it waits) is
+// logged once until it changes, not every two seconds.
+type queueLogger struct{ lastErr map[string]string }
+
+func (q *queueLogger) record(log *slog.Logger, ev agentapi.QueueEvent) {
+	if ev.Delivered != nil {
+		log.Info("hv daemon: delivered a queued message", "agent", ev.Agent, "queue", ev.Key, "message", ev.Delivered.ID)
+	}
+	if ev.Abandoned != nil {
+		log.Warn("hv daemon: wrote off a queued message a stopped hv was delivering; it is not resent", "agent", ev.Agent, "queue", ev.Key, "message", ev.Abandoned.ID)
+	}
+	for _, it := range ev.Dropped {
+		log.Warn("hv daemon: a queued message can no longer be delivered", "agent", ev.Agent, "queue", ev.Key, "message", it.ID)
+	}
+	if q.lastErr == nil {
+		q.lastErr = map[string]string{}
+	}
+	if ev.Err == nil {
+		delete(q.lastErr, ev.Key)
+		return
+	}
+	if msg := ev.Err.Error(); q.lastErr[ev.Key] != msg {
+		q.lastErr[ev.Key] = msg
+		log.Warn("hv daemon: queued message not delivered", "agent", ev.Agent, "queue", ev.Key, "err", msg)
+	}
 }
 
 // holdAside keeps the daemon quiet about agents set aside (`m`/`z` in the

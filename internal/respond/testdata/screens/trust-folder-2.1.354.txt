@@ -1,0 +1,19 @@
+# harness: claude-code
+# want: needs_input
+# how: measured. Claude Code 2.1.354 started by hv (HV_INSTANCE, a 100x30
+# pane under WSL) in a folder it had never seen, read with `hv peek`. NO_COLOR=1
+# was set, so `hv peek -ansi` showed no escape at all. The options carry no
+# numbers and the cursor starts on "No, exit" (issue #37). The folder path is
+# the capture's own temp dir.
+---
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ /tmp/hv-send/proj-nc
+
+ Files here can run code without asking. Learn more
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel

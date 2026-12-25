@@ -1,0 +1,39 @@
+# harness: claude-code
+# box: empty
+# want: idle
+# how: measured. Claude Code 2.1.354 just after its folder was trusted, started
+# by hv in a 100x30 pane with NO_COLOR=1 in its environment, read with `hv peek`
+# (`hv peek -ansi` carried no escape at all). The box holds Claude Code's
+# placeholder, which it would draw faint with colour on; here it is plain text
+# (issue #66). The scattered dots are its seasonal snow animation, as captured.
+---
+                                                      ⠁                                        * ⡀
+ ▐▛███▛█   Claude Code v2.1.354    * ⠂                              ⡀
+▝▜██████▀  Opus 5.6 · CVP: Defense Access · Claude Ultra       ⡀       ⠂
+ ▝▝   ▝▝   /tmp/hv-send/proj-nc  ⠁                        ⠄
+                    ⠈                                                    ⡀✻                      ⠈
+  Dream even bigger with Opus 5.6 and Sonnet 5.6. /model to switch       ⠠
+                                                      ⠄      ⠁
+           *                    *
+ ✻      ⠐                                                                  ⠠
+                                                        *
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                 /snow to turn off
+                                                                                ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "refactor <filepath>"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

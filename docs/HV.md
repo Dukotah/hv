@@ -355,7 +355,7 @@ hv worktree ls
   and remove only the worktrees it made itself; removing one counts as serious,
   like stopping an agent, so in `semi` it asks you first.
 
-Scripting and agent orchestration — `hv status`, `hv peek`, `hv send`, `hv wait` and the `hv mcp` server — are documented in [AGENT-API.md](AGENT-API.md).
+Scripting and agent orchestration — `hv status`, `hv peek`, `hv send` (including `-queue`, which holds a message until the agent is at rest, and `-option`, which answers a menu such as the folder-trust dialog by label), `hv queue`, `hv wait` and the `hv mcp` server — are documented in [AGENT-API.md](AGENT-API.md).
 
 If a pane write stalls for 10 seconds, `hv send` reports `pane_write_timeout` and exits non-zero. Input may still arrive. Check the pane before sending again; hv never retries the write.
 
