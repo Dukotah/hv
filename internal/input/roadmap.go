@@ -37,14 +37,10 @@ package input
 //     mode is on before adding it; the conflict test is only as strong as that
 //     predicate.
 //
-//  3. [ClaudeCodeReserved] is hand-maintained against Claude Code's TUI. It
-//     will go stale when the agent's own key table changes, and nothing here
-//     can detect that. Two consequences: the list is per-agent and should grow
-//     a second entry (Codex, Aider, Gemini CLI) when hv claims to support
-//     them, and tuios.dev/harness already identifies WHICH agent a pane is
-//     running, so the honest end state is reserved-keys-per-detected-agent
-//     rather than one global list. Not built: it needs a keymap that can vary
-//     per pane, which is a Phase 5b config question.
+//  3. [ClaudeCodeReserved] and [GeminiCLIReserved] are hand-maintained.
+//     Register each list on the matching entry in internal/agents and check
+//     its source when the agent's shortcuts change. Agents without a list
+//     reserve nothing.
 //
 //  4. Deliberately NOT built here:
 //     - Key repeat, key release events and the Kitty event-types flag. hv

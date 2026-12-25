@@ -94,8 +94,9 @@ type paneSlot struct {
 // paneView is the pane-view state. It hangs off model as one field, so the
 // Inbox's state is physically separate and cannot be disturbed by anything here.
 type paneView struct {
-	mgr    session.Manager
-	client string
+	harnessForPID func(int) string // current fleet detection, if available
+	mgr           session.Manager
+	client        string
 
 	sid  session.ID
 	info session.Info // last good; never cleared on a Manager error

@@ -1342,3 +1342,29 @@ func runCmd(t *testing.T, cmd tea.Cmd) tea.Msg {
 	}
 	return cmd()
 }
+
+func TestHelpWarnsOnlyForTheFocusedAgentsKeys(t *testing.T) {
+	mgr := newFakeManager(t, 3, 140, 25)
+	mgr.panes[0].Command = []string{"gemini"}
+	mgr.panes[1].Command = []string{"claude"}
+	mgr.panes[2].Command = []string{"codex"}
+	pv := openView(t, mgr, 140, 25)
+	km, err := input.NewKeymap("ctrl+s", input.DefaultBindings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv.keymap = km
+	for _, tc := range []struct {
+		id   session.PaneID
+		warn bool
+	}{{"a", true}, {"b", false}, {"c", false}, {"a", true}} {
+		if err := mgr.Focus(context.Background(), mgr.id, tc.id); err != nil {
+			t.Fatal(err)
+		}
+		pv.sync(context.Background())
+		got := strings.Contains(pv.renderHelp(), "Gemini CLI: toggle mouse mode")
+		if got != tc.warn {
+			t.Errorf("pane %s: conflict warning = %t, want %t", tc.id, got, tc.warn)
+		}
+	}
+}

@@ -57,6 +57,30 @@ func ClaudeCodeReserved() []ReservedKey {
 	}
 }
 
+// GeminiCLIReserved lists default shortcuts from
+// https://geminicli.com/docs/reference/keyboard-shortcuts/.
+// Each comment gives the command ID in that reference.
+func GeminiCLIReserved() []ReservedKey {
+	return []ReservedKey{
+		{MustParseChord("ctrl+t"), "Gemini CLI: toggle full todo list"},                                         // app.showFullTodos
+		{MustParseChord("ctrl+s"), "Gemini CLI: toggle mouse mode"},                                             // app.toggleMouseMode
+		{MustParseChord("ctrl+o"), "Gemini CLI: expand/collapse blocks outside alternate buffer"},               // app.showMoreLines
+		{MustParseChord("ctrl+g"), "Gemini CLI: edit the prompt in an external editor"},                         // input.openExternalEditor
+		{MustParseChord("ctrl+c"), "Gemini CLI: cancel / clear the prompt; SIGINT for anything else in a pane"}, // basic.quit
+		{MustParseChord("ctrl+d"), "Gemini CLI: exit on empty prompt; EOF for anything else in a pane"},         // basic.exit
+		{MustParseChord("ctrl+r"), "Gemini CLI: reverse history search"},                                        // history.search.start
+		{MustParseChord("ctrl+z"), "Gemini CLI: undo"},                                                          // edit.undo
+		{MustParseChord("ctrl+k"), "Gemini CLI: delete to end of line"},                                         // edit.deleteRightAll
+		{MustParseChord("ctrl+u"), "Gemini CLI: delete to start of line"},                                       // edit.deleteLeftAll
+		{MustParseChord("ctrl+w"), "Gemini CLI: delete previous word"},                                          // edit.deleteWordLeft
+		{MustParseChord("ctrl+a"), "Gemini CLI: move to start of line"},                                         // cursor.home
+		{MustParseChord("ctrl+e"), "Gemini CLI: move to end of line"},                                           // cursor.end
+		{MustParseChord("ctrl+p"), "Gemini CLI: previous item in history"},                                      // history.previous
+		{MustParseChord("ctrl+n"), "Gemini CLI: next item in history"},                                          // history.next
+		{MustParseChord("ctrl+v"), "Gemini CLI: paste"},                                                         // input.paste
+	}
+}
+
 // Conflict is one shadowed key.
 type Conflict struct {
 	// Key is the shadowed chord.

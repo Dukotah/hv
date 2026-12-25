@@ -3,7 +3,9 @@ package ui
 import (
 	"strings"
 
+	"github.com/Dukotah/hv/internal/agents"
 	"github.com/Dukotah/hv/internal/input"
+	"github.com/Dukotah/hv/internal/session"
 )
 
 // What the screen says about the keyboard, in words.
@@ -50,10 +52,39 @@ var directKeys = []directHelp{
 	{keys: "wheel", desc: "scroll back through the agent's history"},
 }
 
+// In the grid the slot ID is synthetic. Outside it, use the latest pane
+// information even when help opens before the first frame has built slots.
+func (pv *paneView) focusedAgentKeys() []input.ReservedKey {
+	id := pv.focused()
+	var info session.PaneInfo
+	if pv.grid {
+		slot, _ := pv.slot(id)
+		info = slot.info
+	} else {
+		for _, p := range pv.info.Panes {
+			if p.ID == id {
+				info = p
+				break
+			}
+		}
+	}
+	if info.Exited {
+		return nil
+	}
+	var harness string
+	if pv.harnessForPID != nil && info.Pid > 0 {
+		harness = pv.harnessForPID(info.Pid)
+	}
+	return agents.ReservedForPane(harness, info.Command)
+}
+
 // helpEntries is the pane view's `?`: the command-mode table from the live
 // keymap, then the keys that need no prefix.
 func (pv *paneView) helpEntries() []helpRow {
 	rows := make([]helpRow, 0, 40)
+	for _, conflict := range pv.keymap.Conflicts(pv.focusedAgentKeys()) {
+		rows = append(rows, helpRow{Keys: conflict.Key.Pretty(), Desc: "hv overrides " + conflict.Why})
+	}
 	for _, r := range pv.keymap.HelpRows(input.ModeCommand) {
 		rows = append(rows, helpRow{Keys: r.Keys, Desc: r.Desc})
 	}

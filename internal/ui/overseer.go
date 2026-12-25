@@ -183,6 +183,7 @@ func (m *model) overseerHasKeys() bool {
 // newOverseerView makes the panel's pane view.
 func (m *model) newOverseerView() *paneView {
 	pv := newPaneView(m.panes.mgr, m.panes.client)
+	pv.harnessForPID = m.panes.harnessForPID
 	pv.float = true
 	if pv.watch != nil {
 		pv.watch.float = true
