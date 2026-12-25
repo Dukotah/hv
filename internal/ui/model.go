@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -678,7 +679,15 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case paneMsg:
 		if m.panes != nil {
 			if msg.Err != nil {
-				m.panes.status = msg.Verb + " failed: " + startFailure(msg.Err)
+				// Keep the remedy visible on an 80-column status row.
+				switch {
+				case errors.Is(msg.Err, session.ErrLastWorkspace):
+					m.panes.status = "keep one workspace"
+				case errors.Is(msg.Err, session.ErrWorkspaceNotEmpty):
+					m.panes.status = "move or close panes"
+				default:
+					m.panes.status = msg.Verb + " failed: " + startFailure(msg.Err)
+				}
 				m.panes.scr.dirty = true
 				m.panes.lastFrame = ""
 			} else if msg.Verb != "resize" {

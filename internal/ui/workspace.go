@@ -253,17 +253,9 @@ func (pv *paneView) wsKey(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 	case "x", "d":
 		target := list[p.idx]
 		pv.closeWorkspacePicker()
-		// Keep the remedy visible even when tabs share an 80-column row.
-		// The mux checks both conditions again under the session lock.
-		switch {
-		case len(list) == 1:
-			pv.status = "keep one workspace"
-		case target.Panes > 0:
-			pv.status = "move or close panes"
-		default:
-			return paneStay, pv.closeWorkspaceCmd(target.Name)
-		}
-		return paneStay, nil
+		// Counts in the picker may already be stale. The mux checks
+		// whether the workspace can be closed under the session lock.
+		return paneStay, pv.closeWorkspaceCmd(target.Name)
 	}
 	if len(ks) == 1 && ks[0] >= '1' && ks[0] <= '9' {
 		i := int(ks[0] - '1')

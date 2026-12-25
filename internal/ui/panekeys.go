@@ -338,20 +338,6 @@ func (pv *paneView) isPrefix(k tea.KeyPressMsg) bool {
 	return err == nil && c == pv.keymap.Prefix
 }
 
-// panesIn is how many panes a session has across all workspaces, as this view
-// last saw it.
-func (pv *paneView) panesIn(sid session.ID) int {
-	if !pv.grid {
-		return totalPanes(pv.info)
-	}
-	for _, in := range pv.gridList {
-		if in.ID == sid {
-			return totalPanes(in)
-		}
-	}
-	return 0
-}
-
 // closeCmd closes one pane, and the agent's session with it when that was its
 // last pane: a session with no panes left is a husk that showed "has no panes",
 // answered a second close with a protocol error, and stayed in `hv ls` forever.
@@ -365,7 +351,6 @@ func (pv *paneView) closeCmd(sid session.ID, id session.PaneID) tea.Cmd {
 		pv.status = "this view is read-only: hv is not connected to the agents"
 		return nil
 	}
-	last := pv.panesIn(sid) <= 1
 	name := string(sid)
 	if pv.grid {
 		for _, in := range pv.gridList {
@@ -388,7 +373,14 @@ func (pv *paneView) closeCmd(sid session.ID, id session.PaneID) tea.Cmd {
 		if err := mgr.ClosePane(ctx, sid, id); err != nil {
 			return paneMsg{Verb: "close", Err: err}
 		}
-		if !last {
+		// Another client can add or close panes in a hidden workspace
+		// between the last frame and this command. Never decide to end
+		// the whole session from that frame's pane count.
+		info, err := mgr.Get(ctx, sid)
+		if err != nil {
+			return paneMsg{Verb: "close", Err: err}
+		}
+		if totalPanes(info) != 0 {
 			return paneMsg{Verb: "close"}
 		}
 		if err := mgr.Kill(ctx, sid); err != nil {

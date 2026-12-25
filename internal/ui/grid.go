@@ -98,7 +98,15 @@ func (pv *paneView) syncGrid(ctx context.Context) {
 	pv.err = nil
 	pv.gridList = sortedSessions(list)
 	pv.primed = true
+	sid, pid := pv.target()
 	pv.gridPick()
+	// A tile keeps its session ID when another client changes the pane
+	// behind it. Help can defer the next grid paint, so refresh the slot
+	// now and force the next key to bind to the new backend.
+	if active, _ := gridPane(pv.info); sid != pv.sid || pid != active.ID {
+		pv.dispFor = ""
+		pv.buildGridSlots()
+	}
 }
 
 func (pv *paneView) managerList(ctx context.Context) (list []session.Info, err error) {

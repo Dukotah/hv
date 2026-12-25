@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -567,5 +568,103 @@ func TestWorkspaceWakeUpdatesFocusBeforeTheNextTick(t *testing.T) {
 				t.Fatalf("workspace %q, key target %q, want logs/%q", pv.info.Workspace, pv.dispFor, want)
 			}
 		})
+	}
+}
+
+func TestWorkspaceCloseUsesCurrentPaneCounts(t *testing.T) {
+	for _, add := range []bool{true, false} {
+		t.Run(fmt.Sprintf("added=%t", add), func(t *testing.T) {
+			ctx := context.Background()
+			mux, _, _ := newUISynthMux(t)
+			spec := session.PaneSpec{Command: []string{"agent"}}
+			si, err := mux.Create(ctx, session.CreateSpec{Name: "api", Cols: 80, Rows: 24, First: &spec})
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := si.Panes[0].ID
+			if _, err := mux.CreateWorkspace(ctx, si.ID, "logs"); err != nil {
+				t.Fatal(err)
+			}
+			active, err := mux.NewPane(ctx, si.ID, spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if add {
+				if err := mux.ClosePane(ctx, si.ID, first); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pv := newPaneView(mux, "test")
+			t.Cleanup(pv.watch.close)
+			pv.open(si.ID)
+			pv.sync(ctx)
+			closePane := pv.closeCmd(si.ID, active.ID)
+
+			// A second client changes main before the close command runs.
+			if add {
+				if _, err := mux.SwitchWorkspace(ctx, si.ID, "main"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := mux.NewPane(ctx, si.ID, spec); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := mux.SwitchWorkspace(ctx, si.ID, "logs"); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := mux.ClosePane(ctx, si.ID, first); err != nil {
+				t.Fatal(err)
+			}
+
+			msg := closePane().(paneMsg)
+			if msg.Err != nil {
+				t.Fatal(msg.Err)
+			}
+			info, err := mux.Get(ctx, si.ID)
+			if add {
+				if msg.Ended != "" || err != nil || totalPanes(info) != 1 {
+					t.Fatalf("lost the other client's pane: %+v, %v", msg, err)
+				}
+			} else if msg.Ended != si.ID || !errors.Is(err, session.ErrNoSession) {
+				t.Fatalf("empty session left behind: %+v, %v", msg, err)
+			}
+		})
+	}
+}
+
+func TestWorkspaceMoveWhileGridHelpIsOpen(t *testing.T) {
+	ctx := context.Background()
+	mux, _, _ := newUISynthMux(t)
+	si, err := mux.Create(ctx, session.CreateSpec{
+		Name: "api", Cols: 80, Rows: 24,
+		First: &session.PaneSpec{Command: []string{"agent"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mux.CreateWorkspace(ctx, si.ID, "logs"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mux.SwitchWorkspace(ctx, si.ID, "main"); err != nil {
+		t.Fatal(err)
+	}
+	pv := newPaneView(mux, "test")
+	t.Cleanup(pv.watch.close)
+	pv.openGrid(si.ID)
+	pv.setSize(80, 24)
+	pv.sync(ctx)
+	pv.render()
+	pv.bindTarget()
+	if _, id := pv.target(); id != si.Panes[0].ID || pv.dispFor == "" {
+		t.Fatal("grid did not bind the initial pane")
+	}
+
+	// Help prevents a paint of the grid while another client moves the pane.
+	pv.help = true
+	if _, err := mux.MovePaneToWorkspace(ctx, si.ID, si.Panes[0].ID, "logs"); err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(ctx)
+	if _, id := pv.target(); id != "" || pv.dispFor != "" {
+		t.Fatalf("grid retained hidden pane %q, binding %q", id, pv.dispFor)
 	}
 }
