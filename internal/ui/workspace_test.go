@@ -787,3 +787,33 @@ func TestWorkspaceDelayedResizeAfterSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspacePickerTracksSelectionWhenEarlierRowCloses(t *testing.T) {
+	ctx := context.Background()
+	mux, _, _ := newUISynthMux(t)
+	si, err := mux.Create(ctx, session.CreateSpec{Name: "api", Cols: 80, Rows: 24,
+		First: &session.PaneSpec{Command: []string{"agent"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"scratch", "review", "logs"} {
+		if _, err := mux.CreateWorkspace(ctx, si.ID, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pv := newPaneView(mux, "test")
+	t.Cleanup(pv.watch.close)
+	pv.open(si.ID)
+	pv.sync(ctx)
+	pv.openWorkspacePicker()
+	pv.wsKey(keyPress("k")) // logs -> review
+	if _, err := mux.CloseWorkspace(ctx, si.ID, "scratch"); err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(ctx)
+	_, switchTo := pv.wsKey(keyPress("enter"))
+	driveCmd(t, &model{mode: modePanes, panes: pv}, switchTo)
+	if got := pv.info.Workspace; got != "review" {
+		t.Fatalf("enter selected %q, want review", got)
+	}
+}

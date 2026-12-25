@@ -546,6 +546,7 @@ func (pv *paneView) sync(ctx context.Context) {
 	pv.err = nil
 	if !sameShape(pv.info, info) {
 		pv.full = true
+		pv.ws.followSelection(pv.info.Workspaces, info.Workspaces)
 		// Help can stay open across a remote workspace switch or pane move.
 		// Until the next paint, old slots would route focus to a hidden pane.
 		panesChanged := !samePaneIDs(pv.info.Panes, info.Panes)

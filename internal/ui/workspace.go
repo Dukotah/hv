@@ -42,6 +42,20 @@ func (p *workspacePicker) isEditing() bool {
 	return p != nil && (p.mode == wsPickCreate || p.mode == wsPickRename)
 }
 
+// Keep the highlighted workspace when another client closes an earlier row.
+// On a rename the old name is gone, so keep the position instead.
+func (p *workspacePicker) followSelection(before, after []session.WorkspaceInfo) {
+	if p == nil || p.idx >= len(before) {
+		return
+	}
+	for i, w := range after {
+		if w.Name == before[p.idx].Name {
+			p.idx = i
+			return
+		}
+	}
+}
+
 // workspaceSupport is an optional check a remote Manager implements to report
 // whether the connected daemon advertises FeatureWorkspaces before any verb is
 // sent on the wire.
