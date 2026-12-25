@@ -808,7 +808,9 @@ into view. `n` and `N` wrap at either end and the status row says so. A word
 the terminal soft-wrapped is found across the wrap when the backend recorded
 the wrap, and wide (CJK, emoji) characters count as two columns. An
 alternate-screen frame is shown but never searched. Scripts get the same search
-from `hv peek <agent> -grep <pattern>` ([AGENT-API.md](AGENT-API.md)).
+from `hv peek <agent> -grep <pattern>` ([AGENT-API.md](AGENT-API.md)), which
+does search an alternate-screen frame as it looks now, because that frame is
+what `hv peek` prints for an agent such as Claude Code.
 `y` puts the selection (or the cursor's line) on the system clipboard. To paste
 into an agent, use your terminal's own paste: it arrives as one bracketed paste
 and passes the same safety gate.
