@@ -306,3 +306,80 @@ func TestAnAttachThatLandsAfterCloseIsGivenBack(t *testing.T) {
 		return fx.f.callCount(daemon.VerbDetach) == 1
 	})
 }
+
+// TestReleaseViewportGivesTheSizeBackAndKeepsListening is the overseer panel's
+// close (internal/ui overseer.go): one client gives its viewport for a session
+// back while staying connected and still subscribed. The session must grow
+// back to the other client's size, and the subscription must keep delivering
+// the session's output afterwards, from a mirror that paints it.
+func TestReleaseViewportGivesTheSizeBackAndKeepsListening(t *testing.T) {
+	rig := newTwoClientRig(t)
+	big, _ := rig.client("big")
+	small, _ := rig.client("small")
+	ctx := context.Background()
+
+	info, err := big.Create(ctx, session.CreateSpec{
+		Name: "shared", Cols: 120, Rows: 40,
+		First: &session.PaneSpec{Command: []string{"/bin/sh", "-c", "while :; do echo tick; sleep 0.1; done"}},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := big.Resize(ctx, info.ID, "ignored", 120, 40); err != nil {
+		t.Fatalf("big Resize: %v", err)
+	}
+	events, cancel, err := small.Subscribe(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	defer cancel()
+	if err := small.Resize(ctx, info.ID, "ignored", 60, 20); err != nil {
+		t.Fatalf("small Resize: %v", err)
+	}
+	eventually(t, "the session to clamp to the smaller client", 5*time.Second, func() bool {
+		c, r := paneSize(t, big, info.ID)
+		return c == 60 && r == 20
+	})
+
+	if err := small.ReleaseViewport(ctx, info.ID, "ignored"); err != nil {
+		t.Fatalf("ReleaseViewport: %v", err)
+	}
+	eventually(t, "the session to grow back to the other client", 5*time.Second, func() bool {
+		c, r := paneSize(t, big, info.ID)
+		return c == 120 && r == 40
+	})
+
+	// Still listening: output after the release arrives on the same stream.
+	for len(events) > 0 {
+		<-events
+	}
+	deadline := time.After(5 * time.Second)
+	for got := false; !got; {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				t.Fatal("the subscription ended with the release")
+			}
+			got = ev.Kind == session.EventPaneOutput && len(ev.Data) > 0
+		case <-deadline:
+			t.Fatal("no output reached the subscriber after the release")
+		}
+	}
+	// And a backend for the pane paints it again at the new size.
+	if len(info.Panes) == 0 {
+		t.Fatal("no panes")
+	}
+	be, ok := small.Backend(info.ID, info.Panes[0].ID)
+	if !ok {
+		t.Fatal("no backend after the release")
+	}
+	eventually(t, "the mirror to follow the session's new size", 5*time.Second, func() bool {
+		c, r := be.Size()
+		return c == 120 && r == 40
+	})
+
+	// Releasing what is not held is a no-op, not an error.
+	if err := small.ReleaseViewport(ctx, info.ID, "ignored"); err != nil {
+		t.Fatalf("a second release: %v", err)
+	}
+}

@@ -145,6 +145,11 @@ func (m *Manager) emit(ev session.Event) {
 func (m *Manager) ensureAttached(ctx context.Context, id session.ID) error {
 	m.attachMu.Lock()
 	defer m.attachMu.Unlock()
+	return m.attachLocked(ctx, id)
+}
+
+// attachLocked is ensureAttached with attachMu already held.
+func (m *Manager) attachLocked(ctx context.Context, id session.ID) error {
 	m.mu.Lock()
 	_, have := m.attach[id]
 	m.mu.Unlock()
@@ -447,4 +452,60 @@ func (m *Manager) settleEvents(stop <-chan struct{}) {
 		case <-tick.C:
 		}
 	}
+}
+
+// ReleaseViewport gives this client's viewport for one session back, so the
+// daemon lays the session out at the next-smallest client's viewport, or at its
+// base size when no other client holds one. It is how the Console's overseer
+// panel hands the overseer back at its old size when the panel closes
+// (internal/ui.ViewportReleaser). The client name is ignored, as in Resize: on
+// the wire a connection is the client.
+//
+// The wire has no verb for this. pane.resize refuses a zero size, and the
+// daemon gives a viewport back only when the attachment holding it ends. So
+// this detaches, and then, if anything in this process still listens to the
+// session, attaches again with no viewport, which holds none.
+//
+// The new attachment numbers its output from one again, which a mirror cannot
+// tell from a stream it already applied. So this session's mirrors are dropped
+// rather than kept: the next Backend call seeds a fresh one from a snapshot,
+// and subscribers are sent EventResync so they repaint from it. A session this
+// client never attached to holds no viewport here, because Resize attaches
+// first, and there is nothing to do.
+func (m *Manager) ReleaseViewport(ctx context.Context, id session.ID, _ string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.attachMu.Lock()
+	defer m.attachMu.Unlock()
+	m.mu.Lock()
+	aid, have := m.attach[id]
+	m.mu.Unlock()
+	if !have {
+		return nil
+	}
+	if err := m.c.Detach(ctx, aid); err != nil {
+		return m.callErr(err, id, "")
+	}
+	m.mu.Lock()
+	delete(m.attach, id)
+	var gone []*mirror
+	for k, mi := range m.mirrors {
+		if k.s == id {
+			gone = append(gone, mi)
+			delete(m.mirrors, k)
+		}
+	}
+	listening := len(m.subs[id]) > 0
+	m.mu.Unlock()
+	for _, mi := range gone {
+		mi.close()
+	}
+	if listening {
+		if err := m.attachLocked(ctx, id); err != nil {
+			return err
+		}
+	}
+	m.emit(session.Event{Kind: session.EventResync, Session: id})
+	return nil
 }
