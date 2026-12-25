@@ -108,6 +108,10 @@ type paneView struct {
 	full   bool // next repaint repaints everything
 	primed bool // info has been fetched at least once
 
+	// lastBody, lastStatus and lastFrame are render's previous inputs and
+	// result, so an idle frame returns the string it already built.
+	lastBody, lastStatus, lastFrame string
+
 	disp   *input.Dispatcher
 	keymap *input.Keymap
 	// dispFor is the pane the dispatcher's target is currently bound to, so
@@ -1055,14 +1059,23 @@ func (pv *paneView) render() string {
 	}
 	pv.repaint()
 	body := pv.scr.frame(pv.cur)
+	status := pv.renderStatus()
+	// An idle frame has the same body (screen.frame returns its cached string)
+	// and the same status line, so it is the same frame. Rebuilding it anyway
+	// copied the whole screen on every tick: 64 KiB to 140 KiB a frame at
+	// 400x120, measured by BenchmarkFrameIdle.
+	if body == pv.lastBody && status == pv.lastStatus && pv.lastFrame != "" {
+		return pv.lastFrame
+	}
 	// The buffer is h rows tall and the status line replaces its last one, so
 	// that a pane never paints over the status bar and the frame height is
 	// exactly the viewport.
-	rows := strings.Split(body, "\n")
-	if len(rows) > 0 {
-		rows[len(rows)-1] = pv.renderStatus()
+	frame := status
+	if i := strings.LastIndexByte(body, '\n'); i >= 0 {
+		frame = body[:i+1] + status
 	}
-	return strings.Join(rows, "\n")
+	pv.lastBody, pv.lastStatus, pv.lastFrame = body, status, frame
+	return frame
 }
 
 // renderStatus is the one line that says where the keyboard is pointing. It is

@@ -117,6 +117,9 @@ Known gaps, roughly in the order they hurt.
 - **Coalescing `layout` on the attachment path.** A resize drag sends one
   `layout` per step through each attachment's queue, which is FIFO with pane
   output and is not merged.
+- **One encoding per output chunk, not one per client.** The daemon base64s
+  and marshals each chunk for every attached client (`BenchmarkBroadcast`,
+  docs/PERFORMANCE.md); sharing it needs `Seq` outside the encoded payload.
 - **Hooks and reserved keys for agents other than Claude Code.** Codex, Gemini
   CLI, OpenCode and others run in hv panes and are identified by harness, but
   only Claude Code reports exact state through hooks, and the reserved-key list

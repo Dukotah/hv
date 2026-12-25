@@ -321,8 +321,38 @@ func BenchmarkGeometry500Panes(b *testing.B) {
 	rng := rand.New(rand.NewSource(1))
 	tr, _ := randomTree(rng, 500, DefaultConstraints)
 	outer := rect(0, 0, 3000, 900)
+	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
+		tr.Geometry(outer)
+	}
+}
+
+// BenchmarkGeometryDeepTree is Geometry for a tree 200 splits deep: each pane
+// splits the one before it, alternating orientation, which is the worst case
+// for a recursive layout (#74). The minimum-span lookups are memoised per pass,
+// so this must stay linear in the node count.
+func BenchmarkGeometryDeepTree(b *testing.B) {
+	c := Constraints{MinWidth: 1, MinHeight: 1}
+	tr, err := New("p0", c)
+	if err != nil {
+		b.Fatal(err)
+	}
+	prev := ID("p0")
+	for i := 1; i < 200; i++ {
+		o := Columns
+		if i%2 == 1 {
+			o = Rows
+		}
+		id := ID(fmt.Sprintf("p%d", i))
+		if err := tr.SplitRatio(prev, o, id, false, 0.1); err != nil {
+			b.Fatal(err)
+		}
+		prev = id
+	}
+	outer := rect(0, 0, 3000, 900)
+	b.ReportAllocs()
+	for b.Loop() {
 		tr.Geometry(outer)
 	}
 }
