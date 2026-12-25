@@ -178,10 +178,27 @@ from conventional-commit messages.
   asks in `semi`) and still acts only on agents it started. (#37)
 - `hv restore`, `hv restart` and `R` bring back a split session whole: every
   pane, in the same tree with the same divider ratios, focus and zoom, at the
-  session's size, each Claude pane resuming its own conversation (#72). The
-  roster records every pane and the session's layout, and now carries a
-  `version` field; roster files from v0.1.x to v0.3.0 still load and restore
-  as before.
+  session's size, each Claude pane resuming its own conversation where hv
+  knows which one it was in (#72; see the next entry). The roster records
+  every pane and the session's layout, and now carries a `version` field;
+  roster files from v0.1.x to v0.3.0 still load and restore as before.
+- Split restore without hv's hooks no longer brings every pane back on the
+  same conversation (#106). The roster now learns each Claude pane's
+  conversation from Claude Code's own `~/.claude/sessions/<pid>.json`, used
+  only when its recorded start time matches the live process, so no hooks are
+  needed on Linux, WSL and Windows; hooks fill in what those files leave
+  unknown. Where a pane's conversation is still unknown (macOS, or a Claude
+  Code that writes no such file), at most one pane per agent and folder
+  continues the folder's latest conversation; another one starts fresh and
+  says so (`alpha pane 2 (api)  started fresh (claude): its conversation could
+  not be told apart from alpha pane 1 (api)'s; ...`), as does a pane whose
+  `--continue` would reopen a conversation another pane resumes by id. A pane
+  started fresh counts as back: `hv restore` exits `0` for it and prints how
+  many started fresh, and the Console's `R` lists them.
+- `hv doctor` with no daemon running counts the agents the last daemon was
+  running (still in the live roster until the next daemon starts), which are
+  what `hv restore` brings back; it used to say nothing was waiting right
+  after `hv kill-daemon -f` (#107).
 
 ### Changed
 
