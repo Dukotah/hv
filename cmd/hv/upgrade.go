@@ -110,7 +110,11 @@ func runDaemonUpgrade(args []string) int {
 	// on the socket. See this function's doc comment.
 	if err := waitForOldImageToGo(c, *timeout); err != nil {
 		_ = c.Close()
-		fmt.Fprintf(os.Stderr, "hv: the daemon accepted the upgrade but never handed over: %v\n", err)
+		what := "never re-exec'd"
+		if resp.NewProcess {
+			what = "never handed over"
+		}
+		fmt.Fprintf(os.Stderr, "hv: the daemon accepted the upgrade but %s: %v\n", what, err)
 		fmt.Fprintf(os.Stderr, "hv: pid %d is still serving your panes; its log says why it refused\n", before.PID)
 		return 1
 	}
