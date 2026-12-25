@@ -61,7 +61,7 @@ them in its own section.
 | [`hv unsnooze`](#hv-unsnooze) | put an agent that is set aside back in the list |
 | [`hv restart`](#hv-restart) | restart the daemon on this build and bring every agent back |
 | [`hv kill-daemon`](#hv-kill-daemon) | stop the daemon (refuses while agents are running) |
-| [`hv upgrade`](#hv-upgrade) | reload the daemon without restarting agents (not on Windows) |
+| [`hv upgrade`](#hv-upgrade) | reload the daemon without restarting agents |
 | [`hv daemon`](#hv-daemon) | run the pane daemon in the foreground |
 | [`hv hooks`](#hv-hooks) | let Claude Code report its exact state to hv |
 | [`hv config`](#hv-config) | show the config file and what is in effect |
@@ -481,8 +481,9 @@ hv restart [-y]
 
 Stop the daemon, start the one this binary is, and bring every agent back in
 its folder with its own conversation. Whatever an agent is doing at that
-moment is interrupted, so it asks first unless -y. On Windows this is how a new
-build takes over; elsewhere `hv upgrade` does it without stopping the agents.
+moment is interrupted, so it asks first unless -y. `hv upgrade` moves to a new
+build without stopping the agents; restart is for a daemon too old to upgrade
+(on Windows, one from before the ConPTY handoff).
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -510,16 +511,19 @@ exits 0.
 
 ## hv upgrade
 
-Reload the daemon without restarting agents (not on Windows).
+Reload the daemon without restarting agents.
 
 ```
 hv upgrade [-reason s] [-timeout d]
 ```
 
-Replace the running daemon's code with this binary's, in place: the process
-id stays the same and the agents' panes are carried across, not restarted.
-Attached Consoles are dropped and can reattach. It reports whether the same
-process came back, because a different one means the agents did not survive.
+Replace the running daemon's code with this binary's without restarting the
+agents: their panes are carried across, not restarted. On Linux and macOS the
+daemon execs itself and keeps its process id. On Windows it hands every pane
+to a new daemon process, so the daemon's id changes and the agents' do not.
+Attached Consoles are dropped and can reattach. It reports whether the panes
+came back, because a daemon that is not the upgraded one (or that lost
+sessions) means the agents did not survive.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -528,8 +532,8 @@ process came back, because a different one means the agents did not survive.
 
 | Exit | Meaning |
 | --- | --- |
-| `1` | no daemon, the upgrade was refused, or the daemon did not come back as the same process |
-| `3` | this platform cannot upgrade in place (Windows); use `hv restart` |
+| `1` | no daemon, the upgrade was refused, or the daemon did not come back with the panes |
+| `3` | the running daemon cannot upgrade (a Windows daemon from before the ConPTY handoff); use `hv restart` |
 
 ## hv daemon
 

@@ -1,12 +1,15 @@
-hv upgrade — reload the daemon without restarting agents (not on Windows)
+hv upgrade — reload the daemon without restarting agents
 
 Usage:
   hv upgrade [-reason s] [-timeout d]
 
-Replace the running daemon's code with this binary's, in place: the process
-id stays the same and the agents' panes are carried across, not restarted.
-Attached Consoles are dropped and can reattach. It reports whether the same
-process came back, because a different one means the agents did not survive.
+Replace the running daemon's code with this binary's without restarting the
+agents: their panes are carried across, not restarted. On Linux and macOS the
+daemon execs itself and keeps its process id. On Windows it hands every pane
+to a new daemon process, so the daemon's id changes and the agents' do not.
+Attached Consoles are dropped and can reattach. It reports whether the panes
+came back, because a daemon that is not the upgraded one (or that lost
+sessions) means the agents did not survive.
 
 Flags:
   -reason string
@@ -16,7 +19,8 @@ Flags:
 
 Exit codes:
   0  success
-  1  no daemon, the upgrade was refused, or the daemon did not come back as the
-     same process
-  3  this platform cannot upgrade in place (Windows); use `hv restart`
+  1  no daemon, the upgrade was refused, or the daemon did not come back with
+     the panes
+  3  the running daemon cannot upgrade (a Windows daemon from before the ConPTY
+     handoff); use `hv restart`
   (the codes every command shares: docs/CLI.md)
