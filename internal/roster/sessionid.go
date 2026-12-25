@@ -18,15 +18,18 @@ import (
 // from, and restore resumes by id after that process is gone.
 //
 // Where the id comes from. The pane's command line does not have it (`claude`
-// alone picks a new one), `claude agents --json` lists interactive sessions by
-// the pid of whoever started them but costs a CLI run per poll, and Claude
-// Code writes no pid file hv may read. The hook state files do: every hook
+// alone picks a new one), and `claude agents --json` lists interactive
+// sessions by the pid of whoever started them but costs a CLI run per poll.
+// Two sources are read instead. Claude Code's own pid files come first (see
+// sessionfile.go): they need no setup. The hook state files fill in the
+// panes those leave unknown: every hook
 // report names its session_id and the agent process it ran under (the
 // ancestor walk in internal/hook), so the newest report whose process is the
 // pane's process (or a child of it, for a launcher such as a .cmd shim) names
-// the conversation the pane is in now, /clear and /resume included. With no
-// hooks installed, or where the walk finds no pid (macOS), the id stays
-// unknown and restore continues the folder's latest conversation as before.
+// the conversation the pane is in now, /clear and /resume included. With
+// neither, or where no pid can be checked (macOS), the id stays unknown, and
+// restore continues the folder's latest conversation for at most one pane in
+// each folder (see RestoreBatch).
 
 // sessionIDs maps pane process ids to the conversation each is in. want is
 // the pane pids to look up, each with the harness id its agent reports hooks
@@ -64,7 +67,18 @@ func annotate(out []Entry) []Entry {
 	if len(want) == 0 {
 		return out
 	}
-	ids := sessionIDs(want)
+	ids := claudePidSessionIDs(want)
+	rest := map[int]string{}
+	for pid, h := range want {
+		if ids[pid] == "" {
+			rest[pid] = h
+		}
+	}
+	if len(rest) > 0 {
+		for pid, id := range sessionIDs(rest) {
+			ids[pid] = id
+		}
+	}
 	for _, p := range panes {
 		if _, ok := want[p.PID]; ok {
 			p.SessionID = ids[p.PID]

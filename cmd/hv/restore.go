@@ -61,8 +61,8 @@ func runRestore(args []string) int {
 	mgr := remote.New(c, remote.Options{Name: clientName()})
 	defer func() { _ = mgr.Close() }()
 	w, h := terminalSize(0, 0)
-	var batch roster.RestoreBatch
-	failed, back := 0, 0
+	batch := roster.NewRestoreBatch(lost)
+	failed, back, fresh := 0, 0, 0
 	for _, e := range lost {
 		if running[e.Name] {
 			fmt.Printf("  %-20s already running\n", e.Name)
@@ -71,6 +71,7 @@ func runRestore(args []string) int {
 		r := batch.BringSession(ctx, e, mgr, w, h)
 		failed += r.Count(roster.Failed)
 		back += r.Count(roster.Back)
+		fresh += r.Count(roster.Fresh)
 		if line := r.Partial(); line != "" {
 			fmt.Println(line)
 		}
@@ -93,7 +94,12 @@ func runRestore(args []string) int {
 	if err := roster.Forget(); err != nil {
 		fmt.Fprintf(os.Stderr, "hv: %v\n", err)
 	}
-	if back > 0 {
+	if fresh > 0 {
+		// A pane started fresh is running, so the restore succeeded; the line
+		// above it says which conversation it could not reopen and why.
+		fmt.Printf("%d pane(s) started in a new conversation instead of reopening one (see above)\n", fresh)
+	}
+	if back+fresh > 0 {
 		fmt.Println("run `hv` to see them")
 	}
 	return 0
