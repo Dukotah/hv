@@ -40,29 +40,34 @@ var processStart = hook.ProcessStart
 // may be: claude.cmd → cmd.exe → node.exe on Windows is one level.
 const launcherDepth = 3
 
-// annotate fills in each entry's process start time and, for agents that can
+// annotate fills in each pane's process start time and, for agents that can
 // resume a conversation by id, the conversation id.
 func annotate(out []Entry) []Entry {
-	want := map[int]string{}
+	var panes []*Pane
 	for i := range out {
-		e := &out[i]
-		if e.PID <= 0 {
+		for j := range out[i].Panes {
+			panes = append(panes, &out[i].Panes[j])
+		}
+	}
+	want := map[int]string{}
+	for _, p := range panes {
+		if p.PID <= 0 {
 			continue
 		}
-		if t, ok := processStart(e.PID); ok {
-			e.Started = t
+		if t, ok := processStart(p.PID); ok {
+			p.Started = t
 		}
-		if a, ok := agents.ForCommand(e.Command); ok && len(a.ResumeID) > 0 {
-			want[e.PID] = a.Harness
+		if a, ok := agents.ForCommand(p.Command); ok && len(a.ResumeID) > 0 {
+			want[p.PID] = a.Harness
 		}
 	}
 	if len(want) == 0 {
 		return out
 	}
 	ids := sessionIDs(want)
-	for i := range out {
-		if _, ok := want[out[i].PID]; ok {
-			out[i].SessionID = ids[out[i].PID]
+	for _, p := range panes {
+		if _, ok := want[p.PID]; ok {
+			p.SessionID = ids[p.PID]
 		}
 	}
 	return out

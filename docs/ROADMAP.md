@@ -31,7 +31,8 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
   scrollback and copy mode, a JSON config file.
 - **Surviving restarts.** `hv upgrade` reloads the daemon without stopping
   agents (Unix). After a crash, reboot or `hv restart`, `hv restore` brings
-  agents back in their folders with their Claude conversations continued.
+  agents back in their folders with their Claude conversations continued,
+  and a split session with every pane in the layout it had (#72).
 - **Keep-awake,** including the `hv-awake` Windows helper for WSL.
 - **Peek / respond / queue** (`internal/respond`): read what an agent is
   blocked on, answer it, hold a message for a busy agent. `hv send -queue`,

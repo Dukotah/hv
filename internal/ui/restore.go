@@ -8,7 +8,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -63,13 +62,22 @@ type restoredMsg struct {
 	back, failed int
 	skipped      []string
 	background   []string
-	firstErr     error
+	// partial is "alpha: 1 of 2 panes back" for each split session that did
+	// not come back whole; layout is each one whose panes are back but whose
+	// layout is not exactly as it was.
+	partial  []string
+	layout   []string
+	firstErr error
 }
 
 func (r restoredMsg) summary() string {
 	parts := append([]string(nil), r.background...)
 	if r.back > 0 || len(parts) == 0 {
 		parts = append(parts, fmt.Sprintf("brought back %d agent(s)", r.back))
+	}
+	parts = append(parts, r.partial...)
+	if len(r.layout) > 0 {
+		parts = append(parts, "layout not fully restored for "+strings.Join(r.layout, ", "))
 	}
 	if len(r.skipped) > 0 {
 		parts = append(parts, "skipped "+strings.Join(r.skipped, ", ")+" (folder is gone)")
@@ -80,7 +88,8 @@ func (r restoredMsg) summary() string {
 	return strings.Join(parts, " · ")
 }
 
-// restoreCmd starts every lost agent again, each in its own directory.
+// restoreCmd starts every lost agent again, each in its own directory, and
+// each split session with all its panes in the layout it had.
 func (m *model) restoreCmd() tea.Cmd {
 	lost := m.lostShown()
 	if len(lost) == 0 || m.restoring || !m.ownsPanes() {
@@ -89,34 +98,43 @@ func (m *model) restoreCmd() tea.Cmd {
 	m.restoring = true
 	mgr := m.panes.mgr
 	cols, rows := m.panes.drawSize(m.width, m.height)
+	panes := 0
+	for _, e := range lost {
+		panes += len(e.PaneList())
+	}
 	return func() (msg tea.Msg) {
 		defer func() {
 			if r := recover(); r != nil {
 				msg = restoredMsg{failed: len(lost), firstErr: fmt.Errorf("restore unavailable: %v", r)}
 			}
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(len(lost)+1)*newSessionTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(panes+1)*newSessionTimeout)
 		defer cancel()
 		var out restoredMsg
 		var batch roster.RestoreBatch
 		for _, e := range lost {
-			if st, err := os.Stat(e.Dir); err != nil || !st.IsDir() {
-				out.skipped = append(out.skipped, e.Name)
-				continue
-			}
-			_, notice, err := batch.Bring(ctx, e, &mgrStarter{mgr: mgr, e: e, cols: cols, rows: rows})
-			if notice != "" {
-				out.background = append(out.background, notice)
-				continue
-			}
-			if err != nil {
-				out.failed++
-				if out.firstErr == nil {
-					out.firstErr = err
+			r := batch.BringSession(ctx, e, mgr, cols, rows)
+			for _, p := range r.Panes {
+				switch p.Outcome {
+				case roster.Back:
+					out.back++
+				case roster.Gone:
+					out.skipped = append(out.skipped, p.Label)
+				case roster.Background:
+					out.background = append(out.background, p.Notice)
+				default:
+					out.failed++
+					if out.firstErr == nil {
+						out.firstErr = fmt.Errorf("%s: %w", p.Label, p.Err)
+					}
 				}
-				continue
 			}
-			out.back++
+			if line := r.Partial(); line != "" {
+				out.partial = append(out.partial, line)
+			}
+			if r.Layout != nil {
+				out.layout = append(out.layout, e.Name)
+			}
 		}
 		return out
 	}
