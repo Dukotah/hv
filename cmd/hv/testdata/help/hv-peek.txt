@@ -6,9 +6,9 @@ Usage:
 Print the agent's visible screen, and with -scrollback N the history above it.
 -grep prints only the lines of the screen and its history (-scrollback N lines,
 10,000 when not given) that contain the pattern, each once, oldest first:
-literal text unless -regex, smart case (any capital letter makes it exact). The
-alternate screen is never searched. No match is not an error: it exits 0 and
-prints nothing.
+literal text unless -regex, smart case (any capital letter makes it exact). An
+alternate-screen frame (Claude Code draws on one) is searched as it looks now.
+No match is not an error: it exits 0 and prints nothing.
 
 Flags:
   -ansi

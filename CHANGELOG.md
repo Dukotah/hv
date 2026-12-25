@@ -80,6 +80,8 @@ from conventional-commit messages.
 - `hv peek <agent> -grep <pattern> [-regex]` and `peek_agent`'s `grep`/`regex`
   arguments: the same search for scripts and agents, over the screen and up to
   10,000 lines of history, with matches numbered from the top of the screen.
+  Unlike copy mode it searches an alternate-screen frame as it looks now, so it
+  finds what `hv peek` prints for an agent such as Claude Code (#111).
 - `hv up` and `hv down` (#76): a checked-in `hv.json` describes sessions, the
   agent or command in each pane, its folder (relative to the file), an
   optional hv worktree, the split tree with ratios, the focus, and a first

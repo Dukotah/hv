@@ -181,14 +181,16 @@ func (a *API) Peek(ctx context.Context, ref string, o PeekOptions) (Screen, erro
 }
 
 // grepSnapshot searches up to history lines of s's scrollback, then grid.
+//
+// The grid is searched on the alternate screen too. Copy mode leaves it out,
+// because there it would mix a full-screen program's redraw into history; but
+// peek's grep answers "is this on the agent's screen", and an agent CLI that
+// draws on the alternate screen (Claude Code does) has everything that matters
+// there. A frame is searched as it is now, never added to history.
 func grepSnapshot(s *pane.Snapshot, grid []pane.Row, q pane.Query, history int) *Grep {
 	sb := s.Scrollback
 	if len(sb) > history {
 		sb = sb[len(sb)-history:]
-	}
-	if s.AltScreen {
-		// An alt-screen frame is a program's redraw, not history.
-		grid = nil
 	}
 	g := &Grep{Pattern: q.Pattern, Regex: q.Regex, Searched: len(sb) + len(grid), Matches: []GrepMatch{}}
 	m, err := pane.NewMatcher(q)

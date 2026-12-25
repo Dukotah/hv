@@ -47,11 +47,20 @@ func TestGrepNumbersFromTheTopOfTheScreen(t *testing.T) {
 	}
 }
 
-func TestGrepNeverSearchesTheAltScreen(t *testing.T) {
-	s := &pane.Snapshot{Cols: 40, Rows: 1, AltScreen: true, Grid: plainRows("error on alt")}
-	q, _ := GrepQuery("error", false)
+// An agent that draws on the alternate screen (Claude Code) is searched as it
+// looks now: peek prints that frame, so -grep must find what peek shows (#111).
+func TestGrepSearchesTheAltScreenFrame(t *testing.T) {
+	s := &pane.Snapshot{Cols: 40, Rows: 2, AltScreen: true,
+		Scrollback: plainRows("error in history"),
+		Grid:       plainRows("PAPAYA on alt", "prompt>")}
+	q, _ := GrepQuery("papaya", false)
+	g := grepSnapshot(s, s.Grid, q, GrepHistory)
+	if len(g.Matches) != 1 || g.Matches[0].Line != 0 || g.Matches[0].Text != "PAPAYA on alt" || g.Searched != 3 {
+		t.Fatalf("alt screen: %+v (want the one match on line 0 of 3 searched)", g)
+	}
+	q, _ = GrepQuery("nothing", false)
 	if g := grepSnapshot(s, s.Grid, q, GrepHistory); len(g.Matches) != 0 || g.Matches == nil {
-		t.Fatalf("alt screen: %+v (want an empty, non-nil list)", g)
+		t.Fatalf("no match: %+v (want an empty, non-nil list)", g)
 	}
 }
 
