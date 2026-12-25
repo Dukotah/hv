@@ -239,6 +239,12 @@ func RegisterManagerHandlers(s *Server, mgr session.Manager) {
 	s.Replace(VerbDetach, h.detach)
 	s.Replace(VerbSnapshotFetch, h.snapshotFetch)
 	s.Replace(VerbDaemonUpgrade, h.daemonUpgrade)
+	s.Replace(VerbRecordStart, h.recordStart)
+	s.Replace(VerbRecordStop, h.recordStop)
+	s.Replace(VerbRecordList, h.recordList)
+	s.rec.mu.Lock()
+	s.rec.mgr = mgr
+	s.rec.mu.Unlock()
 }
 
 // sessionCount answers the ping and the non-forced shutdown refusal. It uses a
@@ -284,6 +290,9 @@ func (h *managerHandlers) sessionCreate(ctx context.Context, _ *Conn, payload js
 	info, err := h.mgr.Create(ctx, spec)
 	if err != nil {
 		return nil, h.fail(ctx, err, "", "")
+	}
+	if len(info.Panes) > 0 {
+		h.srv.autoRecord(info.ID, info.Panes[0].ID)
 	}
 	return &SessionCreateResponse{Session: sessionInfoProto(info)}, nil
 }
@@ -351,6 +360,7 @@ func (h *managerHandlers) paneCreate(ctx context.Context, _ *Conn, payload json.
 	if merr != nil {
 		return nil, h.fail(ctx, merr, id, session.PaneID(req.SplitFrom))
 	}
+	h.srv.autoRecord(id, info.ID)
 	return &PaneCreateResponse{Pane: paneInfoProto(id, info)}, nil
 }
 

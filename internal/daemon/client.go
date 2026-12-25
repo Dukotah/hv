@@ -381,3 +381,24 @@ func (c *Client) Upgrade(ctx context.Context, reason string) (DaemonUpgradeRespo
 	var out DaemonUpgradeResponse
 	return out, c.Call(ctx, VerbDaemonUpgrade, &DaemonUpgradeRequest{Reason: reason}, &out)
 }
+
+// StartRecording starts recording a pane to an asciicast file, in the
+// daemon. A daemon without [FeatureRecord] answers [CodeUnknownVerb].
+func (c *Client) StartRecording(ctx context.Context, req RecordStartRequest) (RecordingInfo, error) {
+	var out RecordStartResponse
+	err := c.Call(ctx, VerbRecordStart, &req, &out)
+	return out.Recording, err
+}
+
+// StopRecording ends a pane's recording and returns it, closed.
+func (c *Client) StopRecording(ctx context.Context, req RecordStopRequest) (RecordingInfo, error) {
+	var out RecordStopResponse
+	err := c.Call(ctx, VerbRecordStop, &req, &out)
+	return out.Recording, err
+}
+
+// ListRecordings lists the recordings in progress.
+func (c *Client) ListRecordings(ctx context.Context) (RecordListResponse, error) {
+	var out RecordListResponse
+	return out, c.Call(ctx, VerbRecordList, &RecordListRequest{}, &out)
+}

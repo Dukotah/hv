@@ -148,6 +148,9 @@ func (h *managerHandlers) daemonUpgrade(_ context.Context, _ *Conn, payload json
 
 	go func() {
 		time.Sleep(upgradeAnswerGrace)
+		// A recording's file does not survive the exec. Close each with a
+		// marker; with Record.All the new image starts new ones.
+		h.srv.stopAllRecordings("the hv daemon was upgraded in place")
 		// Not the request's context: it is cancelled when this connection
 		// drops, and the point of the exercise is to survive that.
 		if err := up.Upgrade(context.Background()); err != nil {

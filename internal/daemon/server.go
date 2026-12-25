@@ -249,6 +249,9 @@ type ServerOptions struct {
 	// wedged client would freeze the user's agent. See [session.Manager]'s
 	// Subscribe contract.
 	EventQueue int
+	// Record configures recording panes to files (record.go). Nothing is
+	// recorded unless a client asks, or Record.All is set.
+	Record RecordOptions
 	// Now is injectable for tests.
 	Now func() time.Time
 }
@@ -298,6 +301,9 @@ type Server struct {
 
 	// coal merges change-only broadcast events (coalesce.go).
 	coal *coalescer
+
+	// rec is the panes being recorded (record.go).
+	rec recordings
 }
 
 // NewServer returns a server. It does not bind anything; call [Server.Listen].
@@ -379,6 +385,15 @@ func (s *Server) Replace(v Verb, h Handler) {
 	s.handlers[v] = h
 }
 
+// features is what hello advertises. Recording needs panes to record.
+func (s *Server) features() []string {
+	f := []string{FeaturePaneInput, FeatureSplitRatio}
+	if s.rec.manager() != nil {
+		f = append(f, FeatureRecord)
+	}
+	return f
+}
+
 func (s *Server) registerBuiltins() {
 	s.handlers[VerbHello] = func(_ context.Context, c *Conn, _ json.RawMessage) (any, error) {
 		return &HelloResponse{
@@ -386,7 +401,7 @@ func (s *Server) registerBuiltins() {
 			ServerVersion: s.opts.Version,
 			PID:           serverPID(),
 			StartedAt:     s.start,
-			Features:      []string{FeaturePaneInput, FeatureSplitRatio},
+			Features:      s.features(),
 		}, nil
 	}
 	s.handlers[VerbPing] = func(_ context.Context, _ *Conn, _ json.RawMessage) (any, error) {
@@ -452,6 +467,9 @@ func (s *Server) Serve(ctx context.Context) error {
 		ln = s.ln
 		s.mu.RUnlock()
 	}
+	// Only a daemon that won the endpoint records: one that lost the race
+	// has returned above.
+	go s.recordExisting()
 
 	// One goroutine turns "ctx is done" into "the listener is closed", which is
 	// the only way to unblock Accept.
@@ -782,6 +800,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// is written before the going-away event below is not promised, since
 	// the client is about to lose the connection either way.
 	s.coal.close()
+	// Recordings are closed, each with a marker saying why, before the panes
+	// they record are (the daemon's caller kills those after Shutdown).
+	s.stopAllRecordings("the hv daemon stopped")
 	conns := s.Conns()
 	for _, c := range conns {
 		_ = c.SendEvent(EventShuttingDown, &ShuttingDownEvent{Reason: "daemon shutting down"})
