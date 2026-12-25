@@ -16,6 +16,7 @@ product and [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and missing.
 | `cmd/hv-awake` | Windows-side keep-awake helper for hv running under WSL |
 | `internal/fleet` | domain model: `Session`, `Source`s that discover agents, `Merge` |
 | `internal/rank` | pure: turns a fleet into the ranked Inbox |
+| `internal/aside` | the cache file of acknowledged and snoozed agents |
 | `internal/hook` | Claude Code hooks: `agent-hook` handler, state files, settings.json install/uninstall |
 | `internal/actions` | everything hv does TO a session; the only package that shells out |
 | `internal/ui` | the Bubble Tea Console: Inbox, pane view, grid, pickers, settings |

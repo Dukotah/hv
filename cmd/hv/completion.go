@@ -11,9 +11,9 @@ import (
 // itself. TestCompletionScriptsMatchMain keeps this tied to main.go's switch,
 // so a new subcommand cannot be forgotten here.
 var completionSubcommands = []string{
-	"agent-hook", "attach", "completion", "config", "daemon", "doctor", "help",
+	"ack", "agent-hook", "attach", "completion", "config", "daemon", "doctor", "help",
 	"hooks", "keep-awake", "kill", "kill-daemon", "ls", "mcp", "new",
-	"open", "overseer", "overseer-gate", "peek", "restore", "restart", "send", "status", "upgrade", "usage",
+	"open", "overseer", "overseer-gate", "peek", "restore", "restart", "send", "snooze", "status", "unsnooze", "upgrade", "usage",
 	"version", "wait", "worktree",
 }
 

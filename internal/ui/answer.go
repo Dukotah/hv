@@ -151,7 +151,7 @@ func (m *model) peekCmd(it rank.Item) tea.Cmd {
 	if m.peek != nil && m.peek.id != it.Session.ID {
 		m.peek = nil
 	}
-	if it.Bucket != rank.BucketBlocked {
+	if !it.Waiting() {
 		m.peek = nil
 		return nil
 	}
@@ -182,7 +182,7 @@ func (m *model) peekCmd(it rank.Item) tea.Cmd {
 // reply for a row the user has moved off would list another agent's options.
 func (m *model) applyPeek(msg peekMsg) {
 	it, ok := focusedItem(m.visible(), m.focusID)
-	if !ok || it.Session.ID != msg.id || it.Bucket != rank.BucketBlocked {
+	if !ok || it.Session.ID != msg.id || !it.Waiting() {
 		return
 	}
 	p := answerPeek(msg)
@@ -211,7 +211,7 @@ func (m *model) startAnswer(items []rank.Item) tea.Cmd {
 	}
 	s := it.Session
 	name := m.label(s)
-	if it.Bucket != rank.BucketBlocked {
+	if !it.Waiting() {
 		m.status = name + " is not waiting on you: there is nothing to answer"
 		return nil
 	}
@@ -347,7 +347,7 @@ func (m *model) applyAnswered(msg answeredMsg) tea.Cmd {
 // it asks and the options hv read, or why there are none to pick here.
 func (m *model) answerLines(it rank.Item, width int) []string {
 	p := m.peek
-	if p == nil || p.id != it.Session.ID || it.Bucket != rank.BucketBlocked {
+	if p == nil || p.id != it.Session.ID || !it.Waiting() {
 		return nil
 	}
 	var out []string

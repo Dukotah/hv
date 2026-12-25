@@ -38,6 +38,10 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
 - **The pane view** (v0.2.0): splits drawn from the real layout tree, dividers
   moved by mouse drag or `ctrl+arrow`, repaint on output instead of a poll, and
   answering a waiting agent from the Inbox with `p` and a number.
+- **Ack and snooze** (unreleased, #40): `m`, `z`/`Z` and `hv ack|snooze|unsnooze`
+  set an agent aside until its state changes or a snooze runs out, keyed on
+  `Session.ID` (process ids carry their start time, so a reused pid cannot
+  inherit a mark). Marks live in a deletable cache file.
 
 ## Release plan
 
@@ -89,7 +93,7 @@ never touches sessions a person started, and `hv usage`. See the changelog.
   (#23, #27).
 - Notifications for agents hv did not start, with no Console open (#28).
 - Tests for `cmd/hv` and `internal/platform` (#25, #49).
-- The Inbox: ack and snooze (#40), time in state for every pane (#44), a
+- The Inbox: time in state for every pane (#44), a
   notification for a very short turn (#45).
 - Scripting: `hv send -queue` (#53), the folder-trust dialog (#37), a
   hook-reported Stop before the screen (#47).
@@ -107,8 +111,6 @@ Every open task is on the
 
 Known gaps, roughly in the order they hurt.
 
-- **Ack and snooze**, keyed on `Session.ID` (process ids already carry their
-  start time, so a reused pid cannot inherit an old ack).
 - **A producer for `pane.state`.** `Server.Broadcast` coalesces it (#42), but
   nothing in the daemon broadcasts it yet, and the remote client drops it on
   arrival; the Inbox still reads state from hooks and screens.
@@ -185,7 +187,8 @@ aspirations; a change that breaks one is a regression.
   one only after a failed connect.
 - **Scrollback must not capture alt-screen frames.**
 - **hv keeps no durable state of its own** beyond the roster of what was
-  running; hook and queue state live in the cache directory and may be deleted.
+  running; hook, queue and ack/snooze state live in the cache directory and
+  may be deleted.
 
 ## What "Phase N" means in code comments
 
@@ -202,6 +205,6 @@ hv was built in phases, and older comments still name them. For reference:
 | 2e | the pane view and the daemon's session handlers |
 | 3a | hooks (`hook`) |
 | 3b | peek / respond / queue (`respond`) |
-| 4 | lifecycle: ack and snooze (not built) |
+| 4 | lifecycle: ack and snooze (`rank/aside.go`, `internal/aside`) |
 | 5a | keep-awake (`awake`) |
 | 5b | configuration (a JSON file exists; keymap config does not) |

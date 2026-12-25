@@ -19,6 +19,7 @@ const (
 	BucketDone    Bucket = "finished"       // idle, done — ready for a new task
 	BucketWorking Bucket = "working"        // leave them alone
 	BucketUnknown Bucket = "unknown"        // state could not be read
+	// BucketAside (aside.go) is last: acknowledged and snoozed sessions.
 )
 
 // Item is one ranked row.
@@ -27,6 +28,9 @@ type Item struct {
 	Bucket  Bucket
 	Score   int    // higher sorts first within a bucket
 	Why     string // one short line for the UI; never empty
+	// Aside is the mark that put this row in BucketAside (see SetAside); nil
+	// for every other row.
+	Aside *Aside
 }
 
 // Inbox ranks a fleet. Contract the implementation must honour:

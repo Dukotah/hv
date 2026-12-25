@@ -208,6 +208,9 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv new -worktree <name> -reuse` | start in the hv worktree of that name, or check out the existing `hv/<name>` branch, instead of refusing. |
 | `hv ls` | list daemon-owned sessions, with a STATUS column: `running`, or how the agent ended — `finished: exit 0`, `failed: exit 3`, `failed: signal: killed`. Never starts a daemon: asking what runs must not change what runs. |
 | `hv attach [name\|id]` | attach the console to one. No argument attaches the only session; with several it opens the Console to pick from (in a script it lists them and exits `1`). |
+| `hv ack <agent>` | set an agent aside until its state changes. `<agent>` is an id from `hv -json` (or a unique start of one, like `pid:1234`), a name, or an hv session. |
+| `hv snooze <agent> [duration]` | set it aside for `duration` (default `1h`, e.g. `15m`), or until its state changes. With no agent: list what is set aside. |
+| `hv unsnooze <agent>` / `-all` | put it (or every one) back in the list. |
 | `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. An agent's worktree is kept, and `hv kill` says how to remove it. |
 | `hv worktree ls [-dir d] [-json]` | the worktrees hv made in this repository: branch, the agent working in it, and what removing it would lose. |
 | `hv worktree rm <name>... [-force] [-dir d]` | remove one. Refuses while an agent works in it (exit `4`), and on uncommitted changes or commits no other branch has unless `-force`. |
@@ -245,7 +248,10 @@ JSON fields per session: `id`, `name`, `bucket`, `state`, `why`, `cwd`, `kind`,
 a worktree hv made: `name`, `branch`, `path`, `repo`, `by`, `created`), and — when a source knows when the
 session entered its state (a hook's event time) — `lastChange` (RFC 3339) and
 `sinceSeconds`. A one-shot scan cannot see a transition, so without hooks those
-two are absent; the Console, which polls, dates every transition it sees.
+two are absent; the Console, which polls, dates every transition it sees. A
+session that is set aside (see [Setting an agent aside](#setting-an-agent-aside))
+has `bucket` `"set aside"` and an `aside` object: `kind` (`ack` or `snooze`),
+`state` (the state it was set aside in), `at`, and for a snooze `until`.
 
 An `id` of the form `pid:<n>@<start>` is a session found by its process; the
 part after `@` is the process start time, so a pid the OS hands to another
@@ -355,7 +361,8 @@ If a pane write stalls for 10 seconds, `hv send` reports `pane_write_timeout` an
 
 ## Reading the screen
 
-Sessions are grouped into four buckets, in significance order:
+Sessions are grouped into four buckets, in significance order, and a fifth
+for the ones you set aside:
 
 - **waiting on you** — blocked on a question, an approval, or a usage limit. The
   only loud thing on the screen: an amber full-width band, a `!` in the gutter, and
@@ -376,12 +383,46 @@ when the state began.
   reads `READY FOR YOU`, because an agent nobody has asked anything is in it too.
 - **working** — leave them alone. Deliberately faint and unmarked.
 - **unknown** — state could not be read.
+- **set aside** — agents you acknowledged or snoozed (below). Last, dim, and
+  not counted in `N WAITING`.
 
 The colour is not the signal on its own: on a 16-colour terminal, under `NO_COLOR`,
 or in a grayscale screenshot the band, the `!` and the badge still carry it.
 
 Selection is pinned to a session ID, not to a row number, so the list re-ranking
 under your hand never moves what `enter` is pointing at.
+
+### Setting an agent aside
+
+An agent waiting on you stays at the top until it is answered. When you have
+seen it and want it out of the way for now, set it aside:
+
+- `m` (or `hv ack <agent>`): until its state changes.
+- `z` / `Z` (or `hv snooze <agent> [duration]`, default `1h`): for 15 minutes
+  / an hour, or until its state changes, whichever is first.
+
+The row is never hidden. It moves to the `SET ASIDE` section at the bottom, its
+reason starts with `seen` or `snoozed 12m` (time left), and it is left out of
+the `N WAITING` badge, the tab strip's count, `w`/`alt+w`, and notifications.
+`p` still answers it. The same key on a set-aside row puts it back; so does
+`hv unsnooze <agent>` (`-all` for every one). `hv snooze` with no agent lists
+what is set aside.
+
+"Its state changes" means any other state than the one it was set aside in. A
+waiting agent you acknowledged that then works and asks something new comes
+back to the top, even if no poll saw it working, when hv knows when each wait
+began (a hook, or the daemon for its own panes). A screen that could not be
+read for a moment does not end it. When a snooze runs out with the agent still
+waiting, you are notified as if it had just started waiting.
+
+The marks are kept in a small file in the cache directory
+(`<cache>/hv/aside.json`, `aside-<instance>.json` under `HV_INSTANCE`), so the
+Console, the commands and the daemon's notifier all see the same ones. It is
+cache, not state: deleting it brings every agent back, and each mark ends on
+its own, after a week at most. A mark is keyed on the session's id, and a
+process-keyed id carries the process start time, so a new process that reuses
+a pid never inherits one; an agent whose start time cannot be read cannot be
+set aside.
 
 ## Keys — the Inbox
 
@@ -393,6 +434,9 @@ under your hand never moves what `enter` is pointing at.
 | `enter` | open the agent |
 | `p` then `1-9` | answer a waiting agent's menu with that option |
 | `w` / `alt+w` | the agent waiting on you longest |
+| `m` | seen: set aside until it changes, or put back |
+| `z` | snooze 15 minutes, or put back |
+| `Z` | snooze an hour, or put back |
 | `n` | new agent here (pane, else background) |
 | `o` | pick a project, open its agent |
 | `a` / `alt+g` | all agents on one screen |

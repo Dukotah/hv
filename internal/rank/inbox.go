@@ -16,6 +16,7 @@ var bucketOrder = map[Bucket]int{
 	BucketDone:    1,
 	BucketWorking: 2,
 	BucketUnknown: 3,
+	BucketAside:   4,
 }
 
 // BucketFor maps a state onto its Inbox bucket. Anything unrecognised is Unknown

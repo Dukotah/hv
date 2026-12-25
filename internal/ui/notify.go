@@ -194,7 +194,9 @@ func bucketStatus(b rank.Bucket) notify.Status {
 		return notify.StatusWaiting
 	case rank.BucketDone:
 		return notify.StatusFinished
-	case rank.BucketWorking:
+	case rank.BucketWorking, rank.BucketAside:
+		// Set aside is not waiting: no notification while it lasts, and one
+		// when it ends with the agent still waiting (a snooze running out).
 		return notify.StatusOther
 	}
 	return notify.StatusUnknown

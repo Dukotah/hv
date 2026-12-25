@@ -110,6 +110,12 @@ func main() {
 			os.Exit(runCompletion(os.Args[2:]))
 		case "worktree":
 			os.Exit(runWorktree(os.Args[2:]))
+		case "ack":
+			os.Exit(runAck(os.Args[2:]))
+		case "snooze":
+			os.Exit(runSnooze(os.Args[2:]))
+		case "unsnooze":
+			os.Exit(runUnsnooze(os.Args[2:]))
 		case "help", "-h", "--help", "-help":
 			usage(os.Stdout)
 			os.Exit(0)
@@ -192,6 +198,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "hv: scan incomplete: %v\n", err)
 		}
 		nameOwned(ctx, items, screens)
+		items = applyAsideReadOnly(items, time.Now()) // aside.go
 		if *asJSON {
 			if err := emitJSON(items); err != nil {
 				fatal(err)
@@ -466,6 +473,19 @@ type jsonItem struct {
 	// Worktree is the git worktree hv made for the session, when its cwd is
 	// in one (`hv new -worktree`).
 	Worktree *worktree.Worktree `json:"worktree,omitempty"`
+	// Aside is present when the agent is set aside (`hv ack`, `hv snooze`,
+	// m/z/Z in the Console); its bucket is then "set aside".
+	Aside *jsonAside `json:"aside,omitempty"`
+}
+
+// jsonAside is an agent's ack or snooze in `hv -json`.
+type jsonAside struct {
+	Kind string `json:"kind"` // "ack" or "snooze"
+	// State is the state it was set aside in; a change from it ends the mark.
+	State string    `json:"state"`
+	At    time.Time `json:"at"`
+	// Until is when a snooze ends; absent for an ack.
+	Until time.Time `json:"until,omitzero"`
 }
 
 func emitJSON(items []rank.Item) error {
@@ -481,6 +501,12 @@ func emitJSON(items []rank.Item) error {
 		ji.LastChange, ji.SinceSeconds = sinceFields(s.LastChange, now)
 		if w, ok := worktree.Of(s.CWD); ok {
 			ji.Worktree = &w
+		}
+		if a := it.Aside; a != nil {
+			ji.Aside = &jsonAside{Kind: string(a.Kind), State: string(a.State), At: a.At.UTC()}
+			if !a.Until.IsZero() {
+				ji.Aside.Until = a.Until.UTC()
+			}
 		}
 		out = append(out, ji)
 	}

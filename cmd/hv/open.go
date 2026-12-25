@@ -222,6 +222,9 @@ hv — one terminal for all your coding agents
   hv kill <name>...     stop one
   hv restore            bring back the agents that were running when hv last stopped
   hv worktree ls|rm     list or remove the worktrees hv made (rm refuses to lose work)
+  hv ack <agent>        set a waiting agent aside until its state changes
+  hv snooze <agent> [d] set it aside for d (default 1h); no agent: list them
+  hv unsnooze <agent>   put it back in the list (-all: every one)
 
 In the Console:  enter open · n new · o projects · / filter · ? all keys · q quit
 Inside an agent: ctrl+] then  d back to the Console · [ scrollback · | - split · ? all keys
