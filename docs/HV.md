@@ -203,7 +203,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv new -name <n>` | name it, so `hv attach <n>` works. Default: the directory's base name. |
 | `hv new -dir <d>` | where the first pane starts (default: cwd). |
 | `hv new -d` | create the session and do **not** attach. Prints `<id>\t<name>`. |
-| `hv new -cols/-rows <n>` | initial grid. Default: the size of the terminal you are in. |
+| `hv new -cols/-rows <n>` | initial grid. Default: the size of the terminal you are in. At most 2048 each: the daemon refuses a larger viewport rather than allocate a grid that size. |
 | `hv new -worktree [name]` | start the agent in a new git worktree of this repository, on a new branch `hv/<name>` (see [Several agents in one repository](#several-agents-in-one-repository-worktrees)). Without a name hv picks a free one from `-name`, `-agent` or the command. |
 | `hv new -worktree <name> -reuse` | start in the hv worktree of that name, or check out the existing `hv/<name>` branch, instead of refusing. |
 | `hv ls` | list daemon-owned sessions, with a STATUS column: `running`, or how the agent ended — `finished: exit 0`, `failed: exit 3`, `failed: signal: killed`. Never starts a daemon: asking what runs must not change what runs. |

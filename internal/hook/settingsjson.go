@@ -117,11 +117,11 @@ func (o *jsonObject) encode(buf *bytes.Buffer, indent string) error {
 	buf.WriteString("{\n")
 	for i, k := range o.keys {
 		buf.WriteString(inner)
-		kb, err := json.Marshal(k)
-		if err != nil {
+		// Not json.Marshal: it would spell "&", "<" and ">" in a key as
+		// \u0026 and friends (see mustMarshalArray).
+		if err := canonicalString(buf, k); err != nil {
 			return err
 		}
-		buf.Write(kb)
 		buf.WriteString(": ")
 		if err := writeValue(buf, o.vals[k], inner); err != nil {
 			return fmt.Errorf("%s: %w", k, err)

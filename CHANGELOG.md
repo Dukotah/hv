@@ -65,6 +65,10 @@ from conventional-commit messages.
 - A `bench` CI job that compares a pull request's benchmarks with its base on
   one runner and fails on a clear regression (p < 0.05 and over 20% worse, or
   any new allocation in an idle frame, confirmed by a second pass).
+- Native Go fuzz targets for every parser of untrusted bytes (#73), each
+  asserting properties rather than only "no panic", with `scripts/fuzz.sh` to
+  run them all. CI fuzzes every target for 20s on each PR and for 5 minutes
+  nightly. See CONTRIBUTING.md, "Fuzzing".
 
 ### Fixed
 
@@ -117,6 +121,37 @@ from conventional-commit messages.
   Its placeholder (`Try "refactor <filepath>"`) is drawn without styling then,
   so on a screen with no styling at all hv blanks that known placeholder before
   reading the box. Any other text in the box is still refused as a draft. (#66)
+- The daemon refuses a client viewport wider or taller than 2048 cells
+  (`session.create`, `pane.resize`; `attach` goes ahead without registering
+  it). One frame could previously ask the daemon to size a terminal emulator
+  of any size, which is an out-of-memory kill of every agent in it.
+- `DecodeSnapshot` rejects a snapshot whose grid is over 2048 cells a side or
+  whose run-length-encoded rows expand to more than 128 MiB of text. A few
+  bytes of JSON could previously make the Inbox, `hv screen` and peek build
+  gigabytes of text.
+- `hv hooks uninstall` now restores a settings file byte-for-byte when it was
+  empty or held an empty `"hooks": {}` before `hv hooks install`; both used to
+  come back re-indented.
+- Pasted text can no longer assemble a bracketed-paste marker out of the bytes
+  around one that was removed. The pane's sanitiser made one pass over the
+  marker list, so `ESC[20` + an 8-bit end marker + `1~` came out as a live
+  `ESC[201~`, ending the paste early and typing the rest, Enter included;
+  `input.EncodePaste` stopped at the first pass that removed no marker, so a
+  removed NUL (`ESC[20` NUL `0~`) assembled one too. Both now strip to a
+  fixpoint.
+- `hv hooks install` no longer rewrites `&`, `<` and `>` in the user's own
+  hook entries as `\u0026`, `\u003c`, `\u003e`. A Stop hook such as
+  `cd web && npm test` came back escaped after an install (valid JSON, but not
+  the user's bytes), and an uninstall could not then restore the original.
+  Install over an event with an empty array is now a no-op the second time
+  (it used to move that event to the end on every run, so `hv hooks status`
+  never said current).
+- One `claude agents --json` entry with a field of an unexpected type (an `id`
+  that is a number) no longer drops every background session from the Inbox;
+  that entry is reported and skipped.
+- A layout document whose constraints exceed 2048 cells is rejected. At the
+  extreme they overflowed the minimum-size sums, and geometry then squeezed
+  panes below their minimum in a container it claimed was big enough.
 
 ## [0.3.0] - 2026-12-22
 

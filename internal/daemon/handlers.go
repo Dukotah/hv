@@ -263,6 +263,9 @@ func (h *managerHandlers) sessionCreate(ctx context.Context, _ *Conn, payload js
 	if err := decodeRequest(payload, &req); err != nil {
 		return nil, err
 	}
+	if err := checkViewport("session.create", req.Cols, req.Rows); err != nil {
+		return nil, err
+	}
 	// [SessionCreateRequest] is documented as "starts a session with one
 	// initial pane", so First is always set. An empty Command is passed
 	// through rather than defaulted here: what a pane runs by default is the
@@ -462,6 +465,9 @@ func (h *managerHandlers) paneResize(ctx context.Context, conn *Conn, payload js
 	if req.Cols <= 0 || req.Rows <= 0 {
 		return nil, &Error{Code: CodeBadRequest, Message: "pane.resize needs a positive cols and rows"}
 	}
+	if err := checkViewport("pane.resize", req.Cols, req.Rows); err != nil {
+		return nil, err
+	}
 	id := session.ID(req.SessionID)
 	if err := h.mgr.Resize(ctx, id, clientKey(conn), req.Cols, req.Rows); err != nil {
 		return nil, h.fail(ctx, err, id, session.PaneID(req.PaneID))
@@ -653,7 +659,11 @@ func (h *managerHandlers) attach(ctx context.Context, conn *Conn, payload json.R
 	conn.AddAttachment(a.id, string(id))
 	h.srv.addAttachment(a)
 
-	if req.Cols > 0 && req.Rows > 0 {
+	if verr := checkViewport("attach", req.Cols, req.Rows); verr != nil {
+		// Same rule as a failed resize below: the attach goes ahead, at
+		// somebody else's size, rather than letting one frame size a grid.
+		h.log.Debug("hv daemon: attach viewport refused", "conn", conn.ID, "session", id, "err", verr)
+	} else if req.Cols > 0 && req.Rows > 0 {
 		if err := h.mgr.Resize(ctx, id, clientKey(conn), req.Cols, req.Rows); err != nil {
 			// A viewport we could not register is not worth failing an attach
 			// over: the client still sees the session, just at somebody else's
@@ -969,6 +979,19 @@ func splitOrient(d SplitDirection) (layout.Orient, *Error) {
 	default:
 		return 0, &Error{Code: CodeBadRequest, Message: fmt.Sprintf("unknown split direction %q", string(d))}
 	}
+}
+
+// checkViewport refuses a client viewport larger than [pane.MaxDimension] in
+// either direction. The Manager sizes a terminal emulator from these numbers,
+// so a single request naming a 2147483647-column pane would otherwise be an
+// out-of-memory kill of the daemon and every agent in it (issue #73, found by
+// FuzzManagerHandlers). Zero and negative sizes are left to each verb's own
+// rule, because "no size" means "use a default" for some of them.
+func checkViewport(verb string, cols, rows int) *Error {
+	if cols > pane.MaxDimension || rows > pane.MaxDimension {
+		return &Error{Code: CodeBadRequest, Message: fmt.Sprintf("%s: a %dx%d viewport exceeds the %d-cell limit per side", verb, cols, rows, pane.MaxDimension)}
+	}
+	return nil
 }
 
 // clientKey is this connection's identity for the Manager's

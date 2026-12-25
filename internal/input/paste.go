@@ -102,8 +102,8 @@ type PasteReport struct {
 // treat it as a string terminator, and no paste needs it.
 //
 // The strip runs to a FIXPOINT, and that is not belt-and-braces. Deleting a
-// marker joins the bytes on either side of it, and those bytes can themselves
-// spell a marker: "ESC[20" + ESC[200~ + "1~" strips to "ESC[201~", a live end
+// marker (or a NUL, or a stripped control byte) joins the bytes on either side
+// of it, and those bytes can themselves spell a marker: "ESC[20" + ESC[200~ + "1~" strips to "ESC[201~", a live end
 // marker that a single pass would hand straight to the pane. A single pass is
 // therefore not a sanitiser, it is a marker ASSEMBLER, which is the injection
 // this function exists to stop. Each pass that removes anything strictly
@@ -161,10 +161,14 @@ func sanitisePaste(text []byte, opt PasteOptions) ([]byte, PasteReport) {
 		rep.Markers += markers
 		rep.Controls += controls
 		out = next
-		if markers == 0 {
-			// Only a marker removal can join bytes into a new marker; a
-			// control-byte removal cannot, because no marker contains a
-			// stripped control byte. So a pass with no markers is the fixpoint.
+		if markers == 0 && controls == 0 {
+			// Any removal can join the bytes either side of it into a new
+			// marker, a control byte's as much as a marker's: "ESC[20" NUL
+			// "0~" loses its NUL and becomes ESC[200~. So only a pass that
+			// removed nothing at all is the fixpoint. (An earlier version
+			// stopped at the first pass with no MARKERS, on the belief that a
+			// control removal could not assemble one, and handed that ESC[200~
+			// to the pane; found by FuzzEncodePaste.)
 			break
 		}
 		// Controls are stripped on the first pass already; later passes only

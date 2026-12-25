@@ -52,6 +52,27 @@ var (
 // scrollback lines is single-digit megabytes of this JSON.
 const MaxSnapshotBody = 64 << 20
 
+// MaxDimension caps a pane's width and height in cells, wherever a size
+// arrives from outside the process: a snapshot's Cols and Rows, and a
+// client's viewport in a daemon request. A terminal emulator allocates its
+// grid from these two numbers, so without a cap one frame naming a
+// 2147483647-column pane is an out-of-memory kill of the daemon that holds
+// every live agent. 2048 is several times the widest real terminal (an 8K
+// display at a 5-pixel font is about 1500 columns) and keeps the largest grid
+// at four million cells.
+const MaxDimension = 2048
+
+// MaxSnapshotText caps how much text a snapshot's rows may expand to.
+//
+// A row is run-length encoded, so a few bytes of JSON ({"n":2000000000,...})
+// describe two billion cells, and SnapshotText and RowsText — which every
+// screen reader in hv calls on a decoded snapshot — would build them all.
+// The cap is on the expansion rather than on any one run, because many runs
+// of moderate length add up the same way. 128 MiB is far above a real one: a
+// 2048-column grid with 10k lines of scrollback at four bytes a cell is 80 MiB,
+// and a typical agent pane is under one.
+const MaxSnapshotText = 128 << 20
+
 // Run is a horizontal run of identical cells.
 //
 // Terminal rows are overwhelmingly repetitive — a blank row is one run, and an
@@ -294,6 +315,31 @@ func DecodeSnapshot(b []byte) (*Snapshot, error) {
 	if err := json.Unmarshal(body, &s); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrSnapshotCorrupt, err)
 	}
+	if s.Cols > MaxDimension || s.Rows > MaxDimension {
+		return nil, fmt.Errorf("%w: %dx%d grid exceeds %d cells a side", ErrSnapshotCorrupt, s.Cols, s.Rows, MaxDimension)
+	}
+	if n := textSize(s.Grid, MaxSnapshotText) + textSize(s.Scrollback, MaxSnapshotText); n > MaxSnapshotText {
+		return nil, fmt.Errorf("%w: rows expand past %d bytes of text", ErrSnapshotCorrupt, MaxSnapshotText)
+	}
 	s.Version = ver
 	return &s, nil
+}
+
+// textSize is how many bytes [RowsText] would build for rows, counted the way
+// RowsText counts (a run shorter than one cell is one cell, an empty cell is a
+// space) and stopping once it passes limit, so the count itself never
+// overflows.
+func textSize(rows []Row, limit int64) int64 {
+	var total int64
+	for _, row := range rows {
+		for _, run := range row.Runs {
+			n := int64(max(run.N, 1))
+			c := int64(max(len(run.Cell.Content), 1))
+			if n > (limit-total)/c {
+				return limit + 1
+			}
+			total += n * c
+		}
+	}
+	return total
 }

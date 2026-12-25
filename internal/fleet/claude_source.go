@@ -123,14 +123,24 @@ func parseClaudeAgents(out []byte) ([]Session, error) {
 	if !ok {
 		return nil, fmt.Errorf("claude agents: no JSON array in %d bytes of output", len(out))
 	}
-	var entries []claudeAgent
-	if err := json.Unmarshal(arr, &entries); err != nil {
+	// The array is split first and each entry decoded on its own, so one entry
+	// whose field changed type (an "id" that became a number) costs that entry
+	// and not the whole listing: decoding straight into []claudeAgent failed
+	// on the first bad field and returned no sessions at all, which blanked
+	// every background agent (invariant 3; found by FuzzParseClaudeAgents).
+	var raws []json.RawMessage
+	if err := json.Unmarshal(arr, &raws); err != nil {
 		return nil, fmt.Errorf("claude agents: %w", err)
 	}
 
-	sessions := make([]Session, 0, len(entries))
+	sessions := make([]Session, 0, len(raws))
 	var errs []error
-	for i, e := range entries {
+	for i, raw := range raws {
+		var e claudeAgent
+		if err := json.Unmarshal(raw, &e); err != nil {
+			errs = append(errs, fmt.Errorf("entry %d: %w", i, err))
+			continue
+		}
 		s, err := e.session()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("entry %d: %w", i, err))
