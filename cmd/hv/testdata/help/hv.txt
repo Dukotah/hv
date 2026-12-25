@@ -13,6 +13,8 @@ hv — one terminal for all your coding agents
   hv ls           list the agents hv is running
   hv kill         stop an agent and its panes
   hv restore      bring back the agents that were running when hv last stopped
+  hv up           start the agents and layout a checked-in hv.json describes
+  hv down         stop the sessions hv up started from a file
   hv worktree ls  list the worktrees hv made in this repository
   hv worktree rm  remove a worktree hv made (refuses to lose work)
   hv ack          set a waiting agent aside until its state changes

@@ -68,6 +68,21 @@ from conventional-commit messages.
 - `hv peek <agent> -grep <pattern> [-regex]` and `peek_agent`'s `grep`/`regex`
   arguments: the same search for scripts and agents, over the screen and up to
   10,000 lines of history, with matches numbered from the top of the screen.
+- `hv up` and `hv down` (#76): a checked-in `hv.json` describes sessions, the
+  agent or command in each pane, its folder (relative to the file), an
+  optional hv worktree, the split tree with ratios, the focus, and a first
+  prompt. `hv up` starts what is not running, through the same layout builder
+  as `hv restore`, and leaves alone what is: a session this file started, one
+  somebody else started under the same name, and an agent already running in
+  that folder. `-dry-run` prints the plan, `-d` does not attach, `-init`
+  writes a starter file from what is running. Every problem in the file is
+  reported with its line and column before anything starts. `hv down` stops
+  only the sessions the file started, after asking (`-y` does not ask). JSON,
+  read with the standard library; a JSON Schema for editors is in
+  `docs/hv-up.schema.json`, an example in `docs/hv.example.json`.
+- Sessions carry an origin label (`up:<file>` for `hv up`): `session.create`
+  and the session list have an optional `origin` field, kept across
+  `hv upgrade` and in the restore list. Older daemons and clients ignore it.
 - `hv doctor [-json]`: one command for when something is off. It checks the
   daemon (reachable, same build as this `hv`, control socket or pipe private,
   stale socket), the config file (parses, unknown keys, bad values), Claude

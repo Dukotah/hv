@@ -278,9 +278,10 @@ func (h *managerHandlers) sessionCreate(ctx context.Context, _ *Conn, payload js
 	// Manager's decision, and guessing a shell in two places is how they
 	// diverge.
 	spec := session.CreateSpec{
-		Name: req.Name,
-		Cols: req.Cols,
-		Rows: req.Rows,
+		Name:   req.Name,
+		Origin: req.Origin,
+		Cols:   req.Cols,
+		Rows:   req.Rows,
 		First: &session.PaneSpec{
 			Command: req.Command,
 			Dir:     req.CWD,
@@ -943,6 +944,7 @@ func sessionInfoProto(in session.Info) SessionInfo {
 		Attached:  in.Attached,
 		Focused:   string(in.Focused),
 		Zoomed:    new(string(in.Zoomed)),
+		Origin:    in.Origin,
 	}
 	var nodes []layout.Info
 	for _, p := range in.Panes {

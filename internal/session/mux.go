@@ -174,6 +174,7 @@ type sess struct {
 	id      ID
 	name    string
 	created time.Time
+	origin  string // CreateSpec.Origin; fixed for the session's life
 
 	mu      sync.Mutex
 	set     *layout.Set
@@ -261,6 +262,7 @@ func (m *Mux) Create(ctx context.Context, spec CreateSpec) (Info, error) {
 		id:       id,
 		name:     name,
 		created:  time.Now(),
+		origin:   spec.Origin,
 		set:      layout.NewSet("main", cons),
 		panes:    make(map[PaneID]*paneState),
 		clients:  make(map[string]viewport),
@@ -958,6 +960,7 @@ func (s *sess) infoLocked() Info {
 		Zoomed:    zoomed,
 		Attached:  len(s.clients),
 		Created:   s.created,
+		Origin:    s.origin,
 		Layout:    tree,
 	}
 }

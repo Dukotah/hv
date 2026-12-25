@@ -43,6 +43,11 @@ type CreateSpec struct {
 	// First, when non-nil, is a pane to open immediately, so "create a session" and
 	// "start an agent in it" are one round trip instead of two.
 	First *PaneSpec
+	// Origin says what started the session when it was not a person typing:
+	// `hv up` sets "up:<file>" so `hv down` can stop exactly what that file
+	// started and nothing else. Empty for a session a person started. It is
+	// a label the Manager keeps and reports, never a reason to act.
+	Origin string
 }
 
 // PaneSpec describes a pane to start.
@@ -94,6 +99,8 @@ type Info struct {
 	Zoomed    PaneID // Explicitly zoomed pane in the active workspace, or empty.
 	Attached  int
 	Created   time.Time
+	// Origin is [CreateSpec].Origin, as the session was created with it.
+	Origin string
 	// Layout is the active workspace's tree as [layout.Tree.EncodeTree] wrote
 	// it: splits, orientations and ratios, which Panes (leaves only) cannot
 	// carry. A renderer decodes it with [layout.DecodeTree] and asks it for

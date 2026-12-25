@@ -51,6 +51,8 @@ them in its own section.
 | [`hv ls`](#hv-ls) | list the agents hv is running |
 | [`hv kill`](#hv-kill) | stop an agent and its panes |
 | [`hv restore`](#hv-restore) | bring back the agents that were running when hv last stopped |
+| [`hv up`](#hv-up) | start the agents and layout a checked-in hv.json describes |
+| [`hv down`](#hv-down) | stop the sessions hv up started from a file |
 | [`hv worktree`](#hv-worktree) | list or remove the worktrees hv made |
 | [`hv worktree ls`](#hv-worktree-ls) | list the worktrees hv made in this repository |
 | [`hv worktree rm`](#hv-worktree-rm) | remove a worktree hv made (refuses to lose work) |
@@ -264,6 +266,77 @@ daemon if none is running.
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-forget` |  | drop the list instead of bringing the agents back |
+
+## hv up
+
+Start the agents and layout a checked-in hv.json describes.
+
+```
+hv up [-f file] [-d] [-dry-run] [-init] [file]
+```
+
+Read hv.json (in this folder or the nearest one above, or the file named) and
+start each session it describes that is not running: every pane with its agent
+or command, folder and worktree, in its split tree with its ratios and focus,
+and its first prompt once the agent is ready. Then attach to the first session,
+unless -d. Running it again starts only what is missing: a session the file
+started, one somebody else started under the same name, and an agent already
+running in that folder are left alone. Every problem in the file is reported
+with its line and column before anything starts. -dry-run prints the plan and
+starts nothing, not even a daemon. -init writes a starter file from the
+sessions running now, and never overwrites one. The format is in docs/HV.md
+and docs/hv-up.schema.json.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-d` |  | start the sessions but do not attach |
+| `-dry-run` |  | print what would start, and start nothing |
+| `-f string` |  | the file to read (default: hv.json here or in the nearest folder above) |
+| `-init` |  | write a starter file from the agents running now |
+
+Examples:
+
+```sh
+hv up -init
+hv up -dry-run
+hv up
+hv up -d -f ~/src/hv.json
+```
+
+| Exit | Meaning |
+| --- | --- |
+| `1` | a pane did not start, or the daemon could not be reached |
+| `2` | the file has a problem (each is printed with its line); nothing was started |
+
+## hv down
+
+Stop the sessions hv up started from a file.
+
+```
+hv down [-f file] [-y] [file]
+```
+
+Stop the sessions that hv up started from this file, and nothing else: a
+session somebody started by hand is never stopped, whatever it is called. It
+lists them and asks first; -y does not ask, and without a terminal it refuses
+unless -y. Worktrees are kept, as with hv kill.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-f string` |  | the file whose sessions to stop (default: hv.json here or in the nearest folder above) |
+| `-y` |  | stop them without asking |
+
+Examples:
+
+```sh
+hv down
+hv down -y -f ~/src/hv.json
+```
+
+| Exit | Meaning |
+| --- | --- |
+| `1` | a session could not be stopped |
+| `2` | no terminal to ask on and no -y; nothing was stopped |
 
 ## hv worktree
 

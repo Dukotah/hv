@@ -1,0 +1,26 @@
+hv down — stop the sessions hv up started from a file
+
+Usage:
+  hv down [-f file] [-y] [file]
+
+Stop the sessions that hv up started from this file, and nothing else: a
+session somebody started by hand is never stopped, whatever it is called. It
+lists them and asks first; -y does not ask, and without a terminal it refuses
+unless -y. Worktrees are kept, as with hv kill.
+
+Flags:
+  -f string
+      the file whose sessions to stop (default: hv.json here or in the nearest
+      folder above)
+  -y
+      stop them without asking
+
+Examples:
+  hv down
+  hv down -y -f ~/src/hv.json
+
+Exit codes:
+  0  success
+  1  a session could not be stopped
+  2  no terminal to ask on and no -y; nothing was stopped
+  (the codes every command shares: docs/CLI.md)
