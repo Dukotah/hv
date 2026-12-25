@@ -309,6 +309,41 @@ tries, with no restart. A mode hv cannot read counts as `watch`.
   smaller model for it.
 - It needs a daemon from the same version: after updating hv, `hv restart` once.
 
+### Talking to it from the Inbox
+
+`` ` `` (backtick) in the Inbox opens the overseer in a panel on the right of the
+list, so you can talk to it without leaving the list, which stays on screen and
+keeps updating. The panel is the overseer's real pane, the same one `enter` on
+its row opens: every key goes to it except `ctrl+]` and `alt+0`, and a
+multi-line paste arrives as one paste, never a submit per line.
+
+| Key | In the panel |
+| --- | --- |
+| `alt+0` or `ctrl+]` `w` | keys back to the list; the panel stays open |
+| `tab` (in the list) | keys back to the panel |
+| `` ` `` (in the list) or `ctrl+]` `` ` `` | close the panel |
+| click | in the panel it takes the keys, outside it the list does |
+
+The top border names these keys, and draws heavy while the panel has the keys
+and light while the list does. Closing the panel never stops the overseer.
+
+- With no overseer running, the panel says so and `enter` starts one in the
+  configured mode, exactly as `hv overseer -d` would. Nothing starts until you
+  press it.
+- While the panel is open the overseer is sized to it. hv lays a session out at
+  the smallest size any attached terminal asks for, so another terminal showing
+  the overseer at the same time sees it at the panel's size too. Closing the
+  panel gives this Console's size back, and the overseer returns to the
+  smallest of the remaining terminals (or to the size it was started at, when
+  there are none).
+- With the panel closed, the Inbox header says `! overseer is waiting on you`
+  when it is, or `● overseer has new output` when it printed something since you
+  closed the panel.
+- The panel needs 40x10. In a smaller window `` ` `` says so and `enter` on the
+  overseer's row still opens it full screen; below 64 columns the panel covers
+  the whole list. Splitting, the grid and switching agents are refused inside
+  the panel: open the overseer full screen for those.
+
 ## Several agents in one repository: worktrees
 
 Two agents in one checkout edit the same files and trample each other.
@@ -440,6 +475,8 @@ set aside.
 | `n` | new agent here (pane, else background) |
 | `o` | pick a project, open its agent |
 | `a` / `alt+g` | all agents on one screen |
+| `` ` `` | overseer panel beside the list: open/close |
+| `tab` | keys to the open overseer panel |
 | `,` | settings (prompts, mouse, banner) |
 | `s` | stop a background agent |
 | `r` | restart an agent that exited |
