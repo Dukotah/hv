@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Dukotah/hv/internal/aside"
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/rank"
@@ -93,6 +95,40 @@ func TestSnoozeKeyAndPuttingBack(t *testing.T) {
 	m.Update(asideScan(t0.Add(2*time.Second), w))
 	if m.counts[rank.BucketBlocked] != 1 {
 		t.Fatalf("the row did not come back: %v", m.counts)
+	}
+}
+
+// TestAsideStatusClearsWhenTheMarkChangesElsewhere is from the v0.4.0
+// playtest: after z put an agent back, `hv ack` in another terminal set it
+// aside again, and the footer still said "w is back in the list".
+func TestAsideStatusClearsWhenTheMarkChangesElsewhere(t *testing.T) {
+	m := newModel(Options{})
+	m.asidePath = filepath.Join(t.TempDir(), "aside.json")
+	t0 := time.Now()
+	w := waitingSess("w", t0.Add(-time.Minute))
+	m.Update(asideScan(t0, w))
+	m.focusID = "w"
+	m.Update(tea.KeyPressMsg(tea.Key{Code: 'z', Text: "z"}))
+	m.Update(tea.KeyPressMsg(tea.Key{Code: 'z', Text: "z"}))
+	m.Update(asideScan(t0.Add(time.Second), w))
+	if !strings.Contains(m.status, "back in the list") {
+		t.Fatalf("a poll with nothing changed took the line down: %q", m.status)
+	}
+
+	// `hv ack w` from the CLI writes the shared file.
+	a, err := rank.NewAside(w, rank.AsideAck, 0, t0.Add(2*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := aside.Save(m.asidePath, aside.Marks{a.ID: a}, t0.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(asideScan(t0.Add(3*time.Second), w))
+	if m.counts[rank.BucketAside] != 1 {
+		t.Fatalf("the CLI's ack did not reach the Console: %v", m.counts)
+	}
+	if strings.Contains(m.status, "back in the list") {
+		t.Fatalf("the footer still says %q after the agent was set aside elsewhere", m.status)
 	}
 }
 

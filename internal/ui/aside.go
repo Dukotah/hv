@@ -29,6 +29,32 @@ const (
 	snoozeLong  = time.Hour
 )
 
+// asideNote remembers the status line a toggle wrote, so it can be taken
+// down once it is no longer true.
+type asideNote struct {
+	text  string
+	id    string // the session ID the line is about
+	aside bool   // the line says the agent is set aside
+}
+
+// dropStaleAsideNote clears the status line m, z or Z wrote when the marks no
+// longer agree with it: "api is back in the list" stayed on screen after
+// `hv ack api` in another terminal set api aside again (v0.4.0 playtest).
+func (m *model) dropStaleAsideNote() {
+	n := m.asideNote
+	if n.text == "" {
+		return
+	}
+	if m.status != n.text {
+		m.asideNote = asideNote{} // something else has the line now
+		return
+	}
+	if _, marked := m.asides[n.id]; marked != n.aside {
+		m.status = ""
+		m.asideNote = asideNote{}
+	}
+}
+
 // applyAsides re-reads the marks, moves the rows they hold for into the set
 // aside bucket, and drops (and saves) the marks that no longer hold. It runs
 // on each poll's fresh list, before mergeOwned.
@@ -38,6 +64,7 @@ func (m *model) applyAsides(now time.Time) {
 			m.asides = marks
 		}
 	}
+	m.dropStaleAsideNote()
 	if m.asides == nil {
 		m.asides = aside.Marks{}
 	}
@@ -81,6 +108,7 @@ func (m *model) toggleAside(items []rank.Item, d time.Duration) tea.Cmd {
 		m.saveAsides(now)
 		if m.status == "" {
 			m.status = name + " is back in the list"
+			m.asideNote = asideNote{text: m.status, id: it.Session.ID}
 		}
 		// The row's bucket and reason came from the mark; only a fresh rank
 		// can give them back.
@@ -108,6 +136,7 @@ func (m *model) toggleAside(items []rank.Item, d time.Duration) tea.Cmd {
 		} else {
 			m.status = name + " set aside until its state changes"
 		}
+		m.asideNote = asideNote{text: m.status, id: a.ID, aside: true}
 	}
 	return nil
 }
