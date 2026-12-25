@@ -13,6 +13,12 @@ from conventional-commit messages.
 
 ### Added
 
+- `docs/ADR-002-windows-upgrade.md` and `internal/winconpty`: a measured answer
+  to #55. A ConPTY agent outlives the process that created its pseudoconsole if
+  a successor holds the signal pipe and the data pipes; with the data pipes
+  alone it dies, and when the last holder is killed the agent ends with it, so
+  a handoff cannot leave orphans. Windows CI runs this with real processes. The
+  daemon side of the handoff is designed in the ADR, not built.
 - `hv doctor [-json]`: one command for when something is off. It checks the
   daemon (reachable, same build as this `hv`, control socket or pipe private,
   stale socket), the config file (parses, unknown keys, bad values), Claude
@@ -95,6 +101,11 @@ from conventional-commit messages.
 
 ### Changed
 
+- Windows: `hv upgrade` still refuses, but no longer says a ConPTY cannot be
+  handed to another process, which turned out to be false. It now says the
+  handoff is designed but not built (#55), what `hv restart` loses (a turn in
+  progress and the pane's scrollback; the Claude conversation is kept), and that
+  under WSL `hv upgrade` keeps agents running.
 - The daemon coalesces change-only events (`pane.state`, `layout`) sent through
   `Server.Broadcast`: within a 50ms window (`daemon.CoalesceWindow`) a run of
   them for one pane (one session, for `layout`) is sent as the first and the

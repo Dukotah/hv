@@ -8,10 +8,11 @@ package daemon
 // The seam exists because the answer is not the same on every platform and the
 // difference is not a detail. On Unix the daemon can replace its own process
 // image with execve, keeping its pid, its children and its open descriptors, so
-// the agents genuinely survive. On Windows there is no execve and a ConPTY is
-// bound to the process that created it, so nothing a replacement process did
-// could be the same agent. [Upgrader.Supported] is how that difference reaches
-// the user as a sentence instead of as a silent no-op.
+// the agents genuinely survive. On Windows there is no execve; a ConPTY CAN be
+// handed to a successor process (internal/winconpty, ADR-002), but the daemon
+// side of that handoff is not built, so the Windows upgrader refuses.
+// [Upgrader.Supported] is how that difference reaches the user as a sentence
+// instead of as a silent no-op.
 
 import (
 	"context"
