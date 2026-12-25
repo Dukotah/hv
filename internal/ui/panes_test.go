@@ -1344,11 +1344,11 @@ func runCmd(t *testing.T, cmd tea.Cmd) tea.Msg {
 }
 
 func TestHelpWarnsOnlyForTheFocusedAgentsKeys(t *testing.T) {
-	mgr := newFakeManager(t, 3, 140, 25)
+	mgr := newFakeManager(t, 3, 80, 24)
 	mgr.panes[0].Command = []string{"gemini"}
 	mgr.panes[1].Command = []string{"claude"}
 	mgr.panes[2].Command = []string{"codex"}
-	pv := openView(t, mgr, 140, 25)
+	pv := openView(t, mgr, 80, 24)
 	km, err := input.NewKeymap("ctrl+s", input.DefaultBindings())
 	if err != nil {
 		t.Fatal(err)

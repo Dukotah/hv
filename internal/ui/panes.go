@@ -1167,7 +1167,7 @@ func (pv *paneView) renderHelp() string {
 	// they were already lost.
 	head := styTitle.Render(truncate("hv's keys: press "+pv.keymap.Prefix.Pretty()+", then one of these", pv.w))
 	out := []string{head, ""}
-	for _, l := range flowHelp(pv.helpEntries(), pv.w, pv.h-4) {
+	for _, l := range pv.helpLines() {
 		out = append(out, styText.Render(l))
 	}
 	out = append(out, "", styDim.Render(truncate("press any key to go back", pv.w)))

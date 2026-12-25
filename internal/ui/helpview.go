@@ -78,13 +78,33 @@ func (pv *paneView) focusedAgentKeys() []input.ReservedKey {
 	return agents.ReservedForPane(harness, info.Command)
 }
 
-// helpEntries is the pane view's `?`: the command-mode table from the live
-// keymap, then the keys that need no prefix.
+// Give shortcut conflicts a full line when the bindings still fit below.
+// In two columns at 80x24 the action that would be lost can be cut off.
+func (pv *paneView) helpLines() []string {
+	rows := pv.helpEntries()
+	height := pv.h - 4
+	conflicts := pv.keymap.Conflicts(pv.focusedAgentKeys())
+	if len(conflicts) == 0 {
+		return flowHelp(rows, pv.w, height)
+	}
+	warnings := make([]helpRow, 0, len(conflicts))
+	for _, conflict := range conflicts {
+		warnings = append(warnings, helpRow{Keys: conflict.Key.Pretty(), Desc: "hv overrides " + conflict.Why})
+	}
+	body := flowHelp(rows, pv.w, height-len(warnings))
+	if len(warnings)+len(body) > height {
+		return flowHelp(append(warnings, rows...), pv.w, height)
+	}
+	top := alignHelp(warnings)
+	for i, line := range top {
+		top[i] = truncate(line, pv.w)
+	}
+	return append(top, body...)
+}
+
+// helpEntries lists the command-mode bindings and keys that need no prefix.
 func (pv *paneView) helpEntries() []helpRow {
 	rows := make([]helpRow, 0, 40)
-	for _, conflict := range pv.keymap.Conflicts(pv.focusedAgentKeys()) {
-		rows = append(rows, helpRow{Keys: conflict.Key.Pretty(), Desc: "hv overrides " + conflict.Why})
-	}
 	for _, r := range pv.keymap.HelpRows(input.ModeCommand) {
 		rows = append(rows, helpRow{Keys: r.Keys, Desc: r.Desc})
 	}
