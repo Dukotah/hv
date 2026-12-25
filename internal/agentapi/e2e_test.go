@@ -66,6 +66,10 @@ func TestEndToEndDriveAFakeAgent(t *testing.T) {
 	if one, _ := api.Peek(ctx, "worker", agentapi.PeekOptions{Lines: 1}); len(one.Lines) != 1 || !strings.Contains(one.Lines[0], "READY>") {
 		t.Errorf("Peek -lines 1 = %q, want only the prompt line", one.Lines)
 	}
+	if g, err := api.Peek(ctx, "worker", agentapi.PeekOptions{Grep: "ready>"}); err != nil || g.Grep == nil ||
+		len(g.Grep.Matches) == 0 || !strings.Contains(g.Grep.Matches[0].Text, "READY>") {
+		t.Errorf("Peek -grep ready> = %+v, %v; want the prompt line, found case-insensitively", g.Grep, err)
+	}
 
 	// 3. Send a task. The confirm window sees it start working, which is what
 	//    makes the level-triggered wait below mean "the end of THIS task".

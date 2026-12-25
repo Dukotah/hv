@@ -57,6 +57,17 @@ from conventional-commit messages.
 - Daemon protocol: `record.start`, `record.stop` and `record.list`, advertised as
   the `record` feature. Additive; an older daemon answers `unknown_verb` and
   `hv record` says to upgrade it.
+- Search in copy mode (#48): `/` and `?` search the scrollback and the screen
+  towards the newest and the oldest line, `n` and `N` step through the matches,
+  every match on screen is underlined and the current one is marked and
+  scrolled into view. Literal text by default, smart case, `ctrl+r` in the
+  prompt for a regular expression; soft-wrapped rows are rejoined and wide
+  characters count as two columns. The alternate screen is never searched.
+  Search is a new optional `pane.Searcher` interface; `PaneBackend` did not
+  grow.
+- `hv peek <agent> -grep <pattern> [-regex]` and `peek_agent`'s `grep`/`regex`
+  arguments: the same search for scripts and agents, over the screen and up to
+  10,000 lines of history, with matches numbered from the top of the screen.
 - `hv doctor [-json]`: one command for when something is off. It checks the
   daemon (reachable, same build as this `hv`, control socket or pipe private,
   stale socket), the config file (parses, unknown keys, bad values), Claude
@@ -116,6 +127,8 @@ from conventional-commit messages.
 
 ### Fixed
 
+- Copy mode reads a line of wide (CJK, emoji) characters as it looks: it used
+  to show and copy a space after each one.
 - `hv send` no longer refuses a fresh Claude Code agent when `NO_COLOR` is set.
   Its placeholder (`Try "refactor <filepath>"`) is drawn without styling then,
   so on a screen with no styling at all hv blanks that known placeholder before

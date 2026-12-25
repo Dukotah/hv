@@ -34,6 +34,7 @@ Results stay in `BENCH_OUT` (a temp directory by default).
 | `Geometry500Panes`, `GeometryDeepTree` | `layout` | geometry for a random 500-pane tree and a 200-level chain |
 | `Inbox/agents=N` | `rank` | stamping and ranking 10, 100 and 1000 agents |
 | `EncodePaste/bytes=N`, `DispatchKey`, `EncodeKey` | `input` | the paste gate on 4 KiB and 1 MiB; one keystroke |
+| `Search/…` | `pane` | copy mode's search over a full 10,000-line scrollback at 120 columns: a rare literal, a literal on most lines (capped at 10,000 matches), a regular expression |
 
 Frame benchmarks paint a 400x120 viewport over real `pane.VT` backends, with the
 panes tiled as a user would arrange them. N is 1, 4, 9, 10 and 50.

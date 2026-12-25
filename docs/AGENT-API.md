@@ -8,6 +8,7 @@ orchestrating AI agent that supervises a fleet of other agents.
 | --- | --- |
 | `hv status [-json] [name\|id...]` | state of every agent, or of the named ones |
 | `hv peek <name\|id> [-lines N] [-scrollback N] [-json] [-ansi]` | what is on an agent's screen right now |
+| `hv peek <name\|id> -grep <pattern> [-regex] [-scrollback N] [-json]` | the lines of an agent's screen and history that match |
 | `hv send <name\|id> [-no-submit] [-force] [-confirm D] [-json] [--] <text...>` | type into an agent and submit (`-` reads stdin) |
 | `hv send -option <label> <name\|id>` | answer the menu on an agent's screen by naming an option |
 | `hv send -queue <name\|id> <text...>` | hold the text until the agent is at rest, then deliver it once |
@@ -174,6 +175,33 @@ queries and when no daemon is running.
 `prompt` only when the agent is blocked and its manifest read the prompt.
 `-lines N` keeps the last N lines of scrollback-plus-screen. Text output prints
 `scrollback` then `lines`, one per line (or the `ansi` rows with `-ansi`).
+
+`-grep <pattern>` searches the screen and the history above it — `-scrollback N`
+lines of it, or 10,000 when `-scrollback` is not given — and text output prints
+each matching line once, oldest first, as grep does. The pattern is literal
+text unless `-regex` (Go RE2 syntax), and the case is smart: a pattern with no
+capital letter matches either case, one with any capital matches exactly. A word
+the terminal soft-wrapped is found across the wrap when the backend records
+wraps, and a wide (CJK, emoji) character counts as two columns. The alternate
+screen is never searched. `-lines` does not narrow the search; `-grep` with
+`-ansi` is a usage error, as is a pattern that does not compile. Nothing
+matching is not an error: the exit code is `0` and nothing is printed. With
+`-json` the screen object carries:
+
+```json
+"grep": {
+  "pattern": "error", "regex": false, "searched": 2040,
+  "matches": [ { "line": -12, "col": 4, "endLine": -12, "endCol": 9, "text": "an error here" } ],
+  "capped": false
+}
+```
+
+`line` counts from the top row of the visible screen: `0` is that row and
+negative numbers are history (`-1` is the line just above the screen), so a
+number names the same line however much history was read. `col`/`endCol` are
+cells, `endCol` exclusive; `endLine` is past `line` only for a match across a
+soft wrap; `text` is the whole line the match starts on. A search stops at 1,000
+matches and says `"capped": true`.
 
 ### `hv send -json`
 
@@ -399,7 +427,7 @@ For a non-default daemon instance, give the server its environment:
 | `list_agents` | — | no (read-only) |
 | `list_chats` | — | no (read-only) |
 | `agent_status` | `agent` | no (read-only) |
-| `peek_agent` | `agent`, `lines?`, `scrollback?` | no (read-only) |
+| `peek_agent` | `agent`, `lines?`, `scrollback?`, `grep?`, `regex?` | no (read-only) |
 | `wait_for_agent` | `agents?[]`, `for?`, `timeout_seconds?` (default 120, max 3600), `edge?`, `settle_seconds?`, `interval_seconds?` | no (read-only) |
 | `send_to_agent` | `agent`, `text`, `submit?` (default true), `force?`, `option?` (instead of `text`), `queue?` | **yes** — `destructiveHint` |
 | `list_queued` | `agent?` | no (read-only) |

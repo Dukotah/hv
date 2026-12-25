@@ -309,6 +309,20 @@ func TestToolsDriveAFakeAgent(t *testing.T) {
 	if res = c.call("peek_agent", map[string]any{"agent": "w1"}, 10*time.Second); !strings.Contains(textOf(res), "done: pipelined") {
 		t.Fatalf("after the pipelined wait the screen is %q", textOf(res))
 	}
+	res = c.call("peek_agent", map[string]any{"agent": "w1", "grep": "DONE: B"}, 10*time.Second)
+	if txt := textOf(res); strings.Contains(txt, "done: build it") || !strings.Contains(txt, "0 match(es)") {
+		t.Fatalf("peek_agent grep with a capital must match exactly: %q", txt)
+	}
+	res = c.call("peek_agent", map[string]any{"agent": "w1", "grep": "done: b.ild", "regex": true}, 10*time.Second)
+	if txt := textOf(res); !strings.Contains(txt, "done: build it") || strings.Contains(txt, "done: pipelined") {
+		t.Fatalf("peek_agent grep = %q; want only the matching line", txt)
+	}
+	if g, _ := structured(t, res)["grep"].(map[string]any); g == nil || len(g["matches"].([]any)) != 1 {
+		t.Fatalf("peek_agent grep structured = %v", structured(t, res))
+	}
+	if res = c.call("peek_agent", map[string]any{"agent": "w1", "grep": "(", "regex": true}, 10*time.Second); res["isError"] != true {
+		t.Fatalf("a broken regex is not an error: %v", res)
+	}
 
 	res = c.call("list_agents", map[string]any{}, 10*time.Second)
 	agents := structured(t, res)["agents"].([]any)
