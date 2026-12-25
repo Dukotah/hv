@@ -20,6 +20,7 @@ import (
 
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/input"
+	"github.com/Dukotah/hv/internal/layout"
 	"github.com/Dukotah/hv/internal/pane"
 	"github.com/Dukotah/hv/internal/remote"
 	"github.com/Dukotah/hv/internal/session"
@@ -512,12 +513,20 @@ func TestWorkspaceSyncDropsInactiveSlotsBeforeRepaint(t *testing.T) {
 	if !pv.cur.visible {
 		t.Fatal("expected the cursor of the newly focused pane")
 	}
+	pv.key(keyPress(input.DefaultPrefix))
+	pv.key(keyPress("["))
+	if pv.copy == nil {
+		t.Fatal("expected scrollback on the pane being moved")
+	}
 	if _, err := mux.MovePaneToWorkspace(ctx, si.ID, other.ID, "main"); err != nil {
 		t.Fatal(err)
 	}
 	pv.sync(ctx)
 	if pv.focused() != "" || pv.backend() != nil {
 		t.Fatal("empty workspace still targets a moved pane")
+	}
+	if pv.copy != nil || pv.dispFor != "" || pv.mode() != input.ModePassthrough {
+		t.Fatal("empty workspace retained the moved pane's scrollback or key binding")
 	}
 	pv.render()
 	if pv.cur.visible {
@@ -729,5 +738,52 @@ func TestWorkspaceSwitchClearsScrollbackAndResolvesZoomBeforePaint(t *testing.T)
 	}
 	if got := pv.focused(); got != visible {
 		t.Errorf("before paint, got pane %q, want zoomed pane %q", got, visible)
+	}
+	if tile, ok := gridPane(pv.info); !ok || tile.ID != visible {
+		t.Errorf("grid targets %q, want the same zoomed pane %q", tile.ID, visible)
+	}
+}
+
+func TestWorkspaceDelayedResizeAfterSwitch(t *testing.T) {
+	ctx := context.Background()
+	mux, _, _ := newUISynthMux(t)
+	spec := session.PaneSpec{Command: []string{"agent"}}
+	si, err := mux.Create(ctx, session.CreateSpec{Name: "api", Cols: 80, Rows: 24, First: &spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.Target, spec.Split = si.Panes[0].ID, layout.Columns
+	if _, err := mux.NewPane(ctx, si.ID, spec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mux.CreateWorkspace(ctx, si.ID, "logs"); err != nil {
+		t.Fatal(err)
+	}
+	pv := newPaneView(mux, "test")
+	t.Cleanup(pv.watch.close)
+	pv.open(si.ID)
+	pv.setSize(120, 36)
+	pv.sync(ctx)
+	m := &model{mode: modePanes, panes: pv, width: 120, height: 36}
+	// The window resize was measured before the remote switch. Deliver it
+	// after the resize that accounts for the extra divider on main.
+	stale := m.resizeCmd(m.width, m.height)
+	if _, err := mux.SwitchWorkspace(ctx, si.ID, "main"); err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(ctx)
+	driveCmd(t, m, m.resizeIfReshaped())
+	driveCmd(t, m, stale)
+	if len(pv.slots) != 2 {
+		t.Fatal("expected two visible panes")
+	}
+	for _, slot := range pv.slots {
+		b, ok := mux.Backend(si.ID, slot.id)
+		if !ok {
+			t.Fatalf("missing backend for %s", slot.id)
+		}
+		if cols, _ := b.Size(); cols > slot.content.Width {
+			t.Errorf("pane %s has %d columns but only %d are visible", slot.id, cols, slot.content.Width)
+		}
 	}
 }

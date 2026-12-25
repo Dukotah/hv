@@ -664,8 +664,9 @@ type paneMsg struct {
 	Err  error
 	// Ended is set when the call ended a whole session (its last pane was
 	// closed), and Name is that session's name for the status line.
-	Ended session.ID
-	Name  string
+	Ended    session.ID
+	Name     string
+	reported [2]int // viewport sent by a non-grid resize
 }
 
 // paneSessionMsg switches the pane view to another session.

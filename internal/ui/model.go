@@ -655,6 +655,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Another client can switch workspaces between ticks. Refresh the
 		// input target on a layout wake, without polling Info for output.
 		if m.panes.watch.takeLayout() {
+			// A client can switch away and back before this wake. The shape
+			// is unchanged, but another viewer may have consumed the damage.
+			m.panes.full = true
 			m.panes.sync(context.Background())
 			return m, tea.Batch(m.resizeIfReshaped(), m.panes.watch.waitCmd())
 		}
@@ -690,6 +693,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.panes.scr.dirty = true
 				m.panes.lastFrame = ""
+			} else if msg.reported != ([2]int{}) && !m.panes.grid {
+				// A resize measured before a workspace switch can finish
+				// last. Compare the shape below with what actually arrived.
+				m.panes.sentSize = msg.reported
 			} else if msg.Verb != "resize" {
 				// A resize is hv's own bookkeeping, sent after most actions;
 				// its success must not wipe what that action just said.
@@ -946,7 +953,7 @@ func (m *model) resizeCmd(w, h int) tea.Cmd {
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		return paneMsg{Verb: "resize", Err: pv.reportSize(ctx, cols, rows)}
+		return paneMsg{Verb: "resize", Err: pv.reportSize(ctx, cols, rows), reported: [2]int{cols, rows}}
 	}
 }
 

@@ -104,7 +104,7 @@ func (pv *paneView) syncGrid(ctx context.Context) {
 	// behind it. Help can defer the next grid paint, so refresh the slot
 	// now and force the next key to bind to the new backend.
 	if active, _ := gridPane(pv.info); sid != pv.sid || pid != active.ID {
-		pv.dispFor = ""
+		pv.resetBeforeWorkspaceChange()
 		pv.buildGridSlots()
 	}
 }
@@ -167,8 +167,15 @@ func (pv *paneView) gridStep(delta int) {
 	pv.gridFocus(pv.gridList[((at+delta)%n+n)%n].ID)
 }
 
-// gridPane is the pane of a session its tile shows: the one it has focused.
+// A split behind a zoom changes tree focus but not the keyboard target.
 func gridPane(in session.Info) (session.PaneInfo, bool) {
+	if in.Zoomed != "" {
+		for _, p := range in.Panes {
+			if p.ID == in.Zoomed {
+				return p, true
+			}
+		}
+	}
 	for _, p := range in.Panes {
 		if p.ID == in.Focused {
 			return p, true

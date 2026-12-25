@@ -549,9 +549,9 @@ func (pv *paneView) sync(ctx context.Context) {
 		// Help can stay open across a remote workspace switch or pane move.
 		// Until the next paint, old slots would route focus to a hidden pane.
 		panesChanged := !samePaneIDs(pv.info.Panes, info.Panes)
-		if panesChanged && pv.info.Workspace != info.Workspace {
-			// Another client switched workspaces. Renaming the current
-			// workspace leaves its panes and scrollback intact.
+		// A remote move, close or focus change can replace the input target
+		// without switching workspaces. A rename keeps the reader in scrollback.
+		if active, _ := gridPane(info); active.ID != pv.focused() {
 			pv.resetBeforeWorkspaceChange()
 		}
 		if pv.info.Workspace != info.Workspace || pv.info.Zoomed != info.Zoomed || panesChanged {
