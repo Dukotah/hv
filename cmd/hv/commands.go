@@ -193,10 +193,18 @@ and kill says how to remove it.`,
 			Name: "restore", Section: secAgents, Run: runRestore,
 			Args:    "[-forget]",
 			Summary: "bring back the agents that were running when hv last stopped",
-			Long: `Start again, each in its folder and with its own conversation, the agents
-that were running when the daemon last stopped without shutting them down: a
-reboot, a crash, ` + "`hv kill-daemon -f`" + `. R in the Console does the same. Starts the
-daemon if none is running.`,
+			Long: `Start again, each in its folder, the agents that were running when the daemon
+last stopped without shutting them down: a reboot, a crash, ` + "`hv kill-daemon -f`" + `.
+R in the Console does the same. Starts the daemon if none is running.
+
+A Claude agent resumes the conversation it was in where hv recorded it (from
+Claude Code's pid files or hv's hooks). Where it did not, one agent per folder
+continues the folder's latest conversation, and any other agent in that folder
+starts fresh, named in the output with the reason. A fresh start counts as
+back.`,
+			Exit: []exitDoc{
+				{exitError, "no daemon could be started, or a pane did not come back (the list is kept)"},
+			},
 		},
 		{
 			Name: "up", Section: secAgents, Run: runUp,
@@ -308,8 +316,9 @@ list every agent that is set aside.`,
 			Args:    "[-y]",
 			Summary: "restart the daemon on this build and bring every agent back",
 			Long: `Stop the daemon, start the one this binary is, and bring every agent back in
-its folder with its own conversation. Whatever an agent is doing at that
-moment is interrupted, so it asks first unless -y. ` + "`hv upgrade`" + ` moves to a new
+its folder, as hv restore does (see hv help restore for which conversation each
+Claude agent comes back in). Whatever an agent is doing at that moment is
+interrupted, so it asks first unless -y. ` + "`hv upgrade`" + ` moves to a new
 build without stopping the agents; restart is for a daemon too old to upgrade
 (on Windows, one from before the ConPTY handoff).`,
 		},

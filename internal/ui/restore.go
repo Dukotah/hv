@@ -62,6 +62,10 @@ type restoredMsg struct {
 	back, failed int
 	skipped      []string
 	background   []string
+	// fresh is "<label> started fresh: <reason>" for each pane that came
+	// back in a new conversation because its own could not be told apart
+	// from another pane's (#106). Those count in back too.
+	fresh []string
 	// partial is "alpha: 1 of 2 panes back" for each split session that did
 	// not come back whole; layout is each one whose panes are back but whose
 	// layout is not exactly as it was.
@@ -76,6 +80,7 @@ func (r restoredMsg) summary() string {
 		parts = append(parts, fmt.Sprintf("brought back %d agent(s)", r.back))
 	}
 	parts = append(parts, r.partial...)
+	parts = append(parts, r.fresh...)
 	if len(r.layout) > 0 {
 		parts = append(parts, "layout not fully restored for "+strings.Join(r.layout, ", "))
 	}
@@ -111,13 +116,16 @@ func (m *model) restoreCmd() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(panes+1)*newSessionTimeout)
 		defer cancel()
 		var out restoredMsg
-		var batch roster.RestoreBatch
+		batch := roster.NewRestoreBatch(lost)
 		for _, e := range lost {
 			r := batch.BringSession(ctx, e, mgr, cols, rows)
 			for _, p := range r.Panes {
 				switch p.Outcome {
 				case roster.Back:
 					out.back++
+				case roster.Fresh:
+					out.back++
+					out.fresh = append(out.fresh, p.Label+" started fresh: "+p.Notice)
 				case roster.Gone:
 					out.skipped = append(out.skipped, p.Label)
 				case roster.Background:

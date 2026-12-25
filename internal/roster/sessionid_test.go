@@ -22,6 +22,9 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv(hook.StateDirEnv, dir)
+	// And from Claude Code's real pid files (sessionfile.go): a test that
+	// wants some sets CLAUDE_CONFIG_DIR itself.
+	os.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude"))
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -51,6 +54,12 @@ func claudeConversations(t *testing.T, dir string, ids ...string) {
 	t.Helper()
 	cfg := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
+	claudeConversationsIn(t, cfg, dir, ids...)
+}
+
+// claudeConversationsIn makes them under the Claude config directory cfg.
+func claudeConversationsIn(t *testing.T, cfg, dir string, ids ...string) {
+	t.Helper()
 	key := filepath.Join(cfg, "projects", agents.ClaudeProjectKey(dir))
 	if err := os.MkdirAll(key, 0o700); err != nil {
 		t.Fatal(err)

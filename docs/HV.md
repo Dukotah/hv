@@ -222,8 +222,8 @@ flags and exit codes, generated from the code, are in [CLI.md](CLI.md);
 | `hv replay <file.cast> [-speed n] [-idle-limit d]` | play a recording in this terminal: `-speed 4` is four times as fast, `-idle-limit 2s` cuts every pause to at most two seconds. Also `hv play`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. On Linux, macOS and WSL the daemon execs itself and keeps its pid; on native Windows it hands its panes to a new daemon process, so the pid changes and the agents do not. A Windows daemon older than that handoff refuses and points at `hv restart`. |
-| `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
-| `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). A split session comes back whole: every pane, in the same tree with the same ratios, focus and zoom, at the session's size. A pane that cannot come back is named with the reason (`alpha: 2 of 3 panes back`) and its siblings still come back; then the command exits `1` and keeps the list. `R` in the Console does the same. |
+| `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id where hv recorded it, from Claude Code's pid files or the hooks; else one agent per folder continues the latest and the others start fresh, each named). Asks first: whatever an agent is doing at that moment is interrupted. |
+| `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). A split session comes back whole: every pane, in the same tree with the same ratios, focus and zoom, at the session's size. A pane that cannot come back is named with the reason (`alpha: 2 of 3 panes back`) and its siblings still come back; then the command exits `1` and keeps the list. A Claude pane whose conversation hv did not record, in a folder where another pane already continues the latest, starts fresh and is named with the reason; that counts as back. `R` in the Console does the same. |
 | `hv up [-f file] [-d] [-dry-run]` | start the sessions a checked-in `hv.json` describes, in their layout, and attach to the first (see [hv up](#starting-a-day-of-work-hv-up)). Running it again starts only what is missing. `-dry-run` prints the plan and starts nothing; `-d` does not attach. A problem in the file is reported with its line and nothing starts (exit `2`); a pane that would not start exits `1`. |
 | `hv up -init [-f file]` | write a starter `hv.json` from the sessions running now. Never overwrites a file. |
 | `hv down [-f file] [-y]` | stop the sessions that file started, and nothing else. Asks first; `-y` does not, and without a terminal it refuses unless `-y`. |
@@ -1017,13 +1017,21 @@ Works:
 - **The grid**: every agent tiled on one screen, each one live and typeable.
 - **Bringing agents back**: after a reboot, a crash or a forced daemon restart,
   the Console says which agents were running and `R` (or `hv restore`) starts
-  them again in the same folders, continuing each Claude conversation. Where
-  hv's hooks are installed (`hv hooks`) it knows which conversation each Claude
-  agent was in and resumes that one by id (`claude --resume <id>`), so two
-  agents in one folder come back as their own conversations; it also waits for
-  the old agent process to be gone first, so Claude does not reopen the
-  conversation as a copy. Without hooks, or where hv cannot read process ids
-  (macOS), it continues the folder's most recent conversation (`--continue`).
+  them again in the same folders, continuing each Claude conversation. hv
+  records which conversation each Claude agent is in, from Claude Code's own
+  `~/.claude/sessions/<pid>.json` (used only when its start time matches the
+  live process) or, where hv's hooks are installed (`hv hooks`), from their
+  reports, and resumes that one by id (`claude --resume <id>`), so two agents
+  in one folder come back as their own conversations; it also waits for the
+  old agent process to be gone first, so Claude does not reopen the
+  conversation as a copy. Where it does not know (macOS, where hv cannot read
+  process start times; a Claude Code that writes no pid file; agents other
+  than Claude), it continues the folder's most recent conversation
+  (`--continue`), but for at most one agent per folder: another agent in the
+  same folder with an unknown conversation, or one whose `--continue` would
+  reopen a conversation another agent resumes by id, starts fresh, and
+  restore says so for that pane with the reason. A fresh start counts as
+  back, not as a failure.
   If Claude lists the conversation as running in the background, restore
   shows `claude attach <job-id>` instead of starting a second copy. For
   `--continue`, hv checks the most recently modified saved transcript. If
@@ -1034,7 +1042,10 @@ Works:
   Each session comes back at the size it had, not the restoring terminal's,
   and a split session with all its panes in the layout it had: the same
   splits, divider ratios, focus and zoom, each Claude pane resuming its own
-  conversation. A pane whose folder is gone, whose agent will not start, or
+  conversation where hv knows it (above), and otherwise one continuing the
+  folder's latest and the others starting fresh, each named with the reason
+  (`alpha: 1 of 2 panes back, 1 started fresh`). A pane whose folder is gone,
+  whose agent will not start, or
   whose conversation is running in the background is named with the reason,
   and the rest of the session comes back around it.
 - `enter` on a **background** session suspends the console and hands the terminal
@@ -1119,7 +1130,8 @@ Does not, yet:
 `hv`, control channel private, no stale socket), the config file (parses, no
 misspelt keys), Claude Code's hooks, which agent CLIs are on `PATH` and their
 versions, the cache directory, keep-awake, the terminal, WSL and the keep-awake
-helper, notifications, and the list `hv restore` would bring back. Each line is
+helper, notifications, and the list `hv restore` would bring back (with no
+daemon running, that includes the agents the last daemon was running). Each line is
 `✓` fine, `!` worth a look, or `✗` broken, with the fix under it. It changes
 nothing — the fixes are for you to run, and some (`hv restart`) stop agents, so
 it says so. `hv doctor -json` is the same for a script or an agent: an `ok`

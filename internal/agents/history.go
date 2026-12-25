@@ -220,3 +220,7 @@ func aiderHistory(dir string) (bool, bool) {
 	st, err := os.Stat(filepath.Join(dir, ".aider.chat.history.md"))
 	return err == nil && st.Size() > 0, true
 }
+
+// ClaudeRoot is Claude Code's config directory (CLAUDE_CONFIG_DIR, else
+// ~/.claude), and false when there is no home directory to find it in.
+func ClaudeRoot() (string, bool) { return claudeRoot() }

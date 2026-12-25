@@ -151,22 +151,42 @@ func fileName(kind string) string {
 // does not hide a broken file: a missing file is no agents, but one that
 // cannot be read or parsed is an error, because restore would silently offer
 // nothing.
-func Inspect() (lost int, file string, err error) {
+//
+// daemonRunning says whether a daemon is up. With none, the agents the last
+// one was running are still in the live roster: the next daemon to start
+// (`hv restore` starts one) moves them to the lost list, replacing whatever
+// was there (Rotate). So they are what restore would use, and are counted,
+// with live true (#107). With a daemon up, the live roster is its running
+// agents and only the lost list counts.
+func Inspect(daemonRunning bool) (n int, live bool, file string, err error) {
+	if !daemonRunning {
+		file = filepath.Join(dirPath(), fileName("roster"))
+		n, err = countFile(file)
+		if err != nil || n > 0 {
+			return n, true, file, err
+		}
+	}
 	file = filepath.Join(dirPath(), fileName("roster-lost"))
+	n, err = countFile(file)
+	return n, false, file, err
+}
+
+// countFile is how many agents a roster file lists; a missing file is none.
+func countFile(file string) (int, error) {
 	raw, err := os.ReadFile(file)
 	if os.IsNotExist(err) {
-		return 0, file, nil
+		return 0, nil
 	}
 	if err != nil {
-		return 0, file, err
+		return 0, err
 	}
 	var f struct {
 		Agents []Entry `json:"agents"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return 0, file, err
+		return 0, err
 	}
-	return len(f.Agents), file, nil
+	return len(f.Agents), nil
 }
 
 func read(kind string) []Entry {

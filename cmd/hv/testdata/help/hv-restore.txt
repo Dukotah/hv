@@ -3,11 +3,21 @@ hv restore — bring back the agents that were running when hv last stopped
 Usage:
   hv restore [-forget]
 
-Start again, each in its folder and with its own conversation, the agents
-that were running when the daemon last stopped without shutting them down: a
-reboot, a crash, `hv kill-daemon -f`. R in the Console does the same. Starts the
-daemon if none is running.
+Start again, each in its folder, the agents that were running when the daemon
+last stopped without shutting them down: a reboot, a crash, `hv kill-daemon -f`.
+R in the Console does the same. Starts the daemon if none is running.
+
+A Claude agent resumes the conversation it was in where hv recorded it (from
+Claude Code's pid files or hv's hooks). Where it did not, one agent per folder
+continues the folder's latest conversation, and any other agent in that folder
+starts fresh, named in the output with the reason. A fresh start counts as
+back.
 
 Flags:
   -forget
       drop the list instead of bringing the agents back
+
+Exit codes:
+  0  success
+  1  no daemon could be started, or a pane did not come back (the list is kept)
+  (the codes every command shares: docs/CLI.md)

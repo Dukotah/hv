@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +68,7 @@ func goodEnv() doctorEnv {
 		stat:            func(string) (os.FileInfo, error) { return nil, nil },
 		notifyAvailable: func() bool { return true },
 		notifyFailed:    func() (notify.StatusFile, bool) { return notify.StatusFile{}, false },
-		rosterInspect:   func() (int, string, error) { return 0, "/cache/hv/roster-lost.json", nil },
+		rosterInspect:   func(bool) (int, bool, string, error) { return 0, false, "/cache/hv/roster-lost.json", nil },
 		terminal: func() terminalInfo {
 			return terminalInfo{TTY: true, Term: "xterm-256color", ColorTerm: "truecolor"}
 		},
@@ -398,11 +399,11 @@ func TestDoctorNotifications(t *testing.T) {
 
 func TestDoctorRoster(t *testing.T) {
 	env := goodEnv()
-	env.rosterInspect = func() (int, string, error) { return 3, "/cache/hv/roster-lost.json", nil }
+	env.rosterInspect = func(bool) (int, bool, string, error) { return 3, false, "/cache/hv/roster-lost.json", nil }
 	expect(t, find(t, diagnose(context.Background(), env), "roster"), doctorWarn, "3 agent(s)", "hv restore")
 
-	env.rosterInspect = func() (int, string, error) {
-		return 0, "/cache/hv/roster-lost.json", errors.New("unexpected end of JSON input")
+	env.rosterInspect = func(bool) (int, bool, string, error) {
+		return 0, false, "/cache/hv/roster-lost.json", errors.New("unexpected end of JSON input")
 	}
 	expect(t, find(t, diagnose(context.Background(), env), "roster"), doctorWarn, "cannot be read", "roster-lost.json")
 }
@@ -457,5 +458,29 @@ func TestProbeWritableLeavesNothing(t *testing.T) {
 	ents, _ := os.ReadDir(d)
 	if len(ents) != 0 {
 		t.Fatalf("probe left %v behind", ents)
+	}
+}
+
+// TestDoctorRosterWithNoDaemon is #107: right after `hv kill-daemon -f` the
+// agents are still in the live roster, and `hv restore` brings them back, so
+// the doctor must count them rather than say nothing is waiting. With a
+// daemon running the live roster is its running agents and is not asked for.
+func TestDoctorRosterWithNoDaemon(t *testing.T) {
+	env := goodEnv()
+	var asked []bool
+	env.rosterInspect = func(running bool) (int, bool, string, error) {
+		asked = append(asked, running)
+		if running {
+			return 0, false, "/cache/hv/roster-lost.json", nil
+		}
+		return 4, true, "/cache/hv/roster.json", nil
+	}
+	expect(t, find(t, diagnose(context.Background(), env), "roster"), doctorOK, "no agents waiting")
+
+	env.probe = func(context.Context, daemon.Endpoint) daemonProbe { return daemonProbe{} }
+	expect(t, find(t, diagnose(context.Background(), env), "roster"), doctorWarn,
+		"4 agent(s) were running when the daemon stopped", "hv restore")
+	if want := []bool{true, false}; !reflect.DeepEqual(asked, want) {
+		t.Fatalf("Inspect asked with daemonRunning %v, want %v", asked, want)
 	}
 }

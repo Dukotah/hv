@@ -584,3 +584,53 @@ func (a Agent) carried(args []string) []string {
 	}
 	return out
 }
+
+// ContinuesLatest reports whether cmd reopens its folder's most recent
+// conversation rather than a named one: the agent's Continue arguments
+// (`claude --continue`, `codex resume --last`), or a one-flag Continue's short
+// spelling where the agent lists it (`claude -c`). Two such commands in one
+// folder reopen the same conversation.
+func ContinuesLatest(cmd []string) bool {
+	a, ok := ForCommand(cmd)
+	if !ok || len(a.Continue) == 0 || len(cmd) < 2 {
+		return false
+	}
+	args := cmd[1:]
+	if a.ContinueSub {
+		return hasPrefixArgs(args, a.Continue)
+	}
+	for i := range args {
+		if args[i] == "--" {
+			return false
+		}
+		if hasPrefixArgs(args[i:], a.Continue) {
+			return true
+		}
+		if len(a.Continue) == 1 && args[i] == "-c" && slices.Contains(a.Resumes, "-c") {
+			return true
+		}
+	}
+	return false
+}
+
+// FreshCommand is cmd starting a new conversation: cmd without the arguments
+// that reopen one. ok is false when hv cannot take them out cleanly (a
+// subcommand-style continue it does not recognise), so the caller does not
+// start something it cannot describe.
+func FreshCommand(cmd []string) ([]string, bool) {
+	a, ok := ForCommand(cmd)
+	if !ok || len(cmd) < 2 || !a.resumes(cmd) {
+		return slices.Clone(cmd), len(cmd) > 0
+	}
+	if a.ContinueSub {
+		if hasPrefixArgs(cmd[1:], a.Continue) {
+			return append([]string{cmd[0]}, cmd[1+len(a.Continue):]...), true
+		}
+		return nil, false
+	}
+	out := a.withoutResume(cmd)
+	if a.resumes(out) {
+		return nil, false
+	}
+	return out, true
+}

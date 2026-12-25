@@ -4,8 +4,9 @@ Usage:
   hv restart [-y]
 
 Stop the daemon, start the one this binary is, and bring every agent back in
-its folder with its own conversation. Whatever an agent is doing at that
-moment is interrupted, so it asks first unless -y. `hv upgrade` moves to a new
+its folder, as hv restore does (see hv help restore for which conversation each
+Claude agent comes back in). Whatever an agent is doing at that moment is
+interrupted, so it asks first unless -y. `hv upgrade` moves to a new
 build without stopping the agents; restart is for a daemon too old to upgrade
 (on Windows, one from before the ConPTY handoff).
 

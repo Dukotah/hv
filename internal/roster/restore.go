@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
+	"github.com/Dukotah/hv/internal/agents"
 	"github.com/Dukotah/hv/internal/layout"
 	"github.com/Dukotah/hv/internal/session"
 )
@@ -34,6 +34,10 @@ const (
 	Background
 	// Gone: its folder no longer exists, so there is nothing to start it in.
 	Gone
+	// Fresh: the pane is running again, but in a new conversation, because
+	// the one it would have continued could not be told apart from another
+	// pane's (latest.go). Notice says why. It counts as back, not as failed.
+	Fresh
 )
 
 // PaneResult is one pane of a restored session.
@@ -70,12 +74,17 @@ func (r SessionResult) Count(o Outcome) int {
 }
 
 // Partial is the "alpha: 1 of 2 panes back" line for a split session that did
-// not come back whole, or "" when it did or had one pane.
+// not come back whole ("alpha: 1 of 2 panes back, 1 started fresh" when some
+// came back in a new conversation), or "" when it did or had one pane.
 func (r SessionResult) Partial() string {
 	if len(r.Panes) < 2 || r.Count(Back) == len(r.Panes) {
 		return ""
 	}
-	return fmt.Sprintf("%s: %d of %d panes back", r.Name, r.Count(Back), len(r.Panes))
+	line := fmt.Sprintf("%s: %d of %d panes back", r.Name, r.Count(Back), len(r.Panes))
+	if n := r.Count(Fresh); n > 0 {
+		line += fmt.Sprintf(", %d started fresh", n)
+	}
+	return line
 }
 
 var errNotStarted = errors.New("was not started")
@@ -94,10 +103,7 @@ func (b *RestoreBatch) BringSession(ctx context.Context, e Entry, m session.Mana
 	res := SessionResult{Name: e.Name, Panes: make([]PaneResult, len(panes))}
 	index := map[layout.ID]int{}
 	for i, p := range panes {
-		label := e.Name
-		if len(panes) > 1 {
-			label = fmt.Sprintf("%s pane %d (%s)", e.Name, i+1, filepath.Base(p.Dir))
-		}
+		label := paneLabel(e.Name, i, len(panes), p.Dir)
 		res.Panes[i] = PaneResult{Label: label, Dir: p.Dir, Outcome: Failed, Err: errNotStarted}
 		index[p.ID] = i
 	}
@@ -121,6 +127,14 @@ func (b *RestoreBatch) BringSession(ctx context.Context, e Entry, m session.Mana
 			r.Outcome, r.Err, r.Notice = Background, nil, notice
 			return session.LeafStart{}, skipped(notice)
 		}
+		if why := b.shareLatest(r.Label, p.Dir, resume.Command); why != "" {
+			fresh, ok := agents.FreshCommand(resume.Command)
+			if !ok {
+				return session.LeafStart{}, fmt.Errorf("not started: %s, and hv cannot start %q fresh", why, strings.Join(resume.Command, " "))
+			}
+			r.Outcome, r.Notice = Fresh, why
+			return session.LeafStart{Pane: session.PaneSpec{Command: fresh, Dir: p.Dir}}, nil
+		}
 		return session.LeafStart{Pane: session.PaneSpec{Command: resume.Command, Dir: p.Dir}, Fallback: resume.Fallback}, nil
 	}
 	c, rr := e.Size(cols, rows)
@@ -133,9 +147,14 @@ func (b *RestoreBatch) BringSession(ctx context.Context, e Entry, m session.Mana
 		r := &res.Panes[i]
 		switch {
 		case l.Started():
-			r.Outcome, r.Command = Back, l.Command
+			if r.Outcome != Fresh {
+				r.Outcome = Back
+			}
+			r.Command = l.Command
 		case l.Err != nil:
-			r.Outcome, r.Err = Failed, l.Err
+			r.Outcome, r.Err, r.Notice = Failed, l.Err, ""
+		case r.Outcome == Fresh:
+			r.Outcome, r.Notice = Failed, ""
 		}
 		// Otherwise: Gone or Background, which plan set, or never tried.
 	}
@@ -152,6 +171,8 @@ func (p PaneResult) String() string {
 		return fmt.Sprintf("FAILED: %v", p.Err)
 	case Gone:
 		return fmt.Sprintf("skipped: %s is gone", p.Dir)
+	case Fresh:
+		return fmt.Sprintf("started fresh  (%s): %s", strings.Join(p.Command, " "), p.Notice)
 	default:
 		return p.Notice
 	}

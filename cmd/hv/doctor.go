@@ -139,7 +139,7 @@ type doctorEnv struct {
 	notifyAvailable func() bool
 	notifyFailed    func() (notify.StatusFile, bool)
 
-	rosterInspect func() (int, string, error)
+	rosterInspect func(daemonRunning bool) (n int, live bool, file string, err error)
 
 	terminal func() terminalInfo
 
@@ -250,7 +250,7 @@ func diagnose(ctx context.Context, env doctorEnv) doctorReport {
 		checkTerminal(env),
 		checkWSL(env),
 		checkNotifications(env, cfg),
-		checkRoster(env),
+		checkRoster(env, probe.Running),
 	)
 	for _, c := range rep.Checks {
 		if c.Status == doctorFail {
@@ -751,14 +751,21 @@ func agoAt(t, now time.Time) string {
 	}
 }
 
-func checkRoster(env doctorEnv) doctorCheck {
+func checkRoster(env doctorEnv, daemonRunning bool) doctorCheck {
 	c := doctorCheck{ID: "roster"}
-	n, file, err := env.rosterInspect()
+	n, live, file, err := env.rosterInspect(daemonRunning)
 	switch {
 	case err != nil:
 		c.Status = doctorWarn
 		c.Message = "the list of agents to restore cannot be read (" + file + "): " + err.Error()
 		c.Fix = "remove it (`hv restore -forget`); it only offers agents back after a crash"
+		if live {
+			c.Fix = "remove it; the daemon writes it again as agents start, and it only offers agents back after a crash"
+		}
+	case n > 0 && live:
+		c.Status = doctorWarn
+		c.Message = fmt.Sprintf("%d agent(s) were running when the daemon stopped; `hv restore` brings them back", n)
+		c.Fix = "`hv restore` (or `hv restore -forget` to drop the list)"
 	case n > 0:
 		c.Status = doctorWarn
 		c.Message = fmt.Sprintf("%d agent(s) were running when hv last stopped and can be brought back", n)

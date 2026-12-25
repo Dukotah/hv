@@ -14,6 +14,10 @@ import (
 type RestoreBatch struct {
 	source fleet.Source
 	jobs   map[string]string // conversation ID -> attachable job ID
+	// claimed and continued keep two panes from reopening one conversation
+	// (latest.go).
+	claimed   map[string]string // conversation ID -> pane that resumes it by id
+	continued map[string]string // agent and folder -> pane continuing its latest
 }
 
 // Bring returns a notice instead of starting a duplicate conversation.
