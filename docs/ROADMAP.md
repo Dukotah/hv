@@ -103,7 +103,9 @@ never touches sessions a person started, and `hv usage`. See the changelog.
 - The daemon: write deadlines (#41), event coalescing (#42).
 - Windows: winget and Scoop (#50; manifests are generated, publishing waits on
   the bucket repository and tokens in `packaging/README.md`), `hv upgrade`
-  (#55).
+  (#55: a ConPTY can be handed to a new daemon, proven by `internal/winconpty`;
+  the daemon side is designed in `docs/ADR-002-windows-upgrade.md` and not
+  built).
 - Reserved keys per agent (#46), scrollback search (#48), a comparison page
   (#54).
 

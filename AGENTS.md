@@ -33,6 +33,7 @@ product and [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and missing.
 | `internal/config` | the optional JSON config file |
 | `internal/awake` | keep-awake: per-platform sleep inhibitors, honest about WSL |
 | `internal/winproc` | reads the Windows process table |
+| `internal/winconpty` | the handles behind a ConPTY that a successor process needs to keep it alive (#55, ADR-002) |
 | `internal/e2e` | whole-stack tests against a real daemon (and a real `claude` if present) |
 | `internal/platform` | small OS helpers: process groups, tree kill, WSL path translation |
 | `internal/atomicio` | crash-safe file writes (temp file, fsync, rename) |

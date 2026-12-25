@@ -215,7 +215,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv worktree ls [-dir d] [-json]` | the worktrees hv made in this repository: branch, the agent working in it, and what removing it would lose. |
 | `hv worktree rm <name>... [-force] [-dir d]` | remove one. Refuses while an agent works in it (exit `4`), and on uncommitted changes or commits no other branch has unless `-force`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
-| `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Unix only. |
+| `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Linux, macOS and WSL; on native Windows it refuses and points at `hv restart` (see [What works today, and what does not](#what-works-today-and-what-does-not)). |
 | `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
 | `hv restore [-forget]` | bring back the agents that were running when hv last stopped without shutting them down (a reboot, a crash, `kill-daemon -f`). A split session comes back whole: every pane, in the same tree with the same ratios, focus and zoom, at the session's size. A pane that cannot come back is named with the reason (`alpha: 2 of 3 panes back`) and its siblings still come back; then the command exits `1` and keeps the list. `R` in the Console does the same. |
 | `hv hooks install` | teach Claude Code to report its state to `hv`. |
@@ -803,8 +803,16 @@ Does not, yet:
   (or `R` in the Console) starts each agent again in its folder and continues its
   Claude conversation, but whatever it was doing at that moment is lost, and its
   scrollback is not restored.
-- **`hv upgrade` is Unix only.** ConPTY has no exec equivalent, so on Windows the
-  verb refuses with that reason rather than appearing to work.
+- **`hv upgrade` does not work on native Windows yet.** There is no exec there,
+  so the new daemon is a different process and has to be handed each pane.
+  That is possible: a ConPTY and its agent survive the daemon that created them
+  for as long as another process holds the pseudoconsole's signal pipe, which
+  `internal/winconpty` proves on every Windows CI run
+  ([ADR-002](ADR-002-windows-upgrade.md), #55). The daemon side of the handoff
+  is not built, so on Windows `hv upgrade` refuses and says so. Use `hv restart`:
+  it stops every agent and brings each back in its folder with its Claude
+  conversation continued, but a turn in progress and the pane's scrollback are
+  lost. Under WSL `hv upgrade` keeps the agents running.
 - **A client's preferences do not all cross the wire.** Layout constraints and a
   per-pane scrollback size have no protocol field, so a remote client gets the
   daemon's defaults for both.
