@@ -700,6 +700,7 @@ func (pv *paneView) repaint() {
 		pv.full = true
 		pv.scr.clear()
 		pv.paintCentred(pv.emptyLines())
+		pv.syncCursor()
 		return
 	}
 	if !pv.fits() {

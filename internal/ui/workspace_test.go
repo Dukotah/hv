@@ -509,12 +509,19 @@ func TestWorkspaceSyncDropsInactiveSlotsBeforeRepaint(t *testing.T) {
 	if pv.backend() == nil {
 		t.Fatal("new pane missing after repaint")
 	}
+	if !pv.cur.visible {
+		t.Fatal("expected the cursor of the newly focused pane")
+	}
 	if _, err := mux.MovePaneToWorkspace(ctx, si.ID, other.ID, "main"); err != nil {
 		t.Fatal(err)
 	}
 	pv.sync(ctx)
 	if pv.focused() != "" || pv.backend() != nil {
 		t.Fatal("empty workspace still targets a moved pane")
+	}
+	pv.render()
+	if pv.cur.visible {
+		t.Fatal("empty workspace still shows the moved pane's cursor")
 	}
 }
 
