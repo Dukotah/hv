@@ -175,6 +175,7 @@ func runConfig(args []string) int {
 	printAgents(os.Stdout, cfg)
 	fmt.Printf("notifications: %s\n", notifySummary(cfg, notify.StatusPath()))
 	fmt.Printf("worktrees:     %s\n", worktreeDirSummary(cfg.WorktreeDir))
+	fmt.Printf("recording:     %s\n", recordSummary(cfg))
 	fmt.Println("project roots:")
 	for _, r := range cfg.Roots() {
 		fmt.Printf("  %s\n", r)

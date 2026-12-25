@@ -397,6 +397,9 @@ func checkConfig(env doctorEnv, cfg config.Config, loadErr error) doctorCheck {
 			c.Detail = append(c.Detail, `"overseer_mode": `+err.Error())
 		}
 	}
+	if _, ok := cfg.RecordMaxBytes(); !ok {
+		c.Detail = append(c.Detail, `"record_max_mb" is negative; using the default`)
+	}
 	c.Status = doctorOK
 	if len(c.Detail) > 0 {
 		c.Status = doctorWarn

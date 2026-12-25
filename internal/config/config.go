@@ -82,6 +82,31 @@ type Config struct {
 	// repository (default ".hv/worktrees"), or an absolute directory that
 	// holds one folder per repository. See internal/worktree.
 	WorktreeDir string `json:"worktree_dir,omitempty"`
+	// RecordAll records every pane the daemon starts to an asciicast file
+	// (`hv record`), from the daemon's next start. Off unless the user turns
+	// it on: a recording holds everything an agent prints, secrets included.
+	RecordAll bool `json:"record_all,omitempty"`
+	// RecordDir is where recordings go when no path is given; empty means
+	// hv's cache directory (internal/record.DefaultDir).
+	RecordDir string `json:"record_dir,omitempty"`
+	// RecordMaxMB bounds each recording, in MiB; 0 means
+	// [DefaultRecordMaxMB]. See [Config.RecordMaxBytes].
+	RecordMaxMB int `json:"record_max_mb,omitempty"`
+}
+
+// DefaultRecordMaxMB is the size, in MiB, at which a recording stops.
+const DefaultRecordMaxMB = 256
+
+// RecordMaxBytes is the effective per-recording size limit in bytes. A value
+// that is negative is reported (ok false) and reads as the default.
+func (c Config) RecordMaxBytes() (n int64, ok bool) {
+	switch {
+	case c.RecordMaxMB == 0:
+		return DefaultRecordMaxMB << 20, true
+	case c.RecordMaxMB < 0:
+		return DefaultRecordMaxMB << 20, false
+	}
+	return int64(c.RecordMaxMB) << 20, true
 }
 
 // NotifyEnv overrides the file's "notify" for one shell.

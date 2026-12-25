@@ -30,6 +30,7 @@ import (
 	"github.com/Dukotah/hv/internal/actions"
 	"github.com/Dukotah/hv/internal/awake"
 	"github.com/Dukotah/hv/internal/buildinfo"
+	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/daemon"
 	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/hook"
@@ -661,6 +662,14 @@ func runDaemon(args []string) int {
 	// yields a daemon that answers hello and ping and serves no panes at all.
 	// Upgrader is what makes `hv upgrade` possible; without it that verb
 	// refuses honestly rather than appearing to work.
+	cfg := loadConfig()
+	recordMax, ok := cfg.RecordMaxBytes()
+	if !ok {
+		log.Warn("hv daemon: \"record_max_mb\" is negative; using the default", "mb", config.DefaultRecordMaxMB)
+	}
+	if cfg.RecordAll {
+		log.Info("hv daemon: recording every pane (config \"record_all\")", "dir", cfg.RecordDir)
+	}
 	srv := daemon.NewServer(daemon.ServerOptions{
 		Transport: daemon.DefaultTransport(),
 		Endpoint:  endpoint,
@@ -668,6 +677,11 @@ func runDaemon(args []string) int {
 		Version:   buildinfo.String(),
 		Manager:   mgr,
 		Upgrader:  daemon.NewUpgrader(daemon.UpgradeConfig{Source: mgr}),
+		Record: daemon.RecordOptions{
+			Dir: cfg.RecordDir, MaxBytes: recordMax, All: cfg.RecordAll,
+			// What session's PTY runner sets for every pane.
+			Term: "xterm-256color",
+		},
 	})
 
 	// Signals shut the daemon down the same way a quit does, so agents are never
