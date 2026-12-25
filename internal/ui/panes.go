@@ -271,6 +271,15 @@ func (pv *paneView) focused() session.PaneID {
 	if len(pv.slots) > 0 {
 		return pv.slots[0].id
 	}
+	// A workspace switch clears the slots. Help can ask for the target
+	// before the next paint, while tree focus is hidden behind a zoom.
+	if pv.info.Zoomed != "" {
+		for _, pane := range pv.info.Panes {
+			if pane.ID == pv.info.Zoomed {
+				return pane.ID
+			}
+		}
+	}
 	return pv.info.Focused
 }
 
@@ -539,8 +548,13 @@ func (pv *paneView) sync(ctx context.Context) {
 		pv.full = true
 		// Help can stay open across a remote workspace switch or pane move.
 		// Until the next paint, old slots would route focus to a hidden pane.
-		if pv.info.Workspace != info.Workspace || pv.info.Zoomed != info.Zoomed ||
-			!samePaneIDs(pv.info.Panes, info.Panes) {
+		panesChanged := !samePaneIDs(pv.info.Panes, info.Panes)
+		if panesChanged && pv.info.Workspace != info.Workspace {
+			// Another client switched workspaces. Renaming the current
+			// workspace leaves its panes and scrollback intact.
+			pv.resetBeforeWorkspaceChange()
+		}
+		if pv.info.Workspace != info.Workspace || pv.info.Zoomed != info.Zoomed || panesChanged {
 			pv.slots = nil
 		}
 	}

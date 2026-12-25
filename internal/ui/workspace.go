@@ -362,7 +362,9 @@ func (pv *paneView) wsPromptKey(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 func (pv *paneView) resetBeforeWorkspaceChange() {
 	pv.dispFor = ""
 	pv.drag = nil
-	pv.copy = nil
+	if pv.copy != nil {
+		pv.leaveScroll()
+	}
 	pv.full = true
 	pv.lastFrame = ""
 }

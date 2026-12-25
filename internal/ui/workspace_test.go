@@ -668,3 +668,59 @@ func TestWorkspaceMoveWhileGridHelpIsOpen(t *testing.T) {
 		t.Fatalf("grid retained hidden pane %q, binding %q", id, pv.dispFor)
 	}
 }
+
+func TestWorkspaceSwitchClearsScrollbackAndResolvesZoomBeforePaint(t *testing.T) {
+	ctx := context.Background()
+	mux, _, _ := newUISynthMux(t)
+	spec := session.PaneSpec{Command: []string{"agent"}}
+	si, err := mux.Create(ctx, session.CreateSpec{Name: "api", Cols: 80, Rows: 24, First: &spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible := si.Panes[0].ID
+	if err := mux.Zoom(ctx, si.ID, visible, true); err != nil {
+		t.Fatal(err)
+	}
+	// Splitting behind a zoom moves tree focus without changing the visible pane.
+	spec.Target = visible
+	if _, err := mux.NewPane(ctx, si.ID, spec); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mux.CreateWorkspace(ctx, si.ID, "logs"); err != nil {
+		t.Fatal(err)
+	}
+	spec.Target = ""
+	if _, err := mux.NewPane(ctx, si.ID, spec); err != nil {
+		t.Fatal(err)
+	}
+	pv := newPaneView(mux, "test")
+	t.Cleanup(pv.watch.close)
+	pv.open(si.ID)
+	pv.setSize(80, 24)
+	pv.sync(ctx)
+	pv.render()
+	pv.key(keyPress(input.DefaultPrefix))
+	pv.key(keyPress("["))
+	if pv.copy == nil || pv.mode() != input.ModeCopy {
+		t.Fatal("did not enter scrollback")
+	}
+	// A rename leaves the reader on the same pane.
+	if _, err := mux.RenameWorkspace(ctx, si.ID, "logs", "build"); err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(ctx)
+	if pv.copy == nil || pv.mode() != input.ModeCopy {
+		t.Fatal("renaming the workspace closed scrollback")
+	}
+	// A second client switches back while this client is reading history.
+	if _, err := mux.SwitchWorkspace(ctx, si.ID, "main"); err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(ctx)
+	if pv.copy != nil || pv.mode() != input.ModePassthrough {
+		t.Error("scrollback survived a workspace switch")
+	}
+	if got := pv.focused(); got != visible {
+		t.Errorf("before paint, got pane %q, want zoomed pane %q", got, visible)
+	}
+}
