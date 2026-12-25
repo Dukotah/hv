@@ -22,8 +22,8 @@ import (
 // stdout carries protocol messages only; every diagnostic goes to stderr.
 func runMCP(args []string) int {
 	fs := newFlagSet("mcp")
-	asOverseer := fs.Bool("overseer", false, "keep to the overseer's mode (`hv overseer` sets this)")
-	if code, done := parseFlags(fs, args); done {
+	asOverseer := fs.Bool("overseer", false, "keep to the overseer's mode (hv overseer sets this)")
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 	srv := &mcp.Server{

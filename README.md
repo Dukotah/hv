@@ -157,6 +157,8 @@ when something is broken. More in [docs/HV.md](docs/HV.md#troubleshooting).
 
 - [docs/HV.md](docs/HV.md) — the full guide: every command, key, the daemon,
   hooks, keep-awake, troubleshooting
+- [docs/CLI.md](docs/CLI.md) — every command's usage, flags and exit codes
+  (generated; `hv help <command>` prints the same)
 - [docs/AGENT-API.md](docs/AGENT-API.md) — scripting hv and driving it from agents
 - [docs/AGENTS-SUPPORTED.md](docs/AGENTS-SUPPORTED.md) — which agent CLIs work, and how well
 - [docs/ROADMAP.md](docs/ROADMAP.md) — done, next, ideas, non-goals

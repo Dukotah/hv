@@ -1,0 +1,15 @@
+hv mcp — the same as an MCP server: claude mcp add hv -- hv mcp
+
+Usage:
+  hv mcp [-overseer]
+
+Serve hv's agent commands as Model Context Protocol tools on stdin and
+stdout, for an agent to drive other agents. stdout carries protocol messages
+only; diagnostics go to stderr.
+
+Flags:
+  -overseer
+      keep to the overseer's mode (hv overseer sets this)
+
+Examples:
+  claude mcp add hv -- hv mcp

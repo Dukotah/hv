@@ -1,0 +1,24 @@
+hv open — go to the agent in a project, starting one if needed
+
+Usage:
+  hv open [-agent a] [project]
+
+With no project, list the git repositories hv can see under the configured
+project roots. With one, attach to the agent running in it, or start one there.
+A name matches exactly first, then as a prefix, then anywhere in the name or
+path. A name that matches several projects lists them and opens nothing.
+
+Flags:
+  -agent string
+      agent to start if the project has none running (default: the configured
+      one)
+
+Examples:
+  hv open
+  hv open api
+  hv open api -agent codex
+
+Exit codes:
+  0  success
+  1  no project matches, or several do, or none were found
+  (the codes every command shares: docs/CLI.md)

@@ -1,0 +1,8 @@
+hv config — show the config file and what is in effect
+
+Usage:
+  hv config
+
+Print the config file's path, whether it is in use, and the settings in
+effect: the agent new panes run, the agents hv knows, notifications, where
+worktrees go and the project roots.

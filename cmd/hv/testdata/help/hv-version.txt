@@ -1,0 +1,11 @@
+hv version — this build, and the running daemon's
+
+Usage:
+  hv version [-json]
+
+Print this build's version, commit, date, Go version and platform, and
+whether a running daemon is the same build. It never starts a daemon.
+
+Flags:
+  -json
+      print the build identity as JSON

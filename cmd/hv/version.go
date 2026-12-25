@@ -45,7 +45,7 @@ type versionReport struct {
 func runVersion(args []string) int {
 	fs := newFlagSet("version")
 	asJSON := fs.Bool("json", false, "print the build identity as JSON")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 	rep := versionReport{Info: buildinfo.Get(), Daemon: probeDaemonVersion()}

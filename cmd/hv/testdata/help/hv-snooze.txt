@@ -1,0 +1,18 @@
+hv snooze — set an agent aside for a while (default 1h); no agent: list them
+
+Usage:
+  hv snooze [<agent> [duration]]
+
+Set an agent aside for duration, or until its state changes, whichever comes
+first; z in the Console does the same. With no agent, list every agent that is
+set aside.
+
+Examples:
+  hv snooze
+  hv snooze api
+  hv snooze api 15m
+
+Exit codes:
+  0  success
+  1  no such agent, or the mark could not be saved
+  (the codes every command shares: docs/CLI.md)

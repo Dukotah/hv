@@ -14,7 +14,6 @@ import (
 	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/projects"
-	"github.com/Dukotah/hv/internal/ui"
 )
 
 // loadConfig reads the user's config once per process. A broken file is
@@ -42,7 +41,8 @@ var loadConfig = sync.OnceValue(func() config.Config {
 func runOpen(args []string) int {
 	fs := newFlagSet("open")
 	agent := fs.String("agent", "", "agent to start if the project has none running (default: the configured one)")
-	if code, done := parseFlags(fs, args); done {
+	pos, code, done := parseOrExit(fs, args)
+	if done {
 		return code
 	}
 	cfg := loadConfig()
@@ -50,7 +50,7 @@ func runOpen(args []string) int {
 	list := projects.Find(ctx, cfg.Roots())
 	cancel()
 
-	if fs.NArg() == 0 {
+	if len(pos) == 0 {
 		if len(list) == 0 {
 			fmt.Printf("no git repositories found under: %s\n", strings.Join(cfg.Roots(), ", "))
 			fmt.Println("set project_roots in the config file (`hv config` shows where)")
@@ -60,7 +60,7 @@ func runOpen(args []string) int {
 		return 0
 	}
 
-	want := strings.Join(fs.Args(), " ")
+	want := strings.Join(pos, " ")
 	hits := matchProjects(list, want)
 	switch len(hits) {
 	case 0:
@@ -154,7 +154,7 @@ func ago(t time.Time) string {
 // runConfig implements `hv config`: where the file is and what is in effect.
 func runConfig(args []string) int {
 	fs := newFlagSet("config")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 	path, err := config.Path()
@@ -204,57 +204,4 @@ func notifySummary(cfg config.Config, statusPath string) string {
 		}
 	}
 	return out
-}
-
-// usage is `hv help`. The one-line summaries are the product's surface, so they
-// are written for somebody who has never seen it.
-func usage(w io.Writer) {
-	fmt.Fprint(w, ui.BannerASCII)
-	fmt.Fprint(w, `
-hv — one terminal for all your coding agents
-
-  hv                    the Console: every agent, and which ones are waiting on you
-  hv open [project]     go to the agent in a project (starts one if needed)
-  hv new [-- cmd...]    start an agent here and open it
-  hv new -worktree [n]  start it in a new git worktree on branch hv/<n>, beside the others
-  hv attach [name]      open a running agent
-  hv ls                 list the agents hv is running
-  hv kill <name>...     stop one
-  hv restore            bring back the agents that were running when hv last stopped
-  hv worktree ls|rm     list or remove the worktrees hv made (rm refuses to lose work)
-  hv ack <agent>        set a waiting agent aside until its state changes
-  hv snooze <agent> [d] set it aside for d (default 1h); no agent: list them
-  hv unsnooze <agent>   put it back in the list (-all: every one)
-
-In the Console:  enter open · n new · o projects · / filter · ? all keys · q quit
-Inside an agent: ctrl+] then  d back to the Console · [ scrollback · | - split · ? all keys
-
-Closing the window never stops an agent. They run in a background daemon:
-
-  hv restart            restart the daemon on this build and bring every agent back
-  hv kill-daemon        stop the daemon (refuses while agents are running)
-  hv upgrade            reload the daemon without restarting agents (not on Windows)
-
-Setup and scripting:
-
-  hv hooks install      let Claude Code report its exact state to hv
-  hv config             show the config file and what is in effect
-  hv doctor [-json]     check everything hv depends on and say how to fix it
-  hv keep-awake [mode]  stop the machine sleeping while agents work
-  hv -once | -json      print the agent list once and exit
-  hv overseer           an agent that looks after the others and tells you what needs you
-  hv overseer mode [m]  what it may do unasked: watch, cautious, semi or auto
-  hv usage [-json]      tokens each agent chat has used, wherever it runs
-  hv version [-json]    this build, and the running daemon's
-  hv completion <shell> print a completion script (powershell, bash, zsh, fish)
-
-Driving agents from a script or another agent (docs/AGENT-API.md):
-
-  hv status [name]      an agent's state (-json for machines)
-  hv peek <name>        print what is on an agent's screen
-  hv send <name> <text> type into an agent that is idle, and submit
-  hv queue [name...]    messages held by send -queue until an agent is at rest
-  hv wait [name...]     sleep until an agent needs you or finishes (-for, -timeout)
-  hv mcp                the same as an MCP server: claude mcp add hv -- hv mcp
-`)
 }

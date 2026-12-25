@@ -1,0 +1,13 @@
+hv restore — bring back the agents that were running when hv last stopped
+
+Usage:
+  hv restore [-forget]
+
+Start again, each in its folder and with its own conversation, the agents
+that were running when the daemon last stopped without shutting them down: a
+reboot, a crash, `hv kill-daemon -f`. R in the Console does the same. Starts the
+daemon if none is running.
+
+Flags:
+  -forget
+      drop the list instead of bringing the agents back

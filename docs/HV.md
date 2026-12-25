@@ -184,7 +184,9 @@ always caught.
 ## Commands and flags
 
 This table is what `cmd/hv` dispatches. Anything not listed here does not exist
-yet; `hv -h` is the authority if the two ever disagree.
+yet; `hv -h` is the authority if the two ever disagree. Every command's usage,
+flags and exit codes, generated from the code, are in [CLI.md](CLI.md);
+`hv help <command>` prints the same at the terminal.
 
 | Invocation | What it does |
 | --- | --- |
@@ -198,7 +200,7 @@ yet; `hv -h` is the authority if the two ever disagree.
 | `hv config` | print the config file's path and the settings in effect. A file that could not be loaded is marked not in use. The `notifications:` line says when the last desktop notification could not be shown. |
 | `hv doctor [-json]` | check everything `hv` depends on — the daemon's version and control channel, the config file, Claude Code's hooks, the agent CLIs, the cache directory, keep-awake, the terminal, WSL, notifications and the restore list — and print each as `✓`, `!` or `✗` with the command that fixes it. Only looks: it never starts, stops or upgrades a daemon and never edits a setting. Exit `0` when nothing is `✗`, `1` otherwise. |
 | `hv version [-json]` | this build's version, commit, date, Go version and platform, and whether a running daemon is the same build (never starts one). Also `hv --version`, `hv -v`. |
-| `hv help` | the short version of this table. |
+| `hv help [command]` | the short version of this table, or one command's usage, flags, examples and exit codes (also `hv <command> -h` and `--help`). |
 | `hv new [-- cmd ...]` | start a daemon-owned session and attach to it. No command means the agent (`claude`). |
 | `hv new -name <n>` | name it, so `hv attach <n>` works. Default: the directory's base name. |
 | `hv new -dir <d>` | where the first pane starts (default: cwd). |
@@ -258,9 +260,11 @@ part after `@` is the process start time, so a pid the OS hands to another
 process later is a different id. It is accepted by `hv status`, `peek`, `send`
 and `wait` when it is an agent `hv` runs.
 
-Exit codes: `0` fine, `1` a real failure, `2` a bad argument, `3` **degraded** —
-the thing you asked for could not be done honestly (today only `keep-awake`
-returns it).
+Exit codes: `0` fine, `1` a real failure, `2` a bad argument or an unknown
+command or flag. `3` is **degraded** for `keep-awake` (the thing you asked for
+could not be done honestly) and "cannot here" for `upgrade` on Windows; for the
+agent commands it is "no such agent". The full table, and each command's own
+codes, are in [CLI.md](CLI.md#exit-codes).
 
 Environment: `HV_CONFIG` (the config file), `HV_PROJECTS` and `HV_COMMAND`
 (see [Projects and configuration](#projects-and-configuration)), `HV_INSTANCE`

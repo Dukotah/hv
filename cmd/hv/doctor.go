@@ -201,7 +201,7 @@ const agentVersionTimeout = 5 * time.Second
 func runDoctor(args []string) int {
 	fs := newFlagSet("doctor")
 	asJSON := fs.Bool("json", false, "print the report as JSON")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

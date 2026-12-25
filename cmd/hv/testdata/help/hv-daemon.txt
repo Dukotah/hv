@@ -1,0 +1,12 @@
+hv daemon — run the pane daemon in the foreground
+
+Usage:
+  hv daemon [-v]
+
+Run the daemon that owns the panes, in the foreground. hv starts one on its
+own when a command needs it; this is for debugging. Stopping it stops the
+agents in it.
+
+Flags:
+  -v
+      log at debug level

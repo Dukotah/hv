@@ -17,7 +17,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -202,7 +201,7 @@ func runNew(args []string) int {
 	detached := fs.Bool("d", false, "create the session but do not attach")
 	cols := fs.Int("cols", 0, "initial width (default: this terminal's)")
 	rows := fs.Int("rows", 0, "initial height (default: this terminal's)")
-	agent := fs.String("agent", "", "agent to run: claude, codex, gemini, ... (default: the configured one; `hv config` lists them)")
+	agent := fs.String("agent", "", "agent to run: claude, codex, gemini, ... (default: the configured one; hv config lists them)")
 	if code, done := parseFlags(fs, worktreeArgs(args)); done {
 		return code
 	}
@@ -296,7 +295,8 @@ func runNew(args []string) int {
 // live agents it meant is worse than asking (attach.go, attachTarget).
 func runAttach(args []string) int {
 	fs := newFlagSet("attach")
-	if code, done := parseFlags(fs, args); done {
+	pos, code, done := parseOrExit(fs, args)
+	if done {
 		return code
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -314,8 +314,8 @@ func runAttach(args []string) int {
 		return 1
 	}
 	want := ""
-	if fs.NArg() > 0 {
-		want = fs.Arg(0)
+	if len(pos) > 0 {
+		want = pos[0]
 	}
 	id, err := attachTarget(list, want, interactive())
 	if err != nil {
@@ -373,7 +373,7 @@ func pickSession(list []daemon.SessionInfo, want string) (string, error) {
 // running?" must be answerable without changing what is running.
 func runLs(args []string) int {
 	fs := newFlagSet("ls")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -445,10 +445,11 @@ func sessionStatus(s daemon.SessionInfo) string {
 func runKill(args []string) int {
 	fs := newFlagSet("kill")
 	force := fs.Bool("f", false, "kill panes that do not exit on request")
-	if code, done := parseFlags(fs, args); done {
+	pos, code, done := parseOrExit(fs, args)
+	if done {
 		return code
 	}
-	if fs.NArg() == 0 {
+	if len(pos) == 0 {
 		fmt.Fprintln(os.Stderr, "hv: kill needs a session name or id")
 		return 2
 	}
@@ -466,7 +467,7 @@ func runKill(args []string) int {
 		return 1
 	}
 	rc := 0
-	for _, want := range fs.Args() {
+	for _, want := range pos {
 		id, err := pickSession(list, want)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "hv: %v\n", err)
@@ -487,26 +488,6 @@ func runKill(args []string) int {
 // ---------------------------------------------------------------------------
 // shared
 // ---------------------------------------------------------------------------
-
-// newFlagSet builds a subcommand flag set. ContinueOnError so a bad flag is a
-// usage exit, not a panic, and so -h is distinguishable from a mistake.
-func newFlagSet(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	return fs
-}
-
-// parseFlags parses and reports whether the caller should stop: -h exits 0, a
-// bad flag exits 2.
-func parseFlags(fs *flag.FlagSet, args []string) (int, bool) {
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0, true
-		}
-		return 2, true
-	}
-	return 0, false
-}
 
 // terminalSize is the session's initial grid.
 //
@@ -561,7 +542,7 @@ func envInt(key string) int {
 func runKillDaemon(args []string) int {
 	fs := newFlagSet("kill-daemon")
 	force := fs.Bool("f", false, "stop even with sessions still alive (kills their panes)")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -619,7 +600,7 @@ func saveRoster(ctx context.Context, c *daemon.Client) int {
 func runRestart(args []string) int {
 	fs := newFlagSet("restart")
 	yes := fs.Bool("y", false, "do not ask before interrupting agents that are running")
-	if code, done := parseFlags(fs, args); done {
+	if code, done := parseNoArgs(fs, args); done {
 		return code
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

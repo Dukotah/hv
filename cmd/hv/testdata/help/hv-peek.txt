@@ -1,0 +1,24 @@
+hv peek — print what is on an agent's screen
+
+Usage:
+  hv peek [flags] <name|id>
+
+Flags:
+  -ansi
+      keep colours and attributes as ANSI escape sequences
+  -json
+      print JSON (schema in docs/AGENT-API.md)
+  -lines int
+      print only the last N lines (0 = all)
+  -scrollback int
+      also include up to N lines of history above the screen
+
+Examples:
+  hv peek api
+  hv peek api -lines 20
+  hv peek -json -scrollback 200 api
+
+Exit codes:
+  0  success
+  3  no such agent, an ambiguous name, or no daemon running
+  (the codes every command shares: docs/CLI.md)

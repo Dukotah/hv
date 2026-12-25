@@ -1,0 +1,21 @@
+hv status — an agent's state (-json for machines)
+
+Usage:
+  hv status [-json] [name|id...]
+
+Print each agent's state, why, and where it runs; every agent hv runs when
+none is named. With no daemon and no name it prints "no hv daemon running"
+and exits 0. -json is the schema in docs/AGENT-API.md.
+
+Flags:
+  -json
+      print JSON (schema in docs/AGENT-API.md)
+
+Examples:
+  hv status
+  hv status -json api
+
+Exit codes:
+  0  success
+  3  a named agent does not exist or is ambiguous, or no daemon is running
+  (the codes every command shares: docs/CLI.md)

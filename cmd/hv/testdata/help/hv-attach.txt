@@ -1,0 +1,18 @@
+hv attach — open a running agent
+
+Usage:
+  hv attach [name|id]
+
+Attach the Console to one session. With no argument it attaches to the only
+session; with several it opens the Console to pick from, or, with no
+terminal, lists them and exits 1. A reference matches an exact id, then an
+exact name, then a unique prefix of either.
+
+Examples:
+  hv attach
+  hv attach api
+
+Exit codes:
+  0  success
+  1  no daemon, no such session, or several sessions and no terminal to pick on
+  (the codes every command shares: docs/CLI.md)

@@ -44,6 +44,14 @@ jobs:
           if [ -n "$out" ]; then echo "gofmt needed on:"; echo "$out"; exit 1; fi
       - name: vet
         run: go vet ./...
+      # docs/CLI.md is generated from cmd/hv/commands.go and each command's
+      # flags. Regenerate it and fail on any difference, so the reference
+      # cannot fall behind a new command or flag.
+      - name: docs/CLI.md is current
+        if: runner.os == 'Linux'
+        run: |
+          go run ./cmd/hv gen-docs
+          git diff --exit-code -- docs/CLI.md || { echo "::error::docs/CLI.md is stale: run 'go run ./cmd/hv gen-docs' and commit it"; exit 1; }
       - name: build
         run: go build ./cmd/hv ./cmd/hv-awake
       # Gating on all three. Tests that bind a unix socket take their directory

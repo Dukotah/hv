@@ -31,22 +31,24 @@ const defaultSnooze = time.Hour
 
 func runAck(args []string) int {
 	fs := newFlagSet("ack")
-	if code, done := parseFlags(fs, args); done {
+	pos, code, done := parseOrExit(fs, args)
+	if done {
 		return code
 	}
-	if fs.NArg() != 1 {
+	if len(pos) != 1 {
 		fmt.Fprintln(os.Stderr, "hv: ack needs one agent: hv ack <agent>")
 		return 2
 	}
-	return setAside(fs.Arg(0), rank.AsideAck, 0)
+	return setAside(pos[0], rank.AsideAck, 0)
 }
 
 func runSnooze(args []string) int {
 	fs := newFlagSet("snooze")
-	if code, done := parseFlags(fs, args); done {
+	pos, code, done := parseOrExit(fs, args)
+	if done {
 		return code
 	}
-	switch fs.NArg() {
+	switch len(pos) {
 	case 0:
 		return listAside()
 	case 1, 2:
@@ -55,26 +57,27 @@ func runSnooze(args []string) int {
 		return 2
 	}
 	d := defaultSnooze
-	if fs.NArg() == 2 {
-		v, err := time.ParseDuration(fs.Arg(1))
+	if len(pos) == 2 {
+		v, err := time.ParseDuration(pos[1])
 		if err != nil || v <= 0 {
-			fmt.Fprintf(os.Stderr, "hv: snooze: %q is not a duration like 15m or 2h\n", fs.Arg(1))
+			fmt.Fprintf(os.Stderr, "hv: snooze: %q is not a duration like 15m or 2h\n", pos[1])
 			return 2
 		}
 		d = v
 	}
-	return setAside(fs.Arg(0), rank.AsideSnooze, d)
+	return setAside(pos[0], rank.AsideSnooze, d)
 }
 
 func runUnsnooze(args []string) int {
 	fs := newFlagSet("unsnooze")
 	all := fs.Bool("all", false, "put back every agent that is set aside")
-	if code, done := parseFlags(fs, args); done {
+	pos, code, done := parseOrExit(fs, args)
+	if done {
 		return code
 	}
 	path, now := aside.Path(), time.Now()
 	if *all {
-		if fs.NArg() != 0 {
+		if len(pos) != 0 {
 			fmt.Fprintln(os.Stderr, "hv: unsnooze -all takes no agent")
 			return 2
 		}
@@ -93,14 +96,14 @@ func runUnsnooze(args []string) int {
 		fmt.Printf("put back %d agent(s)\n", n)
 		return 0
 	}
-	if fs.NArg() != 1 {
-		if fs.NArg() == 0 {
+	if len(pos) != 1 {
+		if len(pos) == 0 {
 			return listAside()
 		}
 		fmt.Fprintln(os.Stderr, "hv: usage: hv unsnooze <agent> | -all")
 		return 2
 	}
-	ref := fs.Arg(0)
+	ref := pos[0]
 	marks, err := aside.Load(path)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hv: unsnooze: %v\n", err)

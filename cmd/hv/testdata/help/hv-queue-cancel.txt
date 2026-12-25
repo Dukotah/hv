@@ -1,0 +1,17 @@
+hv queue cancel — take back a held message
+
+Usage:
+  hv queue cancel <name|id> <message-id | all>
+
+Take back one held message by its id (`hv queue` lists them), or every
+message held for the agent with all. A message already being typed cannot be
+cancelled.
+
+Examples:
+  hv queue cancel api a3b81737035f725d
+  hv queue cancel api all
+
+Exit codes:
+  0  success
+  3  no such agent, or that message is not held
+  (the codes every command shares: docs/CLI.md)

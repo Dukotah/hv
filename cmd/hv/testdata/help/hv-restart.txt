@@ -1,0 +1,13 @@
+hv restart — restart the daemon on this build and bring every agent back
+
+Usage:
+  hv restart [-y]
+
+Stop the daemon, start the one this binary is, and bring every agent back in
+its folder with its own conversation. Whatever an agent is doing at that
+moment is interrupted, so it asks first unless -y. On Windows this is how a new
+build takes over; elsewhere `hv upgrade` does it without stopping the agents.
+
+Flags:
+  -y
+      do not ask before interrupting agents that are running

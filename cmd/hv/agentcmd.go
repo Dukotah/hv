@@ -138,10 +138,7 @@ func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
 func parseOrExit(fs *flag.FlagSet, args []string) ([]string, int, bool) {
 	pos, err := parseInterleaved(fs, args)
 	if err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil, exitOK, true
-		}
-		return nil, exitUsage, true
+		return nil, flagError(fs, err), true
 	}
 	return pos, 0, false
 }

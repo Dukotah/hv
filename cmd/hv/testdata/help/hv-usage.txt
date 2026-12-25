@@ -1,0 +1,8 @@
+hv usage — tokens each agent chat has used, wherever it runs
+
+Usage:
+  hv usage [-json]
+
+Flags:
+  -json
+      print JSON (schema in docs/AGENT-API.md)

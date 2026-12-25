@@ -1,0 +1,16 @@
+hv overseer mode — what the overseer may do unasked
+
+Usage:
+  hv overseer mode [watch | cautious | semi | auto]
+
+With no mode, list the modes and mark the one in effect. With one, set it;
+a running overseer follows the change.
+
+Examples:
+  hv overseer mode
+  hv overseer mode semi
+
+Exit codes:
+  0  success
+  2  an unknown mode
+  (the codes every command shares: docs/CLI.md)

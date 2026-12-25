@@ -11,7 +11,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"time"
@@ -46,11 +45,11 @@ const upgradeRedialTimeout = 20 * time.Second
 // so it ends AT the exec and not before. Waiting for it first turns the pid and
 // start-time comparison from a race into an assertion.
 func runDaemonUpgrade(args []string) int {
-	fs := flag.NewFlagSet("upgrade", flag.ContinueOnError)
+	fs := newFlagSet("upgrade")
 	reason := fs.String("reason", "", "recorded in the daemon's log")
 	timeout := fs.Duration("timeout", upgradeRedialTimeout, "how long to wait for the new image")
-	if err := fs.Parse(args); err != nil {
-		return 2
+	if code, done := parseNoArgs(fs, args); done {
+		return code
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout+10*time.Second)

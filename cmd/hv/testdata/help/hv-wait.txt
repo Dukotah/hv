@@ -1,0 +1,34 @@
+hv wait — sleep until an agent needs you or finishes
+
+Usage:
+  hv wait [flags] [name|id...]
+
+Block until one of the agents (every agent hv runs, when none is named)
+meets the condition, print it, and exit 0. -edge ignores agents already in the
+state when the wait starts. ctrl-c ends it.
+
+Flags:
+  -edge
+      ignore agents already in the state when the wait starts; wait for the next
+      time
+  -for string
+      condition: waiting, idle, done, stopped, any-change (default "stopped")
+  -interval duration
+      how often to look (default 500ms)
+  -json
+      print JSON (schema in docs/AGENT-API.md)
+  -settle duration
+      the state must hold this long before it counts
+  -timeout duration
+      give up after this long, exiting 5 (0 = wait for ever)
+
+Examples:
+  hv wait api
+  hv wait -for needs_input -timeout 30m
+  hv send api "run the tests" && hv wait -for idle api
+
+Exit codes:
+  0  success
+  3  no such agent, or no daemon running
+  5  -timeout passed before the condition held
+  (the codes every command shares: docs/CLI.md)

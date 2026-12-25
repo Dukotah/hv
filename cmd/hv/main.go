@@ -2,21 +2,9 @@
 // agent on the machine, ranked by which of them is waiting on you, running in
 // daemon-owned panes that outlive the window.
 //
-//	hv                      the console (needs a terminal)
-//	hv -once                print the ranked Inbox once and exit
-//	hv -json                print the ranked Inbox as JSON and exit
-//	hv hooks install        teach Claude Code to report its state to hv
-//	hv hooks status|diff|uninstall
-//	hv new [-- cmd...]      start a daemon-owned session and attach to it
-//	hv ls                   list daemon-owned sessions
-//	hv attach [name|id]     attach the Console to one
-//	hv kill <name|id>...    end one
-//	hv daemon               run the pane daemon in the foreground
-//	hv kill-daemon          stop the daemon (refuses while sessions live)
-//	hv upgrade              reload the daemon's code WITHOUT restarting its agents
-//	hv keep-awake [off|on|agents]
-//	                        hold off sleep while agents work
-//	hv agent-hook ...       invoked BY Claude Code; not for humans
+// Plain `hv` is the console; `hv -once` and `hv -json` print the ranked Inbox
+// once and exit. Every subcommand is listed, with its help, in commands.go;
+// `hv help` prints the list and docs/CLI.md is generated from it.
 //
 // -once and -json are not conveniences. They are how hv is tested and scripted
 // without a TTY, and -json is the seam other tools (and other agents) read.
@@ -55,83 +43,26 @@ import (
 
 func main() {
 	// Subcommands are dispatched before flag parsing: agent-hook is invoked by
-	// Claude Code with its own flags and must never be confused with ours.
+	// Claude Code with its own flags and must never be confused with ours. The
+	// table is commands.go.
 	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "agent-hook":
-			os.Exit(runAgentHook(os.Args[2:]))
-		case "hooks":
-			os.Exit(runHooks(os.Args[2:]))
-		case "keep-awake":
-			os.Exit(runKeepAwake(os.Args[2:]))
-		case "daemon":
-			os.Exit(runDaemon(os.Args[2:]))
-		case "new":
-			os.Exit(runNew(os.Args[2:]))
-		case "attach":
-			os.Exit(runAttach(os.Args[2:]))
-		case "ls":
-			os.Exit(runLs(os.Args[2:]))
-		case "kill":
-			os.Exit(runKill(os.Args[2:]))
-		case "kill-daemon":
-			os.Exit(runKillDaemon(os.Args[2:]))
-		case "upgrade":
-			os.Exit(runDaemonUpgrade(os.Args[2:]))
-		case "restart":
-			os.Exit(runRestart(os.Args[2:]))
-		case "restore":
-			os.Exit(runRestore(os.Args[2:]))
-		case "open":
-			os.Exit(runOpen(os.Args[2:]))
-		case "config":
-			os.Exit(runConfig(os.Args[2:]))
-		case "doctor":
-			os.Exit(runDoctor(os.Args[2:]))
-		case "version", "--version", "-version", "-v":
-			os.Exit(runVersion(os.Args[2:]))
-		case "status":
-			os.Exit(runStatus(os.Args[2:]))
-		case "peek":
-			os.Exit(runPeek(os.Args[2:]))
-		case "send":
-			os.Exit(runSend(os.Args[2:]))
-		case "wait":
-			os.Exit(runWait(os.Args[2:]))
-		case "queue":
-			os.Exit(runQueue(os.Args[2:]))
-		case "usage":
-			os.Exit(runUsage(os.Args[2:]))
-		case "overseer":
-			os.Exit(runOverseer(os.Args[2:]))
-		case "overseer-gate":
-			os.Exit(runOverseerGate(os.Stdin, os.Stdout, overseerMode(), overseerMayTouch))
-		case "mcp":
-			os.Exit(runMCP(os.Args[2:]))
-		case "completion":
-			os.Exit(runCompletion(os.Args[2:]))
-		case "worktree":
-			os.Exit(runWorktree(os.Args[2:]))
-		case "ack":
-			os.Exit(runAck(os.Args[2:]))
-		case "snooze":
-			os.Exit(runSnooze(os.Args[2:]))
-		case "unsnooze":
-			os.Exit(runUnsnooze(os.Args[2:]))
-		case "help", "-h", "--help", "-help":
-			usage(os.Stdout)
-			os.Exit(0)
+		if c := findIn(commands, os.Args[1]); c != nil {
+			os.Exit(runCommand(c, os.Args[2:]))
+		}
+		if !strings.HasPrefix(os.Args[1], "-") {
+			os.Exit(unknownCommand(os.Args[1]))
 		}
 	}
-	flag.Usage = func() { usage(os.Stderr) }
 
-	var (
-		once    = flag.Bool("once", false, "print the ranked Inbox once and exit")
-		asJSON  = flag.Bool("json", false, "print the ranked Inbox as JSON and exit")
-		poll    = flag.Int("poll", 2, "console refresh interval in seconds")
-		timeout = flag.Duration("timeout", 10*time.Second, "budget for one discovery scan")
-	)
-	flag.Parse()
+	fs := newFlagSet("hv")
+	opts := rootFlags(fs)
+	if code, done := parseFlags(fs, os.Args[1:]); done {
+		os.Exit(code)
+	}
+	if fs.NArg() > 0 {
+		os.Exit(unknownCommand(fs.Arg(0)))
+	}
+	once, asJSON, poll, timeout := opts.once, opts.asJSON, opts.poll, opts.timeout
 
 	// The session Manager is made BEFORE the sources, because one of them reads
 	// agent screens through it.
@@ -325,10 +256,10 @@ func resolveSettingsPath(flagPath string) (string, error) {
 
 func runHooks(args []string) int {
 	sub, rest := splitHooksArgs(args)
-	fs := flag.NewFlagSet("hooks", flag.ContinueOnError)
+	fs := newFlagSet("hooks")
 	path := fs.String("path", "", "settings file to edit (default: ~/.claude/settings.json)")
-	if err := fs.Parse(rest); err != nil {
-		return 2
+	if code, done := parseFlags(fs, rest); done {
+		return code
 	}
 	if sub == "" {
 		if fs.NArg() > 0 {
@@ -392,7 +323,8 @@ func runHooks(args []string) int {
 		fmt.Printf("--- %s (current)\n+++ %s (proposed)\n%s\n", settings, settings, next)
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "hv: unknown hooks subcommand %q (want install, uninstall, status or diff)\n", sub)
+		fmt.Fprintf(os.Stderr, "hv: unknown hooks subcommand %q%s (want install, uninstall, status or diff)\n",
+			sub, didYouMean(sub, []string{"install", "uninstall", "status", "diff"}))
 		return 2
 	}
 }
@@ -581,8 +513,7 @@ func runKeepAwakeWith(
 	newInh func(awake.Config) awake.Inhibitor,
 	statePath string,
 ) int {
-	fs := flag.NewFlagSet("keep-awake", flag.ContinueOnError)
-	fs.SetOutput(errOut)
+	fs := newFlagSet("keep-awake")
 	reason := fs.String("reason", "hv: agents are working", "reason recorded with the hold")
 	helper := fs.String("helper", "", "path to the Windows-side helper (also $"+awake.HelperEnv+")")
 	allowWSL := fs.Bool("allow-linux-under-wsl", false,
@@ -595,8 +526,8 @@ func runKeepAwakeWith(
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		mode, args = args[0], args[1:]
 	}
-	if err := fs.Parse(args); err != nil {
-		return 2
+	if code, done := parseFlags(fs, args); done {
+		return code
 	}
 	if mode == "" && fs.NArg() > 0 {
 		mode = fs.Arg(0)
@@ -689,10 +620,10 @@ func shutdownManager(m *session.Mux) {
 // orphaning them — an abandoned agent still holding a PTY is worse than one that
 // was shut down on purpose.
 func runDaemon(args []string) int {
-	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
+	fs := newFlagSet("daemon")
 	verbose := fs.Bool("v", false, "log at debug level")
-	if err := fs.Parse(args); err != nil {
-		return 2
+	if code, done := parseNoArgs(fs, args); done {
+		return code
 	}
 
 	endpoint, err := daemon.DefaultEndpoint()

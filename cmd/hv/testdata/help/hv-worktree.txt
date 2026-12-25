@@ -1,0 +1,13 @@
+hv worktree — list or remove the worktrees hv made
+
+Usage:
+  hv worktree <command>
+
+hv new -worktree puts an agent in a git worktree of its own. These list and
+remove them.
+
+Commands:
+  ls  list the worktrees hv made in this repository
+  rm  remove a worktree hv made (refuses to lose work)
+
+Run 'hv help worktree <command>' for one of them.

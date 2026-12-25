@@ -1,0 +1,31 @@
+hv overseer — an agent that looks after the others and tells you what needs you
+
+Usage:
+  hv overseer [-mode m] [-model m] [-d]
+
+Start the overseer, or open it if it is running: a Claude Code agent that
+drives the others through hv's MCP server. Its mode decides what it may do
+without asking; -mode sets it and keeps it for next time.
+
+Commands:
+  mode  what the overseer may do unasked
+
+Flags:
+  -d
+      start it but do not open it
+  -mode string
+      how much it may do unasked: watch, cautious, semi or auto (kept for next
+      time)
+  -model string
+      the Claude model it runs on (default: Claude Code's own)
+
+Examples:
+  hv overseer
+  hv overseer -mode cautious -d
+
+Exit codes:
+  0  success
+  2  an unknown mode, or an argument it does not take
+  (the codes every command shares: docs/CLI.md)
+
+Run 'hv help overseer <command>' for one of them.

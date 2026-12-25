@@ -1,0 +1,18 @@
+hv completion — print a shell completion script
+
+Usage:
+  hv completion <powershell | bash | zsh | fish>
+
+Print a script that completes hv's commands, and agent names for the
+commands that take one (asked of `hv ls`, which never starts a daemon).
+
+Examples:
+  source <(hv completion bash)
+  hv completion zsh > "${fpath[1]}/_hv"
+  hv completion fish > ~/.config/fish/completions/hv.fish
+  hv completion powershell | Out-String | Invoke-Expression
+
+Exit codes:
+  0  success
+  2  no shell, or one hv has no script for
+  (the codes every command shares: docs/CLI.md)

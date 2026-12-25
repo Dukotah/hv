@@ -1,0 +1,57 @@
+    __
+   / /_ _   __
+  / __ \ | / /
+ / / / / |/ /
+/_/ /_/|___/
+
+hv — one terminal for all your coding agents
+
+  hv              the Console: every agent, and which ones are waiting on you
+  hv open         go to the agent in a project, starting one if needed
+  hv new          start an agent here and open it
+  hv attach       open a running agent
+  hv ls           list the agents hv is running
+  hv kill         stop an agent and its panes
+  hv restore      bring back the agents that were running when hv last stopped
+  hv worktree ls  list the worktrees hv made in this repository
+  hv worktree rm  remove a worktree hv made (refuses to lose work)
+  hv ack          set a waiting agent aside until its state changes
+  hv snooze       set an agent aside for a while (default 1h); no agent: list them
+  hv unsnooze     put an agent that is set aside back in the list
+
+In the Console:  enter open · n new · o projects · / filter · ? all keys · q quit
+Inside an agent: ctrl+] then  d back to the Console · [ scrollback · | - split · ? all keys
+
+Closing the window never stops an agent. They run in a background daemon:
+
+  hv restart      restart the daemon on this build and bring every agent back
+  hv kill-daemon  stop the daemon (refuses while agents are running)
+  hv upgrade      reload the daemon without restarting agents (not on Windows)
+  hv daemon       run the pane daemon in the foreground
+
+Setup and scripting:
+
+  hv -once | -json  print the agent list once and exit
+  hv hooks          let Claude Code report its exact state to hv
+  hv config         show the config file and what is in effect
+  hv doctor         check everything hv depends on and say how to fix it
+  hv keep-awake     stop the machine sleeping while agents work
+  hv overseer       an agent that looks after the others and tells you what needs you
+  hv overseer mode  what the overseer may do unasked
+  hv usage          tokens each agent chat has used, wherever it runs
+  hv version        this build, and the running daemon's
+  hv completion     print a shell completion script
+  hv help           this list, or one command's usage, flags and exit codes
+
+Driving agents from a script or another agent (docs/AGENT-API.md):
+
+  hv status        an agent's state (-json for machines)
+  hv peek          print what is on an agent's screen
+  hv send          type into an agent that is idle, and submit
+  hv queue         messages held by send -queue until an agent is at rest
+  hv queue cancel  take back a held message
+  hv wait          sleep until an agent needs you or finishes
+  hv mcp           the same as an MCP server: claude mcp add hv -- hv mcp
+
+Run 'hv help <command>' (or hv <command> -h) for its flags, examples and exit codes.
+Every command and exit code: docs/CLI.md, or man hv.

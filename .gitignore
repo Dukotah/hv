@@ -4,6 +4,8 @@
 /hv-awake
 /hv-awake.exe
 /dist/
+# man pages, written by `hv gen-docs -man man` for a release
+/man/
 *.test
 *.out
 

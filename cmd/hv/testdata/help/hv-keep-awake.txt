@@ -1,0 +1,30 @@
+hv keep-awake — stop the machine sleeping while agents work
+
+Usage:
+  hv keep-awake [off | on | agents] [flags]
+
+With no mode, report what a hold would do here, and change nothing. off never
+holds; on holds while this command runs; agents holds only while an agent is
+working. Under WSL a Linux process cannot stop Windows sleeping, so hv uses
+the Windows-side helper hv-awake.exe and says so when it cannot.
+
+Flags:
+  -allow-linux-under-wsl
+      take a Linux-side hold even under WSL, where it cannot stop Windows
+      sleeping
+  -helper string
+      path to the Windows-side helper (also $HV_AWAKE_HELPER)
+  -reason string
+      reason recorded with the hold (default "hv: agents are working")
+
+Examples:
+  hv keep-awake
+  hv keep-awake agents
+
+Exit codes:
+  0  success
+  1  the hold could not be taken
+  2  an unknown mode
+  3  degraded: the mode is recorded but no real hold can be taken here; the
+     output says why and how to fix it
+  (the codes every command shares: docs/CLI.md)
