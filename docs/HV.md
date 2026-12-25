@@ -1008,7 +1008,8 @@ Works:
 
 - **Discovery**: background sessions (`claude agents --json --all`), interactive
   ones (the process table plus `tuios.dev/harness`), and hook state, merged so one
-  session is never listed twice and the best state wins.
+  session is never listed twice and the best state wins. A process title such
+  as `npm install @openai/codex` does not create an Inbox entry.
 - **The Inbox**: the ranking, the buckets, and the `N WAITING` badge.
 - **Native Windows**: the daemon listens on a named pipe, panes are ConPTY, and
   process discovery reads the Windows process table. Typing, pasting, resizing,
