@@ -65,6 +65,10 @@ from conventional-commit messages.
 - A `bench` CI job that compares a pull request's benchmarks with its base on
   one runner and fails on a clear regression (p < 0.05 and over 20% worse, or
   any new allocation in an idle frame, confirmed by a second pass).
+- Native Go fuzz targets for every parser of untrusted bytes (#73), each
+  asserting properties rather than only "no panic", with `scripts/fuzz.sh` to
+  run them all. CI fuzzes every target for 20s on each PR and for 5 minutes
+  nightly. See CONTRIBUTING.md, "Fuzzing".
 
 ### Fixed
 
@@ -88,10 +92,6 @@ from conventional-commit messages.
   on the screen that it arrived, and only then presses Enter; an option the
   menu does not list is refused. The overseer counts `option` as serious (it
   asks in `semi`) and still acts only on agents it started. (#37)
-- Native Go fuzz targets for every parser of untrusted bytes (#73), each
-  asserting properties rather than only "no panic", with `scripts/fuzz.sh` to
-  run them all. CI fuzzes every target for 20s on each PR and for 5 minutes
-  nightly. See CONTRIBUTING.md, "Fuzzing".
 
 ### Changed
 
