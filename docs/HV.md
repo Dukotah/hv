@@ -733,6 +733,12 @@ That is the whole tax. `ctrl+c`, `esc`, `q`, arrows, function keys, mouse report
 and bracketed pastes all reach the agent untouched, because an agent TUI that
 cannot see `ctrl+c` is worse than no multiplexer at all.
 
+Open the pane's `?` help to check for shortcut conflicts. If hv would
+intercept a key the focused agent needs, the first rows name the key and
+the action it overrides. This check covers Claude Code and Gemini CLI.
+Other agents have no reserved list yet. The default prefix conflicts with
+neither list.
+
 Everything else is one keystroke behind the prefix. Command mode lasts for one
 key, except where a row says it repeats.
 

@@ -10,7 +10,9 @@
 //     skip_permissions setting means the right thing for every agent and never
 //     hands Claude's flag to some other CLI;
 //   - the arguments that reopen the agent's most recent conversation in a
-//     folder, so `hv restore` brings an agent back where it was.
+//     folder, so `hv restore` brings an agent back where it was;
+//   - the keys the agent's TUI handles itself, so hv checks keymap conflicts
+//     against the detected agent rather than assuming every pane is Claude Code.
 //
 // A field is filled only where the flag is known from the agent's own help or
 // documentation (the Source field of each entry says where). Empty means "hv
@@ -29,6 +31,8 @@ import (
 	"sync"
 
 	"tuios.dev/harness"
+
+	"github.com/Dukotah/hv/internal/input"
 )
 
 // Agent is one coding-agent CLI.
@@ -89,6 +93,12 @@ type Agent struct {
 	// known=false means hv cannot tell.
 	SessionHistory func(dir, id string) (has, known bool)
 
+	// ReservedKeys are the chords this agent's TUI handles itself, so hv can
+	// warn when its own keymap would shadow one. Empty: hv has no verified
+	// reserved-key list for this agent and reports no conflicts rather than
+	// applying another agent's list.
+	ReservedKeys []input.ReservedKey
+
 	// Source says where the flags above come from, for the support matrix.
 	Source string
 }
@@ -116,6 +126,7 @@ var builtins = []Agent{
 		ResumeID:        []string{"--resume"},
 		ResumeValue:     []string{"--resume", "-r"},
 		SessionHistory:  claudeSessionHistory,
+		ReservedKeys:    input.ClaudeCodeReserved(),
 		Source:          "claude --help (-r/--resume [value]: resume a conversation by session ID); harness manifest claude-code ([resume] continue, keep_risky). Measured on this machine.",
 	},
 	{
@@ -136,6 +147,7 @@ var builtins = []Agent{
 		SkipEquivalents: []string{"--yolo", "-y"},
 		Continue:        []string{"--resume", "latest"},
 		Resumes:         []string{"--resume", "-r", "--resume="},
+		ReservedKeys:    input.GeminiCLIReserved(),
 		Source:          "verified against gemini 0.72.1 --help (--approval-mode yolo, -y/--yolo, -r/--resume latest); started and restored under hv with both. Behaviour past sign-in not exercised.",
 	},
 	{
@@ -333,6 +345,19 @@ func Label(harnessID string) string {
 		}
 	}
 	return harnessID
+}
+
+// ReservedForPane uses a live harness ID when available and otherwise
+// identifies the pane's launch command, including interpreter wrappers.
+// Unknown agents and those without a verified list reserve no keys.
+func ReservedForPane(harnessID string, argv []string) []input.ReservedKey {
+	var a Agent
+	if harnessID != "" {
+		a, _ = Lookup(harnessID)
+	} else {
+		a, _ = Identify(argv)
+	}
+	return slices.Clone(a.ReservedKeys)
 }
 
 // Installed returns the built-in agents whose executable lookPath finds, in
