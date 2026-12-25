@@ -39,6 +39,24 @@ from conventional-commit messages.
 - Man pages, `hv(1)` and `hv-<command>(1)`, generated the same way and carried
   in the release archives under `man/`. The install scripts do not install
   them; `man -l man/hv.1` reads one in place.
+- `hv record start|stop|ls <agent>` (#75): record an agent's pane to an
+  [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/) file. The
+  daemon records, so it goes on with no Console open, until stopped, the agent
+  exits, or the file reaches its size limit (256 MiB, `"record_max_mb"`). Resizes
+  are `"r"` events; output the recorder could not keep up with is dropped and
+  marked with an `"m"` marker event, never blocking the pane. Off unless asked:
+  per agent, or `"record_all": true` for every pane. A recording holds everything
+  the agent printed, secrets included, so it is created readable by the user
+  alone (`0600`; on Windows a protected DACL for the user and SYSTEM), in hv's
+  cache directory unless `-o` or `"record_dir"` says otherwise, and never
+  overwrites a file.
+- `hv replay <file.cast> [-speed n] [-idle-limit d]` (also `hv play`): play a
+  recording in the terminal. Recordings also play unchanged in asciinema and agg.
+- MCP: `start_recording` and `stop_recording`. Under `hv overseer`,
+  `start_recording` needs the user's OK below `auto`.
+- Daemon protocol: `record.start`, `record.stop` and `record.list`, advertised as
+  the `record` feature. Additive; an older daemon answers `unknown_verb` and
+  `hv record` says to upgrade it.
 - `hv doctor [-json]`: one command for when something is off. It checks the
   daemon (reachable, same build as this `hv`, control socket or pipe private,
   stale socket), the config file (parses, unknown keys, bad values), Claude

@@ -38,11 +38,16 @@ func sampleRequests() map[Verb]any {
 		VerbShutdown:      &ShutdownRequest{Force: true},
 
 		VerbDaemonUpgrade: &DaemonUpgradeRequest{Reason: "hv 0.2.0"},
+
+		VerbRecordStart: &RecordStartRequest{SessionID: "s1", PaneID: "p1", Path: "/tmp/a.cast"},
+		VerbRecordStop:  &RecordStopRequest{SessionID: "s1", PaneID: "p1"},
+		VerbRecordList:  &RecordListRequest{},
 	}
 }
 
 func sampleResponses() map[Verb]any {
 	now := time.Unix(1764000000, 0).UTC()
+	rec := RecordingInfo{SessionID: "s1", PaneID: "p1", Path: "/tmp/a.cast", StartedAt: now, Bytes: 1200, Gaps: 1, Dropped: 3, Active: true}
 	pi := PaneInfo{
 		ID: "p1", SessionID: "s1", Title: "claude", CWD: "/tmp", PID: 42,
 		Cols: 80, Rows: 24, State: fleet.StateNeedsInput, StateReason: "AskUserQuestion",
@@ -69,6 +74,10 @@ func sampleResponses() map[Verb]any {
 		VerbShutdown:      &ShutdownResponse{Accepted: true},
 
 		VerbDaemonUpgrade: &DaemonUpgradeResponse{Accepted: true, PID: 4321, Sessions: 2},
+
+		VerbRecordStart: &RecordStartResponse{Recording: rec},
+		VerbRecordStop:  &RecordStopResponse{Recording: RecordingInfo{SessionID: "s1", PaneID: "p1", Path: "/tmp/a.cast", StartedAt: now, Bytes: 9, Reason: "stopped"}},
+		VerbRecordList:  &RecordListResponse{Recordings: []RecordingInfo{rec}, Dir: "/tmp"},
 	}
 }
 

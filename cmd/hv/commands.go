@@ -513,6 +513,57 @@ state when the wait starts. ctrl-c ends it.`,
 			},
 		},
 		{
+			Name: "record", Section: secScript,
+			Summary: "record an agent's pane to an asciicast file, in the daemon",
+			Long: `The daemon records, so a recording goes on with no Console open, until it is
+stopped, the agent exits, or the file reaches its size limit ("record_max_mb",
+default 256 MiB). Nothing is recorded unless asked; "record_all": true in
+config.json records every pane the daemon starts. A recording holds
+everything the agent prints, secrets included: it is created readable by
+your account alone and never overwrites a file. Without -o it goes to hv's
+cache directory (` + "`hv record ls`" + ` prints where). The file is asciicast v2:
+it plays in ` + "`hv replay`" + `, asciinema and agg.`,
+			Subs: []*command{
+				{
+					Name: "start", Run: runRecordStart,
+					Args:     "[-o file.cast] <name|id>",
+					Summary:  "start recording an agent's pane",
+					Examples: []string{"hv record start api", "hv record start api -o ~/api-night.cast"},
+					Exit: []exitDoc{
+						{exitNotFound, "no such agent, an ambiguous name, or no daemon running"},
+					},
+				},
+				{
+					Name: "stop", Run: runRecordStop,
+					Args:    "<name|id>",
+					Summary: "stop recording, and print the file, its size and any gaps",
+					Long: `A gap is a place where the agent printed faster than the file could be
+written: the output there was dropped, never the agent slowed, and the file
+has a marker event at that point.`,
+					Examples: []string{"hv record stop api"},
+					Exit: []exitDoc{
+						{exitNotFound, "no such agent, or it is not being recorded"},
+					},
+				},
+				{
+					Name: "ls", Aliases: []string{"list"}, Run: runRecordList,
+					Args:    "[-json]",
+					Summary: "list the recordings in progress, and where new ones go",
+				},
+			},
+		},
+		{
+			Name: "replay", Aliases: []string{"play"}, Section: secScript, Run: runReplay,
+			Args:    "[-speed n] [-idle-limit d] <file.cast>",
+			Summary: "play a recording in this terminal",
+			Long: `Play an asciicast v2 file's output with its timing. -speed 4 plays four
+times as fast; -idle-limit 2s cuts every pause to at most two seconds (the
+default is the file's idle_time_limit, if it has one). Resize and marker
+events are not shown: a player cannot resize the terminal it runs in, and it
+says so when this terminal is smaller than the recording. ctrl+c stops it.`,
+			Examples: []string{"hv replay api.cast", "hv replay -speed 4 -idle-limit 2s api.cast"},
+		},
+		{
 			Name: "mcp", Section: secScript, Run: runMCP,
 			Args:    "[-overseer]",
 			Summary: "the same as an MCP server: claude mcp add hv -- hv mcp",

@@ -123,6 +123,14 @@ const (
 	// things about the user's agents: shutdown ends them, upgrade carries them.
 	// A client that confused the two would kill a fleet.
 	VerbDaemonUpgrade Verb = "daemon.upgrade"
+
+	// VerbRecordStart starts recording a pane to an asciicast file, in the
+	// daemon, so it goes on with no client attached ([FeatureRecord]).
+	VerbRecordStart Verb = "record.start"
+	// VerbRecordStop ends a pane's recording.
+	VerbRecordStop Verb = "record.stop"
+	// VerbRecordList lists the recordings in progress.
+	VerbRecordList Verb = "record.list"
 )
 
 // EventKind names a server-pushed event.
@@ -241,6 +249,10 @@ const FeaturePaneInput = "pane.input"
 // FeatureSplitRatio is moving a divider ([VerbSplitRatio]). A daemon without it
 // can show a split but not resize one.
 const FeatureSplitRatio = "split.ratio"
+
+// FeatureRecord is recording panes ([VerbRecordStart], [VerbRecordStop],
+// [VerbRecordList]). A daemon without it predates `hv record`.
+const FeatureRecord = "record"
 
 // Has reports whether the daemon advertised a feature.
 func (h HelloResponse) Has(feature string) bool {
@@ -605,6 +617,60 @@ type DaemonUpgradeResponse struct {
 	Sessions int `json:"sessions"`
 }
 
+// RecordStartRequest starts recording one pane. PaneID empty means the
+// session's first pane (the agent). Path empty means a new file in the
+// daemon's recordings directory; otherwise it must be absolute and must not
+// exist.
+type RecordStartRequest struct {
+	SessionID string `json:"sessionId"`
+	PaneID    string `json:"paneId,omitempty"`
+	Path      string `json:"path,omitempty"`
+}
+
+// RecordingInfo is one recording.
+type RecordingInfo struct {
+	SessionID string    `json:"sessionId"`
+	PaneID    string    `json:"paneId"`
+	Path      string    `json:"path"`
+	StartedAt time.Time `json:"startedAt"`
+	// Bytes is the file's size so far.
+	Bytes int64 `json:"bytes"`
+	// Gaps is how many gap markers the file has: places output was dropped
+	// because the recorder fell behind. Dropped is how many chunks.
+	Gaps    uint64 `json:"gaps,omitempty"`
+	Dropped uint64 `json:"dropped,omitempty"`
+	// Active is false once the file is closed; Reason then says why.
+	Active bool   `json:"active"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// RecordStartResponse answers [VerbRecordStart].
+type RecordStartResponse struct {
+	Recording RecordingInfo `json:"recording"`
+}
+
+// RecordStopRequest ends a recording. PaneID empty means the session's only
+// recording.
+type RecordStopRequest struct {
+	SessionID string `json:"sessionId"`
+	PaneID    string `json:"paneId,omitempty"`
+}
+
+// RecordStopResponse answers [VerbRecordStop] with the closed recording.
+type RecordStopResponse struct {
+	Recording RecordingInfo `json:"recording"`
+}
+
+// RecordListRequest is empty.
+type RecordListRequest struct{}
+
+// RecordListResponse lists the recordings in progress, and Dir, where one
+// started without a path goes.
+type RecordListResponse struct {
+	Recordings []RecordingInfo `json:"recordings"`
+	Dir        string          `json:"dir,omitempty"`
+}
+
 // PaneOutputEvent is [EventPaneOutput]'s payload.
 type PaneOutputEvent struct {
 	SessionID string        `json:"sessionId"`
@@ -699,6 +765,10 @@ var Verbs = map[Verb]VerbSpec{
 	VerbShutdown:      {func() any { return new(ShutdownRequest) }, func() any { return new(ShutdownResponse) }},
 
 	VerbDaemonUpgrade: {func() any { return new(DaemonUpgradeRequest) }, func() any { return new(DaemonUpgradeResponse) }},
+
+	VerbRecordStart: {func() any { return new(RecordStartRequest) }, func() any { return new(RecordStartResponse) }},
+	VerbRecordStop:  {func() any { return new(RecordStopRequest) }, func() any { return new(RecordStopResponse) }},
+	VerbRecordList:  {func() any { return new(RecordListRequest) }, func() any { return new(RecordListResponse) }},
 }
 
 // KnownVerb reports whether v is in the table.

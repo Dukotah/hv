@@ -101,7 +101,7 @@ func Decide(m Mode, tool string, args json.RawMessage) (Decision, string) {
 	switch tool {
 	case "list_agents", "list_chats", "agent_status", "peek_agent", "wait_for_agent", "list_worktrees", "list_queued":
 		return Allow, "it only looks"
-	case "start_agent", "cancel_queued":
+	case "start_agent", "cancel_queued", "stop_recording":
 	case "send_to_agent":
 		// force is what answers a permission prompt or types into an agent
 		// that is not at rest, and option answers a menu by label (a
@@ -112,9 +112,11 @@ func Decide(m Mode, tool string, args json.RawMessage) (Decision, string) {
 			Option string `json:"option"`
 		}
 		serious = json.Unmarshal(args, &a) != nil || a.Force || a.Option != ""
-	case "stop_agent", "remove_worktree":
+	case "stop_agent", "remove_worktree", "start_recording":
 		// Removing a worktree can lose work, like stopping an agent; and only
 		// one the overseer made is ever allowed (cmd/hv overseerMayTouch).
+		// Recording writes everything an agent prints, secrets included, to
+		// a file: never unasked, so it needs the user's OK below Auto.
 		serious = true
 	default:
 		if m == Watch {
@@ -127,7 +129,7 @@ func Decide(m Mode, tool string, args json.RawMessage) (Decision, string) {
 		return Allow, "overseer mode is auto"
 	case Semi:
 		if serious {
-			return Ask, "overseer mode is semi: stopping an agent, or answering its menu, needs your OK"
+			return Ask, "overseer mode is semi: stopping an agent, answering its menu, or recording it needs your OK"
 		}
 		return Allow, "overseer mode is semi"
 	case Cautious:

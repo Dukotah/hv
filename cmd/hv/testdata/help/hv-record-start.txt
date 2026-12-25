@@ -1,0 +1,18 @@
+hv record start — start recording an agent's pane
+
+Usage:
+  hv record start [-o file.cast] <name|id>
+
+Flags:
+  -o string
+      the file to write (must not exist); default: a new file in hv's recordings
+      directory
+
+Examples:
+  hv record start api
+  hv record start api -o ~/api-night.cast
+
+Exit codes:
+  0  success
+  3  no such agent, an ambiguous name, or no daemon running
+  (the codes every command shares: docs/CLI.md)

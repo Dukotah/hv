@@ -408,6 +408,8 @@ For a non-default daemon instance, give the server its environment:
 | `stop_agent` | `agent`, `force?` | **yes** — `destructiveHint` |
 | `list_worktrees` | `dir` | no (read-only) |
 | `remove_worktree` | `dir`, `name`, `force?` | no, but can lose work — `destructiveHint` |
+| `start_recording` | `agent`, `path?` (absolute) | no — writes everything the agent prints to a file (docs/HV.md, "Recording an agent's pane") |
+| `stop_recording` | `agent` | no |
 
 Each result carries the same JSON documents as the CLI's `-json` (as
 `structuredContent`, and as text after a one-line summary for clients that only
@@ -433,6 +435,12 @@ removing each would lose (`changes.dirty`, `changes.unmerged`) and the agents
 working there; `remove_worktree` removes one under the rules of `hv worktree rm`
 (docs/HV.md). Under `hv overseer`, `remove_worktree` removes only worktrees the
 overseer made, and counts as serious in its modes, like `stop_agent`.
+
+`start_recording` records an agent's pane to an asciicast v2 file in the
+daemon, until `stop_recording` or the agent exits; the result is
+`{"schema":1,"agent":…,"recording":{"path","bytes","gaps","active",…}}`. The
+file holds everything the agent prints, secrets included, and is readable only
+by the user. Under `hv overseer`, `start_recording` counts as serious.
 
 Only `start_agent` ever starts a daemon. Every other tool answers "the hv daemon
 is not running" instead.

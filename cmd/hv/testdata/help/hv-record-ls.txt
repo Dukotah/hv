@@ -1,0 +1,8 @@
+hv record ls — list the recordings in progress, and where new ones go
+
+Usage:
+  hv record ls [-json]
+
+Flags:
+  -json
+      print JSON

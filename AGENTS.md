@@ -27,6 +27,7 @@ product and [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and missing.
 | `internal/daemon` | control plane: socket/pipe transport, protocol, server, client, `upgrade` handoff |
 | `internal/remote` | client-side `session.Manager` that mirrors daemon-owned panes |
 | `internal/respond` | peek / respond / queue: read a blocked prompt, answer it, hold messages |
+| `internal/record` | records a pane to asciicast v2 in the daemon (`hv record`), and plays one back (`hv replay`) |
 | `internal/roster` | remembers which agents were running so `hv restore` can bring them back |
 | `internal/projects` | finds git repositories for the project picker and `hv open` |
 | `internal/worktree` | `hv new -worktree`: makes, finds and safely removes the git worktrees hv made |

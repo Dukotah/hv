@@ -256,6 +256,28 @@ func init() {
 			Annotations: annotations("Remove a worktree", false, true, false),
 			run:         runRemoveWorktree,
 		},
+		{
+			Name:  "start_recording",
+			Title: "Record an agent's pane",
+			Description: "Record everything an agent's pane prints to an asciicast v2 file (plays in `hv replay` and asciinema), in " +
+				"the hv daemon, until stop_recording or the agent exits. The file holds everything the agent prints, SECRETS " +
+				"INCLUDED; it is readable only by the user. Without path it goes to hv's recordings directory, and the result " +
+				"says where. Types nothing into the agent.",
+			InputSchema: obj(map[string]any{
+				"agent": agentProp,
+				"path":  map[string]any{"type": "string", "description": "Optional absolute path of a new .cast file. An existing file is never overwritten."},
+			}, "agent"),
+			Annotations: annotations("Record an agent's pane", false, false, false),
+			run:         runStartRecording,
+		},
+		{
+			Name:        "stop_recording",
+			Title:       "Stop recording an agent's pane",
+			Description: "Stop recording an agent's pane (start_recording) and return the file's path, size and any gaps (places output came faster than it could be written, marked in the file).",
+			InputSchema: obj(map[string]any{"agent": agentProp}, "agent"),
+			Annotations: annotations("Stop recording an agent's pane", false, false, true),
+			run:         runStopRecording,
+		},
 	}
 }
 
@@ -625,6 +647,45 @@ func runStop(ctx context.Context, s *Server, args json.RawMessage, _ func(string
 		return errorResult(err)
 	}
 	return jsonResult(map[string]any{"schema": agentapi.Schema, "stopped": true, "agent": ag}, "Stopped "+ag.Name+".")
+}
+
+func runStartRecording(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
+	a := struct {
+		Agent string `json:"agent"`
+		Path  string `json:"path"`
+	}{}
+	if err := decode(args, &a); err != nil {
+		return errorResult(err)
+	}
+	api, release, err := s.open(ctx, false)
+	defer release()
+	if err != nil {
+		return errorResult(err)
+	}
+	rec, err := api.StartRecording(ctx, a.Agent, a.Path)
+	if err != nil {
+		return errorResult(err)
+	}
+	return jsonResult(rec, "Recording "+rec.Agent+" to "+rec.Recording.Path+". The file holds everything it prints, secrets included.")
+}
+
+func runStopRecording(ctx context.Context, s *Server, args json.RawMessage, _ func(string)) toolResult {
+	a := struct {
+		Agent string `json:"agent"`
+	}{}
+	if err := decode(args, &a); err != nil {
+		return errorResult(err)
+	}
+	api, release, err := s.open(ctx, false)
+	defer release()
+	if err != nil {
+		return errorResult(err)
+	}
+	rec, err := api.StopRecording(ctx, a.Agent)
+	if err != nil {
+		return errorResult(err)
+	}
+	return jsonResult(rec, fmt.Sprintf("Stopped recording %s: %s (%d bytes, %d gaps).", rec.Agent, rec.Recording.Path, rec.Recording.Bytes, rec.Recording.Gaps))
 }
 
 // worktreeOption reads start_agent's worktree argument: absent, empty or
