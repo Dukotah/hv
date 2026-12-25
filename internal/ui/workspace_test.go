@@ -470,3 +470,49 @@ func TestPaneHelpAndDocsIncludeWorkspaces(t *testing.T) {
 		t.Fatal("docs/HV.md pane command-mode key table does not document `t` for workspaces")
 	}
 }
+
+func TestWorkspaceSyncDropsInactiveSlotsBeforeRepaint(t *testing.T) {
+	mux, _, _ := newUISynthMux(t)
+	ctx := context.Background()
+	si, err := mux.Create(ctx, session.CreateSpec{
+		Name: "api", Cols: 80, Rows: 24,
+		First: &session.PaneSpec{Command: []string{"agent"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv := newPaneView(mux, "test")
+	t.Cleanup(pv.watch.close)
+	pv.open(si.ID)
+	pv.setSize(80, 24)
+	pv.sync(ctx)
+	pv.render()
+	if pv.backend() == nil {
+		t.Fatal("missing initial pane backend")
+	}
+
+	// Another client switches while this view is showing help. Between
+	// sync and repaint the old slots must not direct input to a hidden pane.
+	if _, err := mux.CreateWorkspace(ctx, si.ID, "logs"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := mux.NewPane(ctx, si.ID, session.PaneSpec{Command: []string{"agent"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(ctx)
+	if got := pv.focused(); got != other.ID {
+		t.Fatalf("focus before repaint = %q, want %q", got, other.ID)
+	}
+	pv.render()
+	if pv.backend() == nil {
+		t.Fatal("new pane missing after repaint")
+	}
+	if _, err := mux.MovePaneToWorkspace(ctx, si.ID, other.ID, "main"); err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(ctx)
+	if pv.focused() != "" || pv.backend() != nil {
+		t.Fatal("empty workspace still targets a moved pane")
+	}
+}

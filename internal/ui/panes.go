@@ -537,6 +537,12 @@ func (pv *paneView) sync(ctx context.Context) {
 	pv.err = nil
 	if !sameShape(pv.info, info) {
 		pv.full = true
+		// Help can stay open across a remote workspace switch or pane move.
+		// Until the next paint, old slots would route focus to a hidden pane.
+		if pv.info.Workspace != info.Workspace || pv.info.Zoomed != info.Zoomed ||
+			!samePaneIDs(pv.info.Panes, info.Panes) {
+			pv.slots = nil
+		}
 	}
 	pv.info = info
 	pv.primed = true
@@ -574,6 +580,18 @@ func (pv *paneView) backendOf(sid session.ID, id session.PaneID) (be pane.PaneBa
 		return nil
 	}
 	return b
+}
+
+func samePaneIDs(a, b []session.PaneInfo) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID {
+			return false
+		}
+	}
+	return true
 }
 
 // sameShape reports whether two Infos would paint the same frame structure.
