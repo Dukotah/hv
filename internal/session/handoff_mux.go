@@ -6,9 +6,7 @@ package session
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/Dukotah/hv/internal/layout"
@@ -38,8 +36,13 @@ type handoffRunner interface {
 	quiesce() error
 	// resume restarts a fenced pump, for an abandoned handoff.
 	resume() error
-	// handoffFiles are the descriptors the new image must inherit.
-	handoffFiles() []*os.File
+	// describeHandoff fills in how the new daemon finds this pane's terminal
+	// (descriptor numbers on Unix, handles on Windows) and returns any files
+	// that must stay open until the handover. Called only after quiesce.
+	describeHandoff(hp *HandoffPane) ([]*os.File, error)
+	// undoHandoff reverses whatever describeHandoff changed in this process,
+	// for an abandoned handoff. It must be safe to call without a describe.
+	undoHandoff()
 }
 
 // NewDaemonManager returns the Manager `hv daemon` should use, and adopts a
@@ -57,60 +60,39 @@ type handoffRunner interface {
 // survived" are the two different things a user needs told apart.
 func NewDaemonManager() (*Mux, AdoptReport, error) {
 	m := NewWithOptions(Options{Start: startPTYRunner})
-	h, err := handoffFromEnv()
+	h, err := receiveHandoff()
 	if err != nil {
 		if errors.Is(err, ErrNoHandoff) {
 			return m, AdoptReport{}, nil
 		}
+		// On Windows the predecessor is still running and still owns every
+		// pane, so a handoff this process cannot read must be refused back to
+		// it, or it would wait out its timeout. On Unix there is no one to tell.
+		if cerr := commitAdoption(h, AdoptReport{}, err); cerr != nil {
+			return m, AdoptReport{}, cerr
+		}
 		return m, AdoptReport{}, err
 	}
 	rep, err := m.Adopt(h)
+	// On Windows this is the second phase of the upgrade: tell the predecessor
+	// what was adopted and wait for it to let go. ErrHandoffAbandoned from here
+	// means the predecessor kept the panes; see its doc.
+	if cerr := commitAdoption(h, rep, err); cerr != nil {
+		return m, rep, cerr
+	}
 	return m, rep, err
 }
 
-// handoffFromEnv reads the handoff this image was exec'd with, if any.
+// ErrHandoffAbandoned means a Windows handoff was received but not completed:
+// this process could not adopt every live pane, or its predecessor did not
+// confirm. The predecessor is still running and still serving those panes, and
+// this process holds duplicates of their handles.
 //
-// It unsets both variables FIRST, before anything can fail. They must not
-// survive into a pane's environment: an agent that inherited HV_HANDOFF_FD
-// would pass it to anything it spawned, and a `hv daemon` started from inside a
-// pane would try to adopt descriptors it does not have. The pid guard would
-// catch that, but not leaking it is better than relying on the guard.
-func handoffFromEnv() (*Handoff, error) {
-	fdStr, ok := os.LookupEnv(HandoffFDEnv)
-	pidStr := os.Getenv(HandoffPIDEnv)
-	_ = os.Unsetenv(HandoffFDEnv)
-	_ = os.Unsetenv(HandoffPIDEnv)
-	if !ok || fdStr == "" {
-		return nil, ErrNoHandoff
-	}
-	fd, err := strconv.Atoi(fdStr)
-	if err != nil || fd <= 2 {
-		return nil, fmt.Errorf("session: %s=%q is not an inherited descriptor", HandoffFDEnv, fdStr)
-	}
-	f := os.NewFile(uintptr(fd), "hv-handoff")
-	if f == nil {
-		return nil, fmt.Errorf("session: %s=%d is not open", HandoffFDEnv, fd)
-	}
-	defer func() { _ = f.Close() }()
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return nil, fmt.Errorf("session: rewind handoff: %w", err)
-	}
-	b, err := io.ReadAll(f)
-	if err != nil {
-		return nil, fmt.Errorf("session: read handoff: %w", err)
-	}
-	h, err := DecodeHandoff(b)
-	if err != nil {
-		return nil, err
-	}
-	// The pid guard runs after the version check, because a handoff we do not
-	// understand is a worse problem than one that is not ours and should be
-	// reported as the version problem it is.
-	if want := strconv.Itoa(h.PID); pidStr != want || h.PID != os.Getpid() {
-		return nil, fmt.Errorf("%w: prepared in %d, running as %d", ErrHandoffForeign, h.PID, os.Getpid())
-	}
-	return h, nil
-}
+// The only correct response is to EXIT AT ONCE, without closing the Mux and
+// without running deferred cleanup. Closing would kill agents that are, from
+// the user's side, perfectly fine in the old daemon; serving would race the old
+// daemon for the control pipe. Exiting closes the duplicates and nothing else.
+var ErrHandoffAbandoned = errors.New("session: handoff abandoned; the previous daemon kept its panes")
 
 // ---------------------------------------------------------------------------
 // Preparing
@@ -243,17 +225,9 @@ func (m *Mux) preparePane(s *sess, ps *paneState) (HandoffPane, []*os.File, erro
 	}
 	hp.Snapshot = snap
 
-	fs := hr.handoffFiles()
-	for i, f := range fs {
-		num, err := inheritable(f)
-		if err != nil {
-			return HandoffPane{}, nil, fmt.Errorf("session: handoff: pane %s: %w", ps.id, err)
-		}
-		if i == 0 {
-			hp.MasterFD = num
-		} else {
-			hp.SlaveFD = num
-		}
+	fs, err := hr.describeHandoff(&hp)
+	if err != nil {
+		return HandoffPane{}, nil, fmt.Errorf("session: handoff: pane %s: %w", ps.id, err)
 	}
 	return hp, fs, nil
 }
@@ -291,9 +265,7 @@ func (m *Mux) AbortHandoff() error {
 			if !ok {
 				continue
 			}
-			for _, f := range hr.handoffFiles() {
-				restoreCloexec(f)
-			}
+			hr.undoHandoff()
 			if err := hr.resume(); err != nil {
 				errs = append(errs, fmt.Errorf("session: abort handoff: pane %s: %w", ps.id, err))
 			}
@@ -437,13 +409,13 @@ func (m *Mux) adoptPane(s *sess, hp HandoffPane) (*paneState, string) {
 		ps.runner = newDeadRunner(ps.backend, hp.PID, hp.ExitCode, hp.ExitErr)
 		return ps, problem
 	}
-	if hp.MasterFD <= 0 {
+	if !hp.Live() {
 		return nil, fmt.Sprintf("pane %s: live but carried no pty descriptor; it cannot be adopted", hp.ID)
 	}
 
 	// The tee, not the emulator: a pane's output has to reach the Mux's
 	// subscribers as well as its grid, exactly as NewPane wires it.
-	r, err := adoptPTYRunner(&outputTee{PaneBackend: ps.backend, ps: ps}, hp.MasterFD, hp.SlaveFD, hp.PID)
+	r, err := adoptRunner(&outputTee{PaneBackend: ps.backend, ps: ps}, hp)
 	if err != nil {
 		_ = ps.backend.Close()
 		return nil, fmt.Sprintf("pane %s (pid %d): %v", hp.ID, hp.PID, err)

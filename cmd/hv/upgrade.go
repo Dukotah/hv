@@ -36,6 +36,12 @@ const upgradeRedialTimeout = 20 * time.Second
 // the daemon the ordinary way and the agents are gone. The command reports
 // which of those happened rather than printing "done" either way.
 //
+// On Windows there is no exec: the daemon hands its panes to a NEW process and
+// says so (DaemonUpgradeResponse.NewProcess). There the rule flips — a new pid
+// with a later start time that serves every session handed to it is success —
+// and the rest of this reasoning (wait for the old connection to end before
+// asking) holds unchanged, because the old daemon exits only after handing over.
+//
 // Which leaves the question of WHEN to ask, and it is the whole difficulty. The
 // daemon answers the request before it acts, so for a few milliseconds after
 // "accepted" the process still answering on that socket is the one that has not
@@ -90,26 +96,46 @@ func runDaemonUpgrade(args []string) int {
 	// printed as a bare pid next to the words "a new image", the same number
 	// reads as a NEW process and invites the reader to conclude the daemon was
 	// replaced and their agents with it.
-	fmt.Printf("handing %d session(s) to a new image of hv, in daemon pid %d (which the exec keeps)\n",
-		resp.Sessions, resp.PID)
+	if resp.NewProcess {
+		// Windows: no exec, so the pid WILL change, and saying so up front is
+		// what keeps a new pid from reading as a lost daemon.
+		fmt.Printf("handing %d session(s) to a new hv daemon process; pid %d hands over its panes and exits\n",
+			resp.Sessions, resp.PID)
+	} else {
+		fmt.Printf("handing %d session(s) to a new image of hv, in daemon pid %d (which the exec keeps)\n",
+			resp.Sessions, resp.PID)
+	}
 
 	// Wait for the image that accepted the request to go before judging who is
 	// on the socket. See this function's doc comment.
 	if err := waitForOldImageToGo(c, *timeout); err != nil {
 		_ = c.Close()
-		fmt.Fprintf(os.Stderr, "hv: the daemon accepted the upgrade but never re-exec'd: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hv: the daemon accepted the upgrade but never handed over: %v\n", err)
 		fmt.Fprintf(os.Stderr, "hv: pid %d is still serving your panes; its log says why it refused\n", before.PID)
 		return 1
 	}
 	_ = c.Close()
 
-	after, err := waitForUpgradedDaemon(ctx, *timeout, before)
-	var replaced *daemonReplacedError
+	after, err := waitForUpgradedDaemon(ctx, *timeout, before, &resp)
+	var (
+		replaced *daemonReplacedError
+		lost     *sessionsLostError
+	)
 	switch {
+	case err == nil && resp.NewProcess:
+		fmt.Printf("upgraded: pid %d handed its panes to pid %d, now running %s\n",
+			before.PID, after.PID, versionOrUnknown(after.ServerVersion))
+		fmt.Println("attached consoles were dropped by the restart and can reattach; the agents were not restarted")
+		return 0
 	case err == nil:
 		fmt.Printf("upgraded in place: pid %d unchanged, now running %s\n", after.PID, versionOrUnknown(after.ServerVersion))
 		fmt.Println("attached consoles were dropped by the restart and can reattach; the panes were not touched")
 		return 0
+	case errors.As(err, &lost):
+		fmt.Printf("a new daemon is running (pid %d) but it has %d of the %d session(s) that were handed to it:\n",
+			lost.pid, lost.have, lost.want)
+		fmt.Println("the missing ones did not survive; its log says why")
+		return 1
 	case errors.As(err, &replaced):
 		// Honest, and the distinction the whole lane is about.
 		fmt.Printf("a daemon is listening again (pid %d) but it is not the one that was upgraded (was %d):\n", replaced.now, replaced.was)
@@ -120,6 +146,14 @@ func runDaemonUpgrade(args []string) int {
 		fmt.Fprintln(os.Stderr, "hv: your panes may still be running; `hv ls` once it answers")
 		return 1
 	}
+}
+
+// sessionsLostError means a Windows successor took over but serves fewer
+// sessions than were handed to it.
+type sessionsLostError struct{ pid, have, want int }
+
+func (e *sessionsLostError) Error() string {
+	return fmt.Sprintf("daemon pid %d serves %d of %d session(s)", e.pid, e.have, e.want)
 }
 
 // daemonReplacedError means a daemon is listening again but it is a different
@@ -172,7 +206,14 @@ func versionOrUnknown(v string) string {
 // It depends on the daemon reporting StartedAt, which every build that has this
 // verb does. A build that stopped doing so would make a successful upgrade
 // unprovable here, so this would report a timeout rather than a success.
-func waitForUpgradedDaemon(ctx context.Context, budget time.Duration, before daemon.HelloResponse) (daemon.HelloResponse, error) {
+//
+// When resp.NewProcess is set (Windows) the rules for the pid flip: the panes
+// were handed to a NEW process, so a different pid with a later start time is
+// the expected answer, and what proves the panes came with it is that it serves
+// at least the sessions that were handed over. A new daemon with fewer is
+// reported as the loss it is.
+func waitForUpgradedDaemon(ctx context.Context, budget time.Duration, before daemon.HelloResponse, resp *daemon.DaemonUpgradeResponse) (daemon.HelloResponse, error) {
+	newProcess := resp != nil && resp.NewProcess
 	deadline := time.Now().Add(budget)
 	var last error
 	for attempt := 0; time.Now().Before(deadline); attempt++ {
@@ -191,8 +232,23 @@ func waitForUpgradedDaemon(ctx context.Context, budget time.Duration, before dae
 			continue
 		}
 		hello := c.Hello()
+		if newProcess && hello.PID != before.PID && hello.StartedAt.After(before.StartedAt) {
+			list, lerr := c.ListSessions(ctx)
+			_ = c.Close()
+			if lerr != nil {
+				last = lerr
+				continue
+			}
+			if len(list) < resp.Sessions {
+				return hello, &sessionsLostError{pid: hello.PID, have: len(list), want: resp.Sessions}
+			}
+			return hello, nil
+		}
 		_ = c.Close()
 		switch {
+		case newProcess && hello.PID != before.PID:
+			// A new pid that started BEFORE the request is not the successor.
+			return hello, &daemonReplacedError{was: before.PID, now: hello.PID}
 		case hello.PID != before.PID:
 			return hello, &daemonReplacedError{was: before.PID, now: hello.PID}
 		case hello.StartedAt.After(before.StartedAt):

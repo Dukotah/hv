@@ -16,6 +16,9 @@ import (
 	"github.com/Dukotah/hv/internal/session"
 )
 
+// upgradeStartsNewProcess is false: execve keeps the pid.
+const upgradeStartsNewProcess = false
+
 func newUpgrader(cfg UpgradeConfig) Upgrader {
 	if cfg.Exec == nil {
 		cfg.Exec = syscall.Exec

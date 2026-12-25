@@ -95,8 +95,8 @@ var (
 	// ErrHandoffInProgress means a handoff is being prepared, so the Manager is
 	// refusing mutations that would start a process the handoff cannot describe.
 	ErrHandoffInProgress = errors.New("session: a daemon handoff is in progress")
-	// ErrHandoffUnsupportedPlatform means this platform has no in-place re-exec.
-	// See upgrade_other.go in internal/daemon for the Windows reason.
+	// ErrHandoffUnsupportedPlatform means this platform cannot hand panes to a
+	// new daemon at all. Unix (exec) and Windows (a successor process) both can.
 	ErrHandoffUnsupportedPlatform = errors.New("session: panes cannot be handed to a new process image on this platform")
 	// ErrNotHandoffCapable means a pane's runner does not own its PTY, so it
 	// cannot be fenced or passed on. See the fence note in this file's header.
@@ -119,6 +119,12 @@ type Handoff struct {
 	HV string `json:"hv,omitempty"`
 	// Written is when it was prepared, so a log can say how long the gap was.
 	Written time.Time `json:"written"`
+	// Successor is the process the handoff was prepared FOR, on Windows, where
+	// the new daemon is a new process and PID is its predecessor. Handle values
+	// in [WinPane] are only meaningful inside that one process, so an adopter
+	// whose pid is not this refuses with [ErrHandoffForeign]. Zero on Unix,
+	// where the exec keeps the pid and PID is the check.
+	Successor int `json:"successor,omitempty"`
 	// NextSession is the Mux's session-id counter, carried so the new image
 	// cannot mint a session id that already exists.
 	NextSession uint64 `json:"nextSession,omitempty"`
@@ -173,6 +179,10 @@ type HandoffPane struct {
 	MasterFD int `json:"masterFd,omitempty"`
 	SlaveFD  int `json:"slaveFd,omitempty"`
 
+	// Win is the Windows form of MasterFD/SlaveFD: the ConPTY's handles, as
+	// values in the successor process they were duplicated into. Nil on Unix.
+	Win *WinPane `json:"win,omitempty"`
+
 	// Exited, ExitErr and ExitCode carry a pane whose program is already dead.
 	// Such a pane is still part of the layout and its last grid is still
 	// readable, which is the whole reason a dead pane is not dropped here.
@@ -187,8 +197,26 @@ type HandoffPane struct {
 	Snapshot []byte `json:"snapshot,omitempty"`
 }
 
+// WinPane is what keeps a Windows pane alive across a handoff: the handles
+// behind its pseudoconsole (see internal/winconpty for why the signal pipe is
+// the one that matters) and the agent's process handle. Every value is a
+// handle in the [Handoff.Successor] process.
+type WinPane struct {
+	// In is the write end of the console's input pipe, Out the read end of its
+	// output pipe.
+	In  uint64 `json:"in"`
+	Out uint64 `json:"out"`
+	// Signal, Reference and Conhost are winconpty.Handles.
+	Signal    uint64 `json:"signal"`
+	Reference uint64 `json:"ref"`
+	Conhost   uint64 `json:"conhost"`
+	// Process is the agent's process handle, so the adopter can wait for it
+	// and read its real exit code.
+	Process uint64 `json:"process"`
+}
+
 // Live reports whether this pane still has a process and a PTY to adopt.
-func (p HandoffPane) Live() bool { return !p.Exited && p.MasterFD > 0 }
+func (p HandoffPane) Live() bool { return !p.Exited && (p.MasterFD > 0 || p.Win != nil) }
 
 // EncodeHandoff serialises a handoff. It stamps the version itself, so a caller
 // cannot forget to.

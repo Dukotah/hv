@@ -643,6 +643,14 @@ func runDaemon(args []string) int {
 	// inherits the previous image's panes and adopts them here. With no
 	// handoff it is an ordinary empty Mux, which is the normal start.
 	mgr, adopted, adoptErr := session.NewDaemonManager()
+	if errors.Is(adoptErr, session.ErrHandoffAbandoned) {
+		// Windows: a predecessor offered its panes and kept them. It is still
+		// running and still serving them, and this process holds duplicates of
+		// their handles. Leave NOW: no Close (it would kill those agents), no
+		// listener (it is the predecessor's).
+		log.Error("hv daemon: the upgrade did not complete; the previous daemon kept its panes", "err", adoptErr)
+		os.Exit(1)
+	}
 	if adoptErr != nil {
 		// A failed adoption is NOT fatal: the daemon still serves, it just
 		// serves nothing it inherited. Dying here would strand the panes with

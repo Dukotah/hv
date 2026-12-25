@@ -8,11 +8,11 @@ package daemon
 // The seam exists because the answer is not the same on every platform and the
 // difference is not a detail. On Unix the daemon can replace its own process
 // image with execve, keeping its pid, its children and its open descriptors, so
-// the agents genuinely survive. On Windows there is no execve; a ConPTY CAN be
-// handed to a successor process (internal/winconpty, ADR-002), but the daemon
-// side of that handoff is not built, so the Windows upgrader refuses.
-// [Upgrader.Supported] is how that difference reaches the user as a sentence
-// instead of as a silent no-op.
+// the agents genuinely survive. On Windows there is no execve, so the daemon
+// starts a SUCCESSOR process and hands it each pane's ConPTY handles
+// (upgrade_windows.go, docs/ADR-002-windows-upgrade.md): the agents survive,
+// the daemon's pid changes. [Upgrader.Supported] is how a platform that cannot
+// do either reaches the user as a sentence instead of as a silent no-op.
 
 import (
 	"context"
@@ -27,8 +27,7 @@ import (
 // Upgrade errors.
 var (
 	// ErrUpgradeUnsupported means this platform cannot hand running panes to a
-	// new process image. It always travels with a specific reason; see
-	// upgrade_other.go.
+	// new process. It always travels with a specific reason.
 	ErrUpgradeUnsupported = errors.New("daemon: this platform cannot restart the daemon without restarting its agents")
 	// ErrNoUpgrader means the daemon was built without one, so the verb is
 	// wired but has nothing behind it.
@@ -80,8 +79,11 @@ type UpgradeConfig struct {
 	// handoff variables are always rewritten, never inherited.
 	Env []string
 	// Exec is injectable so a test can drive every failure path without
-	// replacing its own process image. Empty means syscall.Exec.
+	// replacing its own process image. Empty means syscall.Exec. Unix only.
 	Exec func(argv0 string, argv []string, env []string) error
+	// Exit ends this process once a Windows successor has taken the panes.
+	// Injectable for tests. Empty means os.Exit. Windows only.
+	Exit func(code int)
 }
 
 // NewUpgrader returns this platform's upgrader. It never returns nil: on a
@@ -161,5 +163,5 @@ func (h *managerHandlers) daemonUpgrade(_ context.Context, _ *Conn, payload json
 			h.log.Error("hv daemon: in-place upgrade failed; the panes are still running here", "err", err)
 		}
 	}()
-	return &DaemonUpgradeResponse{Accepted: true, PID: serverPID(), Sessions: n}, nil
+	return &DaemonUpgradeResponse{Accepted: true, PID: serverPID(), Sessions: n, NewProcess: upgradeStartsNewProcess}, nil
 }

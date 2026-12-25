@@ -42,11 +42,10 @@ func TestWriteVersion(t *testing.T) {
 			want: []string{"pid 42, dev (ffff)", "different build", "`hv upgrade`"},
 		},
 		{
-			name:   "older daemon on windows points at restart only",
-			d:      &daemonVersion{Running: true, PID: 42},
-			goos:   "windows",
-			want:   []string{"an unversioned build", "`hv restart` picks"},
-			absent: []string{"hv upgrade"},
+			name: "older daemon on windows points at upgrade, and at restart for a daemon too old to hand over",
+			d:    &daemonVersion{Running: true, PID: 42},
+			goos: "windows",
+			want: []string{"an unversioned build", "`hv upgrade`", "refuses it", "`hv restart` picks"},
 		},
 		{
 			name: "unreachable daemon is said, not hidden",

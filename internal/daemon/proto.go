@@ -622,6 +622,12 @@ type DaemonUpgradeResponse struct {
 	PID int `json:"pid"`
 	// Sessions is how many sessions are being carried.
 	Sessions int `json:"sessions"`
+	// NewProcess is true when the upgrade hands the panes to a NEW daemon
+	// process rather than exec'ing in place (Windows, which has no exec). The
+	// pid then CHANGES, and a client must judge success by a new pid that
+	// serves the same sessions instead of by an unchanged one. Absent from
+	// older daemons, which only ever upgraded in place.
+	NewProcess bool `json:"newProcess,omitempty"`
 }
 
 // RecordStartRequest starts recording one pane. PaneID empty means the

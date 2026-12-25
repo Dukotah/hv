@@ -13,6 +13,18 @@ from conventional-commit messages.
 
 ### Added
 
+- `hv upgrade` on native Windows: the daemon hands every pane to a new daemon
+  process and the agents keep running (#55). Windows has no exec, so the new
+  daemon gets each pane's ConPTY handles by `DuplicateHandle` (the
+  pseudoconsole's signal pipe keeps the agent alive while it changes hands) and
+  the usual handoff (layout, grids) over a pipe. Two-phase: the old daemon lets
+  go only after the new one has adopted every pane; any failure before that
+  leaves the old daemon serving. The daemon pid changes and `hv upgrade` says
+  so, checking the new daemon serves every session it was handed. Windows
+  panes now run in a ConPTY runner hv owns, so their output can be paused for
+  the hand-over. A Windows daemon from before this release still refuses `hv
+  upgrade`, so the first reload onto it is `hv restart`. `hv version` and
+  `hv doctor` now suggest `hv upgrade` on Windows too.
 - `docs/ADR-002-windows-upgrade.md` and `internal/winconpty`: a measured answer
   to #55. A ConPTY agent outlives the process that created its pseudoconsole if
   a successor holds the signal pipe and the data pipes; with the data pipes

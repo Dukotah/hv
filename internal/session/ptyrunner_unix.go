@@ -650,6 +650,48 @@ func (r *ptyRunner) handoffFiles() []*os.File {
 	return []*os.File{r.master, r.slave}
 }
 
+// describeHandoff clears close-on-exec on the master (and slave) and records
+// the descriptor numbers they will have in the new image.
+func (r *ptyRunner) describeHandoff(hp *HandoffPane) ([]*os.File, error) {
+	fs := r.handoffFiles()
+	for i, f := range fs {
+		num, err := inheritable(f)
+		if err != nil {
+			return nil, err
+		}
+		if i == 0 {
+			hp.MasterFD = num
+		} else {
+			hp.SlaveFD = num
+		}
+	}
+	return fs, nil
+}
+
+// undoHandoff puts close-on-exec back. Restoring a flag that was never cleared
+// is harmless, which is what makes it safe without a describe.
+func (r *ptyRunner) undoHandoff() {
+	for _, f := range r.handoffFiles() {
+		restoreCloexec(f)
+	}
+}
+
+// receiveHandoff is how a Unix image finds its handoff: through the inherited
+// descriptor named in the environment.
+func receiveHandoff() (*Handoff, error) { return handoffFromEnv() }
+
+// commitAdoption has nothing to do on Unix: the exec has already happened, and
+// there is no predecessor left to tell.
+func commitAdoption(*Handoff, AdoptReport, error) error { return nil }
+
+// adoptRunner adopts a pane from its inherited PTY descriptors.
+func adoptRunner(backend pane.PaneBackend, hp HandoffPane) (Runner, error) {
+	if hp.MasterFD <= 0 {
+		return nil, errors.New("carried no pty descriptor")
+	}
+	return adoptPTYRunner(backend, hp.MasterFD, hp.SlaveFD, hp.PID)
+}
+
 // ---------------------------------------------------------------------------
 // Descriptor plumbing
 // ---------------------------------------------------------------------------

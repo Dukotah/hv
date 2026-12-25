@@ -277,10 +277,12 @@ func probeDaemon(ctx context.Context, ep daemon.Endpoint) daemonProbe {
 }
 
 // reloadFix is the command that moves a running daemon onto this build, with
-// what it costs: on Windows there is no upgrade, and restart stops agents.
+// what it costs. On Windows a daemon from before the ConPTY handoff refuses
+// `hv upgrade`, so restart is named as the way that always works.
 func reloadFix(goos string) string {
 	if goos == "windows" {
-		return "`hv restart` — it stops every agent and starts it again, continuing its conversation"
+		return "`hv upgrade` (agents keep running; a daemon older than the Windows handoff refuses it), " +
+			"or `hv restart` (stops every agent and starts it again, continuing its conversation)"
 	}
 	return "`hv upgrade` (agents keep running), or `hv restart` (stops every agent and starts it again, continuing its conversation)"
 }
