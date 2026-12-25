@@ -89,16 +89,26 @@ type PaneInfo struct {
 	HeldSince time.Time
 }
 
+// WorkspaceInfo describes one workspace in a session, in workspace order.
+type WorkspaceInfo struct {
+	Name  string
+	Panes int
+}
+
 // Info is one session's state.
 type Info struct {
 	ID        ID
 	Name      string
 	Workspace string
-	Panes     []PaneInfo
-	Focused   PaneID
-	Zoomed    PaneID // Explicitly zoomed pane in the active workspace, or empty.
-	Attached  int
-	Created   time.Time
+	// Workspaces lists every workspace in the session, in order, with its pane
+	// count. Active is the one named by Workspace. Empty from an older daemon
+	// or a Manager that predates workspaces.
+	Workspaces []WorkspaceInfo
+	Panes      []PaneInfo
+	Focused    PaneID
+	Zoomed     PaneID // Explicitly zoomed pane in the active workspace, or empty.
+	Attached   int
+	Created    time.Time
 	// Origin is [CreateSpec].Origin, as the session was created with it.
 	Origin string
 	// Layout is the active workspace's tree as [layout.Tree.EncodeTree] wrote

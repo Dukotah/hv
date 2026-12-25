@@ -161,6 +161,9 @@ func (pv *paneView) key(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 		pv.scr.dirty = true
 		return paneStay, nil
 	}
+	if pv.ws != nil {
+		return pv.wsKey(k)
+	}
 	if pv.copy.findOpen() {
 		// The scrollback search prompt takes every key until enter or esc.
 		return pv.findKey(k)
@@ -210,7 +213,7 @@ func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
 	if pv.float {
 		switch res.Action {
 		case input.ActSplitRight, input.ActSplitDown, input.ActGrid,
-			input.ActNextSession, input.ActPrevSession:
+			input.ActNextSession, input.ActPrevSession, input.ActWorkspaces:
 			// The panel is for talking to the overseer. A split would start a
 			// second agent inside the overseer's own session, and the grid or
 			// another agent would swap the panel's content under the user; all
@@ -248,6 +251,9 @@ func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
 	case input.ActGrid:
 		pv.status = ""
 		return paneGrid, nil
+
+	case input.ActWorkspaces:
+		return pv.openWorkspacePicker()
 
 	case input.ActSplitRight, input.ActSplitDown:
 		if pv.grid {
@@ -332,14 +338,15 @@ func (pv *paneView) isPrefix(k tea.KeyPressMsg) bool {
 	return err == nil && c == pv.keymap.Prefix
 }
 
-// panesIn is how many panes a session has, as this view last saw it.
+// panesIn is how many panes a session has across all workspaces, as this view
+// last saw it.
 func (pv *paneView) panesIn(sid session.ID) int {
 	if !pv.grid {
-		return len(pv.info.Panes)
+		return totalPanes(pv.info)
 	}
 	for _, in := range pv.gridList {
 		if in.ID == sid {
-			return len(in.Panes)
+			return totalPanes(in)
 		}
 	}
 	return 0
@@ -567,6 +574,9 @@ func (pv *paneView) mouse(msg tea.MouseMsg) (paneAction, tea.Cmd) {
 		}
 		return paneStay, pv.dropDivider()
 	}
+	if pv.ws != nil {
+		return paneStay, nil
+	}
 	if ev.Action == pane.MousePress && ev.Button == pane.MouseLeft && pv.startDrag(ev.X, ev.Y) {
 		return paneStay, nil
 	}
@@ -631,6 +641,15 @@ func paneAt(slots []paneSlot, x, y int) (paneSlot, bool) {
 // paste delivers pasted text to the focused pane through the dispatcher, which
 // is the one path that keeps the ADR-001 gate intact. See the file comment.
 func (pv *paneView) paste(text string) (paneAction, tea.Cmd) {
+	if pv.ws != nil {
+		if pv.ws.isEditing() {
+			pv.ws.input = append(pv.ws.input, []rune(flattenPaste(text))...)
+			pv.ws.note = ""
+			pv.lastFrame = ""
+			pv.scr.dirty = true
+		}
+		return paneStay, nil
+	}
 	pv.bindTarget()
 	rep, err := pv.disp.PasteText([]byte(text))
 	switch {

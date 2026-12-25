@@ -227,6 +227,7 @@ func RegisterManagerHandlers(s *Server, mgr session.Manager) {
 	s.Replace(VerbSessionCreate, h.sessionCreate)
 	s.Replace(VerbSessionList, h.sessionList)
 	s.Replace(VerbSessionKill, h.sessionKill)
+	s.Replace(VerbSessionWorkspace, h.sessionWorkspace)
 	s.Replace(VerbPaneCreate, h.paneCreate)
 	s.Replace(VerbPaneWrite, h.paneWrite)
 	s.Replace(VerbPaneInput, h.paneInput)
@@ -245,6 +246,10 @@ func RegisterManagerHandlers(s *Server, mgr session.Manager) {
 	s.rec.mu.Lock()
 	s.rec.mgr = mgr
 	s.rec.mu.Unlock()
+	_, hasWS := mgr.(session.Workspacer)
+	s.mu.Lock()
+	s.workspaces = hasWS
+	s.mu.Unlock()
 }
 
 // sessionCount answers the ping and the non-forced shutdown refusal. It uses a
@@ -578,6 +583,54 @@ func (h *managerHandlers) splitRatio(ctx context.Context, _ *Conn, payload json.
 		return nil, h.fail(ctx, err, id, "")
 	}
 	return &SplitRatioResponse{}, nil
+}
+
+func (h *managerHandlers) sessionWorkspace(ctx context.Context, _ *Conn, payload json.RawMessage) (any, error) {
+	var req SessionWorkspaceRequest
+	if err := decodeRequest(payload, &req); err != nil {
+		return nil, err
+	}
+	if req.SessionID == "" {
+		return nil, &Error{Code: CodeBadRequest, Message: "session.workspace needs a sessionId"}
+	}
+	ws, ok := h.mgr.(session.Workspacer)
+	if !ok {
+		return nil, &Error{Code: CodeUnimplemented, Message: "this daemon's session manager does not support workspaces"}
+	}
+	id := session.ID(req.SessionID)
+	var (
+		info session.Info
+		err  error
+		pid  session.PaneID
+	)
+	switch req.Op {
+	case WorkspaceCreate:
+		info, err = ws.CreateWorkspace(ctx, id, req.Name)
+	case WorkspaceRename:
+		if strings.TrimSpace(req.Target) == "" {
+			return nil, &Error{Code: CodeBadRequest, Message: "session.workspace rename needs a target name"}
+		}
+		info, err = ws.RenameWorkspace(ctx, id, req.Name, req.Target)
+	case WorkspaceSwitch:
+		if strings.TrimSpace(req.Name) == "" {
+			return nil, &Error{Code: CodeBadRequest, Message: "session.workspace switch needs a workspace name"}
+		}
+		info, err = ws.SwitchWorkspace(ctx, id, req.Name)
+	case WorkspaceClose:
+		info, err = ws.CloseWorkspace(ctx, id, req.Name)
+	case WorkspaceMove:
+		if strings.TrimSpace(req.Target) == "" {
+			return nil, &Error{Code: CodeBadRequest, Message: "session.workspace move needs a target workspace"}
+		}
+		pid = session.PaneID(req.PaneID)
+		info, err = ws.MovePaneToWorkspace(ctx, id, pid, req.Target)
+	default:
+		return nil, &Error{Code: CodeBadRequest, Message: fmt.Sprintf("unknown workspace op %q", string(req.Op))}
+	}
+	if err != nil {
+		return nil, h.fail(ctx, err, id, pid)
+	}
+	return &SessionWorkspaceResponse{Session: sessionInfoProto(info)}, nil
 }
 
 func (h *managerHandlers) snapshotFetch(ctx context.Context, _ *Conn, payload json.RawMessage) (any, error) {
@@ -946,6 +999,12 @@ func sessionInfoProto(in session.Info) SessionInfo {
 		Zoomed:    new(string(in.Zoomed)),
 		Origin:    in.Origin,
 	}
+	if len(in.Workspaces) > 0 {
+		out.Workspaces = make([]WorkspaceInfo, len(in.Workspaces))
+		for i, w := range in.Workspaces {
+			out.Workspaces[i] = WorkspaceInfo{Name: w.Name, Panes: w.Panes}
+		}
+	}
 	var nodes []layout.Info
 	for _, p := range in.Panes {
 		out.Panes = append(out.Panes, paneInfoProto(in.ID, p))
@@ -1091,6 +1150,16 @@ func protoError(err error) *Error {
 		return &Error{Code: CodeBadRequest, Message: err.Error()}
 	}
 	switch {
+	case errors.Is(err, session.ErrNoWorkspace):
+		return &Error{Code: CodeNoWorkspace, Message: err.Error()}
+	case errors.Is(err, session.ErrWorkspaceNotEmpty):
+		return &Error{Code: CodeWorkspaceNotEmpty, Message: err.Error()}
+	case errors.Is(err, session.ErrLastWorkspace):
+		return &Error{Code: CodeLastWorkspace, Message: err.Error()}
+	case errors.Is(err, session.ErrWorkspaceExists):
+		return &Error{Code: CodeWorkspaceExists, Message: err.Error()}
+	case errors.Is(err, session.ErrWorkspaceName):
+		return &Error{Code: CodeWorkspaceName, Message: err.Error()}
 	case errors.Is(err, layout.ErrExists),
 		errors.Is(err, layout.ErrNotLeaf),
 		errors.Is(err, layout.ErrNotSplit),

@@ -322,3 +322,27 @@ func TestBindingsIsACopy(t *testing.T) {
 		t.Fatal("mutating the result of Bindings() changed resolution")
 	}
 }
+
+func TestWorkspaceKeyInCommandMode(t *testing.T) {
+	t.Parallel()
+	km := MustDefaultKeymap()
+	r := km.Resolve(ModeCommand, MustParseChord("t"))
+	if r.Action != ActWorkspaces || r.Pass || r.Next != ModePassthrough {
+		t.Fatalf("command t = %+v, want act=%s pass=false next=passthrough", r, ActWorkspaces)
+	}
+	// In passthrough, t still goes straight to the agent.
+	pr := km.Resolve(ModePassthrough, MustParseChord("t"))
+	if !pr.Pass || pr.Action != ActNone {
+		t.Fatalf("passthrough t = %+v, want passed to agent", pr)
+	}
+	found := false
+	for _, row := range km.HelpRows(ModeCommand) {
+		if row.Keys == "t" && strings.Contains(row.Desc, "workspace") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("command help rows do not document t for workspaces: %+v", km.HelpRows(ModeCommand))
+	}
+}

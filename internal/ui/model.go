@@ -333,6 +333,9 @@ func (m *model) toggleGrid() tea.Cmd {
 func (m *model) leavePanes() {
 	if m.mode == modePanes {
 		m.mode = modeList
+		if m.panes != nil {
+			m.panes.ws = nil
+		}
 	}
 }
 
@@ -670,6 +673,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.panes != nil {
 			if msg.Err != nil {
 				m.panes.status = msg.Verb + " failed: " + startFailure(msg.Err)
+				m.panes.scr.dirty = true
+				m.panes.lastFrame = ""
 			} else if msg.Verb != "resize" {
 				// A resize is hv's own bookkeeping, sent after most actions;
 				// its success must not wipe what that action just said.
@@ -863,8 +868,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// a keystroke the agent needed, and `q` would quit the Console out from
 		// under a running session.
 		if m.mode == modePanes && m.panes != nil {
-			if cmd, ok := m.directKey(msg.String()); ok {
-				return m, cmd
+			if m.panes.ws == nil {
+				if cmd, ok := m.directKey(msg.String()); ok {
+					return m, cmd
+				}
 			}
 			act, cmd := m.panes.key(msg)
 			return m, m.paneOutcome(act, cmd)

@@ -123,7 +123,9 @@ type paneView struct {
 	tabs []paneTab
 	hits []tabHit
 	// copy is the scrollback view, non-nil exactly while copy mode is open.
-	copy   *scrollView
+	copy *scrollView
+	// ws is the workspace picker submode, non-nil while open (workspace.go).
+	ws     *workspacePicker
 	status string
 	note   string // sticky layout provenance note ("provisional layout")
 
@@ -202,6 +204,7 @@ func (pv *paneView) open(id session.ID) {
 		pv.slots = nil
 		pv.dispFor = ""
 		pv.copy = nil
+		pv.ws = nil
 		pv.status = ""
 		pv.disp.SetMode(input.ModePassthrough)
 	}
@@ -220,10 +223,12 @@ func (pv *paneView) open(id session.ID) {
 		pv.status = ""
 		pv.note = ""
 		pv.copy = nil
+		pv.ws = nil
 		pv.drag = nil
 	}
 	pv.sid = id
 	pv.help = false
+	pv.ws = nil
 	pv.full = true
 }
 
@@ -577,7 +582,8 @@ func (pv *paneView) backendOf(sid session.ID, id session.PaneID) (be pane.PaneBa
 // rectangle, so any of them forces a full repaint — the title because it is the
 // border's caption, and captions are only drawn on a full pass.
 func sameShape(a, b session.Info) bool {
-	if a.Focused != b.Focused || a.Zoomed != b.Zoomed || len(a.Panes) != len(b.Panes) ||
+	if a.Focused != b.Focused || a.Zoomed != b.Zoomed || a.Workspace != b.Workspace ||
+		len(a.Panes) != len(b.Panes) || !sameWorkspaces(a.Workspaces, b.Workspaces) ||
 		!bytes.Equal(a.Layout, b.Layout) {
 		return false
 	}
@@ -988,6 +994,17 @@ func (pv *paneView) emptyLines() []string {
 		return []string{"cannot reach agent " + string(pv.sid), pv.err.Error(),
 			"it is still running; " + pv.prefixHint("w") + " for the agent list"}
 	}
+	if len(pv.info.Workspaces) > 1 {
+		wsName := pv.info.Workspace
+		if wsName == "" {
+			wsName = "workspace"
+		}
+		return []string{
+			"workspace " + wsName + " is empty",
+			pv.prefixHint("|") + " splits right · " + pv.prefixHint("-") + " splits down",
+			pv.prefixHint("t") + " switches or closes this workspace",
+		}
+	}
 	return []string{
 		pv.sessionLabel() + " has no panes left",
 		pv.prefixHint("|") + " splits right · " + pv.prefixHint("-") + " splits down",
@@ -1074,7 +1091,7 @@ func (pv *paneView) render() string {
 	// and the same status line, so it is the same frame. Rebuilding it anyway
 	// copied the whole screen on every tick: 64 KiB to 140 KiB a frame at
 	// 400x120, measured by BenchmarkFrameIdle.
-	if body == pv.lastBody && status == pv.lastStatus && pv.lastFrame != "" {
+	if body == pv.lastBody && status == pv.lastStatus && pv.lastFrame != "" && pv.ws == nil {
 		return pv.lastFrame
 	}
 	// The buffer is h rows tall and the status line replaces its last one, so
@@ -1083,6 +1100,9 @@ func (pv *paneView) render() string {
 	frame := status
 	if i := strings.LastIndexByte(body, '\n'); i >= 0 {
 		frame = body[:i+1] + status
+	}
+	if pv.ws != nil {
+		return pv.renderWorkspacePicker(frame)
 	}
 	pv.lastBody, pv.lastStatus, pv.lastFrame = body, status, frame
 	return frame
@@ -1108,6 +1128,11 @@ func (pv *paneView) renderStatus() string {
 		}
 	}
 	bits := []string{left}
+	if pv.showWorkspaces() {
+		if wsText := pv.workspaceSummary(max(12, budget/2)); wsText != "" {
+			bits = append(bits, wsText)
+		}
+	}
 	if len(pv.slots) > 1 {
 		bits = append(bits, fmt.Sprintf("%d panes", len(pv.slots)))
 	} else if !pv.grid && pv.info.Zoomed != "" && len(pv.info.Panes) > 1 {
