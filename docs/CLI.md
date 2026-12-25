@@ -77,6 +77,11 @@ them in its own section.
 | [`hv queue`](#hv-queue) | messages held by send -queue until an agent is at rest |
 | [`hv queue cancel`](#hv-queue-cancel) | take back a held message |
 | [`hv wait`](#hv-wait) | sleep until an agent needs you or finishes |
+| [`hv record`](#hv-record) | record an agent's pane to an asciicast file, in the daemon |
+| [`hv record start`](#hv-record-start) | start recording an agent's pane |
+| [`hv record stop`](#hv-record-stop) | stop recording, and print the file, its size and any gaps |
+| [`hv record ls`](#hv-record-ls) | list the recordings in progress, and where new ones go |
+| [`hv replay`](#hv-replay) | play a recording in this terminal |
 | [`hv mcp`](#hv-mcp) | the same as an MCP server: claude mcp add hv -- hv mcp |
 
 ## hv
@@ -872,6 +877,112 @@ hv send api "run the tests" && hv wait -for idle api
 | --- | --- |
 | `3` | no such agent, or no daemon running |
 | `5` | -timeout passed before the condition held |
+
+## hv record
+
+Record an agent's pane to an asciicast file, in the daemon.
+
+```
+hv record <command>
+```
+
+The daemon records, so a recording goes on with no Console open, until it is
+stopped, the agent exits, or the file reaches its size limit ("record_max_mb",
+default 256 MiB). Nothing is recorded unless asked; "record_all": true in
+config.json records every pane the daemon starts. A recording holds
+everything the agent prints, secrets included: it is created readable by
+your account alone and never overwrites a file. Without -o it goes to hv's
+cache directory (`hv record ls` prints where). The file is asciicast v2:
+it plays in `hv replay`, asciinema and agg.
+
+| Command | What it does |
+| --- | --- |
+| [`hv record start`](#hv-record-start) | start recording an agent's pane |
+| [`hv record stop`](#hv-record-stop) | stop recording, and print the file, its size and any gaps |
+| [`hv record ls`](#hv-record-ls) | list the recordings in progress, and where new ones go |
+
+## hv record start
+
+Start recording an agent's pane.
+
+```
+hv record start [-o file.cast] <name|id>
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-o string` |  | the file to write (must not exist); default: a new file in hv's recordings directory |
+
+Examples:
+
+```sh
+hv record start api
+hv record start api -o ~/api-night.cast
+```
+
+| Exit | Meaning |
+| --- | --- |
+| `3` | no such agent, an ambiguous name, or no daemon running |
+
+## hv record stop
+
+Stop recording, and print the file, its size and any gaps.
+
+```
+hv record stop <name|id>
+```
+
+A gap is a place where the agent printed faster than the file could be
+written: the output there was dropped, never the agent slowed, and the file
+has a marker event at that point.
+
+Examples:
+
+```sh
+hv record stop api
+```
+
+| Exit | Meaning |
+| --- | --- |
+| `3` | no such agent, or it is not being recorded |
+
+## hv record ls
+
+List the recordings in progress, and where new ones go.
+
+```
+hv record ls [-json]
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-json` |  | print JSON |
+
+## hv replay
+
+Play a recording in this terminal.
+
+```
+hv replay [-speed n] [-idle-limit d] <file.cast>
+```
+
+Play an asciicast v2 file's output with its timing. -speed 4 plays four
+times as fast; -idle-limit 2s cuts every pause to at most two seconds (the
+default is the file's idle_time_limit, if it has one). Resize and marker
+events are not shown: a player cannot resize the terminal it runs in, and it
+says so when this terminal is smaller than the recording. ctrl+c stops it.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-idle-limit duration` |  | cap every pause at this long (e.g. 2s); default: the file's idle_time_limit, else none |
+| `-speed float` | `1` | playback speed: 2 is twice as fast |
+
+Examples:
+
+```sh
+hv replay api.cast
+hv replay -speed 4 -idle-limit 2s api.cast
+```
 
 ## hv mcp
 

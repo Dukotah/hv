@@ -1,0 +1,16 @@
+hv record stop — stop recording, and print the file, its size and any gaps
+
+Usage:
+  hv record stop <name|id>
+
+A gap is a place where the agent printed faster than the file could be
+written: the output there was dropped, never the agent slowed, and the file
+has a marker event at that point.
+
+Examples:
+  hv record stop api
+
+Exit codes:
+  0  success
+  3  no such agent, or it is not being recorded
+  (the codes every command shares: docs/CLI.md)

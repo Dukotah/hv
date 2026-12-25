@@ -1,0 +1,20 @@
+hv record — record an agent's pane to an asciicast file, in the daemon
+
+Usage:
+  hv record <command>
+
+The daemon records, so a recording goes on with no Console open, until it is
+stopped, the agent exits, or the file reaches its size limit ("record_max_mb",
+default 256 MiB). Nothing is recorded unless asked; "record_all": true in
+config.json records every pane the daemon starts. A recording holds
+everything the agent prints, secrets included: it is created readable by
+your account alone and never overwrites a file. Without -o it goes to hv's
+cache directory (`hv record ls` prints where). The file is asciicast v2:
+it plays in `hv replay`, asciinema and agg.
+
+Commands:
+  start  start recording an agent's pane
+  stop   stop recording, and print the file, its size and any gaps
+  ls     list the recordings in progress, and where new ones go
+
+Run 'hv help record <command>' for one of them.

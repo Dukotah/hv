@@ -51,6 +51,10 @@ Driving agents from a script or another agent (docs/AGENT-API.md):
   hv queue         messages held by send -queue until an agent is at rest
   hv queue cancel  take back a held message
   hv wait          sleep until an agent needs you or finishes
+  hv record start  start recording an agent's pane
+  hv record stop   stop recording, and print the file, its size and any gaps
+  hv record ls     list the recordings in progress, and where new ones go
+  hv replay        play a recording in this terminal
   hv mcp           the same as an MCP server: claude mcp add hv -- hv mcp
 
 Run 'hv help <command>' (or hv <command> -h) for its flags, examples and exit codes.

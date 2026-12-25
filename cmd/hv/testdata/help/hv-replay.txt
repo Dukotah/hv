@@ -1,0 +1,21 @@
+hv replay — play a recording in this terminal
+
+Usage:
+  hv replay [-speed n] [-idle-limit d] <file.cast>
+
+Play an asciicast v2 file's output with its timing. -speed 4 plays four
+times as fast; -idle-limit 2s cuts every pause to at most two seconds (the
+default is the file's idle_time_limit, if it has one). Resize and marker
+events are not shown: a player cannot resize the terminal it runs in, and it
+says so when this terminal is smaller than the recording. ctrl+c stops it.
+
+Flags:
+  -idle-limit duration
+      cap every pause at this long (e.g. 2s); default: the file's
+      idle_time_limit, else none
+  -speed float
+      playback speed: 2 is twice as fast (default 1)
+
+Examples:
+  hv replay api.cast
+  hv replay -speed 4 -idle-limit 2s api.cast
