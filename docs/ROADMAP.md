@@ -83,6 +83,22 @@ field pair (`heldState`/`heldSince`).
   carried, not inferred (#52).
 - Shell completions for PowerShell, bash, zsh and fish (#51).
 
+### v0.4.0 — industry grade (released 2026-12-24)
+
+Built and merged in one day, then playtested on Windows with real Claude Code
+agents before the tag. See the changelog for every entry.
+
+- Reload the daemon on Windows without stopping agents (#55, ADR-002).
+- The overseer panel in the Inbox (the first float, part of #70).
+- `hv up` / `hv down` (#76), whole split sessions restored (#72, #68).
+- `hv new -worktree`, `hv doctor`, ack and snooze (#40), `hv send -queue`
+  (#53) and `-option` (#37), scrollback search (#48), record and replay (#75).
+- One command table behind help, completion, docs/CLI.md and man pages.
+- Fuzzing of every untrusted parser (#73), which found and fixed eight bugs;
+  benchmarks with a CI regression gate (#74); event coalescing (#42).
+- Signed releases with SBOMs and build provenance, Scorecard, CodeQL, and
+  Scoop/winget manifests (part of #50).
+
 ### v0.3.0 — the overseer (released 2026-12-22)
 
 `hv overseer`, an agent that looks after the others under a mode hv enforces and
@@ -104,13 +120,11 @@ never touches sessions a person started, and `hv usage`. See the changelog.
 - Tests for `cmd/hv` and `internal/platform` (#25, #49).
 - The Inbox: time in state for every pane (#44), a
   notification for a very short turn (#45).
-- The daemon: write deadlines (#41), event coalescing (#42).
 - Windows: winget and Scoop (#50; manifests are generated, publishing waits on
   the bucket repository and tokens in `packaging/README.md`), a Windows
   daemon that survives its own CRASH (a per-pane holder process; ADR-002
   explains why `hv upgrade` does not need one).
-- Reserved keys per agent (#46), scrollback search (#48), a comparison page
-  (#54).
+- Reserved keys per agent (#46).
 - Floating panes (#70). The overseer panel (`` ` `` in the Inbox) is the first
   float, drawn by `internal/ui/float.go`; a float for any pane, over the tiled
   layout and moved or resized with the mouse, is the rest.
