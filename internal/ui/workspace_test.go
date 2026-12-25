@@ -817,3 +817,45 @@ func TestWorkspacePickerTracksSelectionWhenEarlierRowCloses(t *testing.T) {
 		t.Fatalf("enter selected %q, want review", got)
 	}
 }
+
+func TestWorkspaceGridRebindsWhenReturningBeforePaint(t *testing.T) {
+	ctx := context.Background()
+	mux, _, _ := newUISynthMux(t)
+	create := func(name string) session.Info {
+		in, err := mux.Create(ctx, session.CreateSpec{
+			Name: name, Cols: 80, Rows: 24,
+			First: &session.PaneSpec{Command: []string{"agent"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return in
+	}
+	api, web := create("api"), create("web")
+	if _, err := mux.CreateWorkspace(ctx, api.ID, "logs"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mux.SwitchWorkspace(ctx, api.ID, "main"); err != nil {
+		t.Fatal(err)
+	}
+	pv := newPaneView(mux, "test")
+	t.Cleanup(pv.watch.close)
+	pv.openGrid(api.ID)
+	pv.setSize(120, 36)
+	pv.sync(ctx)
+	pv.render()
+	pv.bindTarget()
+
+	// A second client empties the tile that no longer has focus. Help
+	// can hide the grid until after the next switch and keystroke.
+	pv.help = true
+	pv.gridFocus(web.ID)
+	if _, err := mux.MovePaneToWorkspace(ctx, api.ID, api.Panes[0].ID, "logs"); err != nil {
+		t.Fatal(err)
+	}
+	pv.sync(ctx)
+	pv.gridFocus(api.ID)
+	if sid, id := pv.target(); sid != api.ID || id != "" || pv.dispFor != "" {
+		t.Fatalf("returning to empty tile targeted %q/%q, binding %q", sid, id, pv.dispFor)
+	}
+}

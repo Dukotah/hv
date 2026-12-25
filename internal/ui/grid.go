@@ -147,9 +147,13 @@ func (pv *paneView) gridFocus(sid session.ID) {
 	}
 	pv.sid = sid
 	pv.gridPick()
-	pv.copy = nil
+	// Another client may have moved the pane behind this tile while it
+	// was unfocused. A queued key can arrive before the grid paints.
+	pv.resetBeforeWorkspaceChange()
+	if pv.primed {
+		pv.buildGridSlots()
+	}
 	pv.status = ""
-	pv.full = true
 }
 
 // gridStep moves the keyboard to the next or previous agent, wrapping.
