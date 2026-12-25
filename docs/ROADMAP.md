@@ -43,6 +43,10 @@ matching GitHub issue labelled `agent-friendly` with acceptance criteria.
 - **The pane view** (v0.2.0): splits drawn from the real layout tree, dividers
   moved by mouse drag or `ctrl+arrow`, repaint on output instead of a poll, and
   answering a waiting agent from the Inbox with `p` and a number.
+- **Recording** (unreleased, #75): `hv record start|stop|ls` records a pane
+  to asciicast v2 in the daemon, off the pane's hot path (a slow disk is a
+  marked gap, never a stall); `hv replay` plays it back; `record_all` records
+  every pane. Files are private to the user.
 - **Ack and snooze** (unreleased, #40): `m`, `z`/`Z` and `hv ack|snooze|unsnooze`
   set an agent aside until its state changes or a snooze runs out, keyed on
   `Session.ID` (process ids carry their start time, so a reused pid cannot

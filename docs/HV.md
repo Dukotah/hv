@@ -216,6 +216,10 @@ flags and exit codes, generated from the code, are in [CLI.md](CLI.md);
 | `hv kill <name\|id>...` | end a session and its panes. Takes an explicit target; there is no `--all`. An agent's worktree is kept, and `hv kill` says how to remove it. |
 | `hv worktree ls [-dir d] [-json]` | the worktrees hv made in this repository: branch, the agent working in it, and what removing it would lose. |
 | `hv worktree rm <name>... [-force] [-dir d]` | remove one. Refuses while an agent works in it (exit `4`), and on uncommitted changes or commits no other branch has unless `-force`. |
+| `hv record start <name\|id> [-o file.cast]` | record the agent's pane to an asciicast v2 file, in the daemon, until stopped or the agent exits (see [Recording an agent's pane](#recording-an-agents-pane)). Never starts a daemon. |
+| `hv record stop <name\|id>` | stop it, and print the file, its size and any gaps. Exit `3` when the agent is not being recorded. |
+| `hv record ls [-json]` | the recordings in progress, and where a recording without `-o` goes. |
+| `hv replay <file.cast> [-speed n] [-idle-limit d]` | play a recording in this terminal: `-speed 4` is four times as fast, `-idle-limit 2s` cuts every pause to at most two seconds. Also `hv play`. |
 | `hv kill-daemon [-f]` | stop the daemon. Refuses while any session is alive unless forced. |
 | `hv upgrade` | reload the daemon's code **without restarting the agents in it**. Linux, macOS and WSL; on native Windows it refuses and points at `hv restart` (see [What works today, and what does not](#what-works-today-and-what-does-not)). |
 | `hv restart [-y]` | stop the daemon, start this build's, and bring every agent back in its folder with its own Claude conversation (resumed by id when the hooks are installed, else the folder's latest). Asks first: whatever an agent is doing at that moment is interrupted. |
@@ -270,6 +274,7 @@ Environment: `HV_CONFIG` (the config file), `HV_PROJECTS` and `HV_COMMAND`
 (see [Projects and configuration](#projects-and-configuration)), `HV_INSTANCE`
 (a name for a second, fully separate daemon — for trying a new build without
 touching the agents the real one is running), `HV_AWAKE_HELPER` (the Windows keep-awake helper),
+`HV_RECORD_DIR` (where recordings go without `-o`; read by the daemon),
 `HV_HOOK_STATE_DIR` (where hook state files live; default
 `~/.cache/hv/agents`), `XDG_RUNTIME_DIR` (where the daemon's control socket
 goes; default `$TMPDIR/hv-<uid>/hv.sock`, mode `0600` in a `0700` directory).
@@ -687,6 +692,74 @@ What that buys, and what is actually tested end to end in `internal/e2e`:
   would otherwise end the paste early and let the rest arrive as keystrokes, with
   a newline for Enter. `hv` strips the markers out of the payload rather than
   escaping them, and never wraps a paste itself.
+
+## Recording an agent's pane
+
+When an agent did something surprising overnight, the pane it did it in may be
+gone by morning. `hv record` keeps a recording of everything a pane prints, as
+an [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/) file:
+
+```sh
+hv record start api              # or: hv record start api -o ~/api-night.cast
+hv record ls                     # what is being recorded, and where
+hv record stop api               # prints the file
+hv replay ~/.cache/hv/recordings/api-s3-p1-20261224T020000.cast -speed 4 -idle-limit 2s
+```
+
+**Nothing is recorded unless you ask.** `hv record start` records one agent;
+`"record_all": true` in config.json records every pane the daemon starts, one
+file each, from the daemon's next start (and the panes it is running then). The
+daemon logs each recording it starts and ends.
+
+**A recording holds everything the agent printed, secrets included**: a token
+an agent echoed, a `.env` it printed, whatever was on its screen. So a
+recording is created readable by your account alone — `0600` in a `0700`
+directory on Linux and macOS; on Windows a protected DACL for you and SYSTEM
+only, the same as the daemon's control pipe — and hv never overwrites an
+existing file. Without `-o` it goes to `recordings` in hv's cache directory
+(`~/.cache/hv/recordings`, `%LocalAppData%\hv\recordings`;
+`recordings-<name>` under `$HV_INSTANCE`), or to `"record_dir"` or
+`$HV_RECORD_DIR`. Delete recordings you no longer need; hv never does.
+
+**It is the daemon that records**, so a recording goes on with no Console
+open, and ends when you stop it, when the agent exits (with a marker giving
+the exit code), when the session is killed, or when the file reaches its size
+limit. A daemon that stops, or is upgraded in place, closes its recordings with
+a marker saying so and does not resume them (with `record_all` the new daemon
+starts new files).
+
+**Recording never slows the agent.** The recorder is a subscriber to the pane's
+output like any client, under the same rule: it never makes the pane wait. One
+goroutine takes output off the pane's stream into a bounded queue (1024 chunks,
+8 MiB) and never blocks; another writes the file. When the disk cannot keep up
+the queue fills, output is dropped, and the file gets a marker event at that
+point — `hv: output was dropped here …` — so a gap is never silent. `hv record
+stop` reports how many there were. The file is flushed whenever the queue is
+empty, so a crash loses at most what was in flight.
+
+**The file.** A header with the pane's size, the start time, the command and
+`env.TERM`, then `"o"` events for output, `"r"` events (`"COLSxROWS"`) when the
+pane is resized, and `"m"` marker events for gaps, the exit and the end. It
+plays unchanged in `asciinema play`, asciinema's web player and `agg` (which
+makes a GIF); `hv replay` is there so you do not need either. `hv replay` plays
+only the output: it cannot resize the terminal you run it in, and says so
+when that terminal is smaller than the recording. `ctrl+c` stops it.
+
+**Size.** Each file stops at 256 MiB (`"record_max_mb"`), with a marker
+saying it reached the limit; the recording then ends. How fast a file grows
+depends on the agent (one that redraws its screen constantly writes far more
+than one that waits); the limit is there so a runaway agent cannot fill the
+disk. Raise it for long, busy sessions.
+
+| Key | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `record_all` | `true`, `false` | `false` | record every pane the daemon starts. Read when the daemon starts. |
+| `record_dir` | a directory | hv's cache directory | where recordings without `-o` go. |
+| `record_max_mb` | a number of MiB | `256` | when a recording stops. |
+
+MCP: `start_recording` and `stop_recording` do the same for an orchestrating
+agent (docs/AGENT-API.md). Under `hv overseer`, starting a recording needs your
+OK except in `auto` mode.
 
 ## How hooks give real agent state
 

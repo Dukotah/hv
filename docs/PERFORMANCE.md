@@ -30,6 +30,7 @@ Results stay in `BENCH_OUT` (a temp directory by default).
 | `Fanout/subs=N` | `session` | a pane's pump publishing a 1 MiB burst in 4 KiB chunks to 1 and 8 subscribers |
 | `Broadcast/clients=N` | `daemon` | the daemon turning that burst into a `pane.output` frame per attached client and encoding it |
 | `MirrorApply` | `remote` | a remote client applying a Claude Code session's output to its mirror |
+| `Record/stage=…` | `record` | a 1 MiB burst in 4 KiB chunks through a pane recorder: `enqueue` is the reading side (copy, timestamp, non-blocking queue), the only part between the fan-out and the queue; `encode` is asciicast encoding into a buffered file; `all` is both, through a subscription channel |
 | `Geometry500Panes`, `GeometryDeepTree` | `layout` | geometry for a random 500-pane tree and a 200-level chain |
 | `Inbox/agents=N` | `rank` | stamping and ranking 10, 100 and 1000 agents |
 | `EncodePaste/bytes=N`, `DispatchKey`, `EncodeKey` | `input` | the paste gate on 4 KiB and 1 MiB; one keystroke |
@@ -79,6 +80,8 @@ times lower. Regenerate them with the commands above before quoting them.
 | `Broadcast/clients=1` (1 MiB) | 61 ms | 4.1 MiB | 1 444 |
 | `Broadcast/clients=8` (1 MiB) | 283 ms | 32.5 MiB | 10 415 |
 | `MirrorApply` (300 KiB) | 358 ms | 5.8 MiB | 18 503 |
+| `Record/stage=enqueue` (1 MiB) | 93 MB/s | 1.0 MiB | 258 |
+| `Record/stage=encode` (1 MiB) | 21 MB/s | 1.0 MiB | 528 |
 | `GeometryDeepTree` | 0.47 ms | 71 KiB | 17 |
 | `Inbox/agents=1000` | 6.3 ms | 339 KiB | 4 |
 | `EncodePaste/bytes=1048576` | 14 MB/s | 4.0 MiB | 5 |
