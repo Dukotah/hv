@@ -104,7 +104,7 @@ func (s *HarnessSource) Scan(ctx context.Context) ([]Session, error) {
 		// wrong identification has to be traceable to one rule for the same
 		// reason a wrong state does. The library's own words, as the contract
 		// requires, not our paraphrase.
-		id, rule, ok := s.Registry.IdentifyDetail(p.info())
+		id, rule, ok := s.identify(p)
 		if !ok {
 			continue
 		}
@@ -123,6 +123,27 @@ func (s *HarnessSource) Scan(ctx context.Context) ([]Session, error) {
 		sessions = append(sessions, s.sessionFor(ctx, f.id, f.rule, f.proc))
 	}
 	return sessions, err
+}
+
+// identify names the agent p is, and the manifest rule that said so.
+//
+// The bundled manifests spell install locations the Unix way: goose's wants
+// **/.local/bin/goose, so the goose.exe its Windows installer puts in the same
+// directory never matched. A process no manifest claims is asked about once
+// more without the .exe. The second look still has to satisfy the whole
+// manifest, location included, and it never overrides a first answer.
+func (s *HarnessSource) identify(p Proc) (id, rule string, ok bool) {
+	info := p.info()
+	if id, rule, ok = s.Registry.IdentifyDetail(info); ok {
+		return id, rule, true
+	}
+	const ext = ".exe"
+	n := len(info.Exe) - len(ext)
+	if n <= 0 || !strings.EqualFold(info.Exe[n:], ext) {
+		return "", "", false
+	}
+	info.Exe = info.Exe[:n]
+	return s.Registry.IdentifyDetail(info)
 }
 
 // npm can replace argv[0] with a title such as "npm install @openai/codex".
