@@ -97,6 +97,10 @@ func (pv *paneView) syncGrid(ctx context.Context) {
 	}
 	pv.err = nil
 	pv.gridList = sortedSessions(list)
+	for i := range pv.gridList {
+		in := &pv.gridList[i]
+		in.Panes = in.ActivePanes()
+	}
 	pv.primed = true
 	sid, pid := pv.target()
 	pv.gridPick()

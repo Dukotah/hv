@@ -544,6 +544,7 @@ func (pv *paneView) sync(ctx context.Context) {
 		return
 	}
 	pv.err = nil
+	info.Panes = info.ActivePanes()
 	if !sameShape(pv.info, info) {
 		pv.full = true
 		pv.ws.followSelection(pv.info.Workspaces, info.Workspaces)

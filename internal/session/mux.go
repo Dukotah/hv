@@ -511,6 +511,13 @@ func (m *Mux) NewPane(ctx context.Context, id ID, spec PaneSpec) (PaneInfo, erro
 		_ = r.Close()
 		return PaneInfo{}, fmt.Errorf("%w: %s", ErrNoSession, id)
 	}
+	// Start ran without the lock. A rename preserves ws, but even a
+	// replacement with the same name is a different destination.
+	if current, err := s.set.Workspace(ws.Name); err != nil || current != ws {
+		s.mu.Unlock()
+		_ = r.Close()
+		return PaneInfo{}, fmt.Errorf("session: new pane: %w", ErrNoWorkspace)
+	}
 	if target == "" {
 		err = ws.Tree.Add(pid, orient)
 	} else {
@@ -938,7 +945,7 @@ func sameRects(a, b map[PaneID]pane.Region) bool {
 
 func (s *sess) infoLocked() Info {
 	ws := s.set.Active()
-	leaves := ws.Tree.Leaves()
+	leaves := s.set.Panes()
 	panes := make([]PaneInfo, 0, len(leaves))
 	for _, id := range leaves {
 		ps, ok := s.panes[id]
@@ -980,6 +987,7 @@ func (s *sess) paneInfoLocked(ps *paneState) PaneInfo {
 		Dir:      ps.dir,
 	}
 	if ws, ok := s.set.Find(ps.id); ok {
+		info.Workspace = ws.Name
 		if ni, err := ws.Tree.Info(ps.id); err == nil {
 			info.Geometry = ni
 		}

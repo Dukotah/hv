@@ -1022,6 +1022,7 @@ func paneInfoProto(sid session.ID, p session.PaneInfo) PaneInfo {
 	return PaneInfo{
 		ID:        string(p.ID),
 		SessionID: string(sid),
+		Workspace: p.Workspace,
 		Title:     p.Title,
 		CWD:       p.Dir,
 		PID:       p.Pid,

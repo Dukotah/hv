@@ -294,6 +294,7 @@ type PingResponse struct {
 // vocabulary: the roadmap makes the daemon's own panes one more fleet.Source, so
 // a pane's state must be storable in a fleet.Session unchanged.
 type PaneInfo struct {
+	Workspace   string      `json:"workspace,omitempty"`
 	ID          string      `json:"id"`
 	SessionID   string      `json:"sessionId"`
 	Title       string      `json:"title,omitempty"`
@@ -365,7 +366,7 @@ type SessionInfo struct {
 	// Attached is how many clients are currently attached. Zero is normal and
 	// must never affect a pane's life.
 	Attached int `json:"attached,omitempty"`
-	// Workspace names the layout workspace this session's panes live in.
+	// Workspace names the active workspace. Panes lists all workspaces.
 	Workspace string `json:"workspace,omitempty"`
 	// Workspaces lists every workspace in the session, in order, with its pane
 	// count. Additive: older daemons omit it and older clients ignore it.

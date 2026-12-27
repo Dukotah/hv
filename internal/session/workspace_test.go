@@ -28,7 +28,7 @@ func TestMuxWorkspaceLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateWorkspace(build): %v", err)
 	}
-	if info.Workspace != "build" || len(info.Panes) != 0 {
+	if info.Workspace != "build" || len(info.ActivePanes()) != 0 || len(info.Panes) != 1 || info.Panes[0].Workspace != "main" {
 		t.Fatalf("after create build: ws=%q panes=%d", info.Workspace, len(info.Panes))
 	}
 	if len(info.Workspaces) != 2 || info.Workspaces[0].Name != "main" || info.Workspaces[0].Panes != 1 ||
@@ -141,7 +141,7 @@ func TestMuxInactiveWorkspacePanesKeepRunningAndKeepSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Workspace != "main" || len(info.Panes) != 1 || info.Panes[0].ID != p1 {
+	if info.Workspace != "main" || len(info.Panes) != 3 || len(info.ActivePanes()) != 1 || info.ActivePanes()[0].ID != p1 {
 		t.Fatalf("switched back to main: %+v", info)
 	}
 	if c, r := r1.size(); c != 120 || r != 30 {
@@ -172,10 +172,9 @@ func TestMuxInactiveWorkspacePanesKeepRunningAndKeepSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(info.Panes) != 2 || info.Focused != p3.ID {
+	if active := info.ActivePanes(); len(active) != 2 || active[0].ID != p2.ID || active[1].ID != p3.ID || info.Focused != p3.ID {
 		t.Fatalf("work focus/panes not preserved: focused=%q (want %q), panes=%d", info.Focused, p3.ID, len(info.Panes))
 	}
-	_ = p2
 }
 
 func TestMuxCloseNonEmptyWorkspaceRefused(t *testing.T) {
@@ -252,7 +251,7 @@ func TestMuxMovePaneBetweenWorkspaces(t *testing.T) {
 	if err != nil {
 		t.Fatalf("move focused pane: %v", err)
 	}
-	if info.Workspace != "main" || len(info.Panes) != 1 || info.Panes[0].ID != p1 {
+	if info.Workspace != "main" || len(info.Panes) != 2 || len(info.ActivePanes()) != 1 || info.ActivePanes()[0].ID != p1 {
 		t.Fatalf("source main after move: %+v", info)
 	}
 	// Source reclaimed full width; moved pane stayed alive.
@@ -268,7 +267,7 @@ func TestMuxMovePaneBetweenWorkspaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(info.Panes) != 1 || info.Panes[0].ID != p2.ID || info.Focused != p2.ID {
+	if active := info.ActivePanes(); len(active) != 1 || active[0].ID != p2.ID || info.Focused != p2.ID {
 		t.Fatalf("build after move: %+v", info)
 	}
 	if c, r := fs.at(1).size(); c != 100 || r != 30 {
@@ -326,4 +325,44 @@ func TestMuxWorkspaceValidationAndConcurrency(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+// The target can disappear while Start runs outside the session lock. Reusing
+// its name must not let the new pane escape into a different workspace either.
+func TestNewPaneLosesWorkspaceDuringStart(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	var duringStart func()
+	m, fs := newFakeMux(t, func(o *Options) {
+		start := o.Start
+		o.Start = func(cfg pane.Config) (Runner, error) {
+			r, err := start(cfg)
+			duringStart()
+			return r, err
+		}
+	})
+	s, err := m.Create(ctx, CreateSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateWorkspace(ctx, s.ID, "build"); err != nil {
+		t.Fatal(err)
+	}
+	duringStart = func() {
+		if _, err := m.CloseWorkspace(ctx, s.ID, "build"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.CreateWorkspace(ctx, s.ID, "build"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := m.NewPane(ctx, s.ID, echoSpec()); !errors.Is(err, ErrNoWorkspace) {
+		t.Errorf("NewPane = %v, want ErrNoWorkspace", err)
+	}
+	if got := fs.at(0).closeCount(); got != 1 {
+		t.Errorf("orphan runner closed %d times, want once", got)
+	}
+	if in, err := m.Get(ctx, s.ID); err != nil || len(in.Panes) != 0 {
+		t.Errorf("replacement workspace got a pane: %+v, %v", in, err)
+	}
 }

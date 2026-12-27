@@ -11,6 +11,24 @@ import (
 	"github.com/Dukotah/hv/internal/layout"
 )
 
+// ActivePanes returns the part of Panes that goes with the active layout.
+// Older managers omit the workspace on each pane and return just one layout.
+func (in Info) ActivePanes() []PaneInfo {
+	if len(in.Workspaces) <= 1 || len(in.Panes) == 0 || in.Panes[0].Workspace == "" {
+		return in.Panes
+	}
+	for i, p := range in.Panes {
+		if p.Workspace == in.Workspace {
+			end := i + 1
+			for end < len(in.Panes) && in.Panes[end].Workspace == in.Workspace {
+				end++
+			}
+			return in.Panes[i:end:end]
+		}
+	}
+	return nil
+}
+
 // Workspace errors reported by [Mux] and remote managers.
 var (
 	// ErrNoWorkspace means the session has no workspace with that name.

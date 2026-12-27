@@ -577,7 +577,7 @@ func (m *Manager) workspaceCall(ctx context.Context, id session.ID, req daemon.S
 		_, attached := m.attach[id]
 		var unattached []*mirror
 		if !attached {
-			for _, p := range info.Panes {
+			for _, p := range info.ActivePanes() {
 				if mi, ok := m.mirrors[paneKey{id, p.ID}]; ok {
 					unattached = append(unattached, mi)
 				}
@@ -936,18 +936,19 @@ func (m *Manager) sessionInfo(in daemon.SessionInfo) session.Info {
 
 func paneInfo(in daemon.PaneInfo, geom layout.Info) session.PaneInfo {
 	return session.PaneInfo{
-		ID:       session.PaneID(in.ID),
-		Geometry: geom,
-		Cols:     in.Cols,
-		Rows:     in.Rows,
-		Title:    in.Title,
-		Pid:      in.PID,
-		Exited:   in.Exited,
-		ExitErr:  in.ExitErr,
-		ExitCode: in.ExitCode,
-		ExitedAt: in.ExitedAt,
-		Command:  in.Command,
-		Dir:      in.CWD,
+		ID:        session.PaneID(in.ID),
+		Workspace: in.Workspace,
+		Geometry:  geom,
+		Cols:      in.Cols,
+		Rows:      in.Rows,
+		Title:     in.Title,
+		Pid:       in.PID,
+		Exited:    in.Exited,
+		ExitErr:   in.ExitErr,
+		ExitCode:  in.ExitCode,
+		ExitedAt:  in.ExitedAt,
+		Command:   in.Command,
+		Dir:       in.CWD,
 		// Absent from an older daemon, which leaves them zero: not known.
 		HeldState: in.HeldState,
 		HeldSince: in.HeldSince,

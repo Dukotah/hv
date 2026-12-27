@@ -65,6 +65,7 @@ type PaneSpec struct {
 // PaneInfo is one pane's state, as a client sees it.
 type PaneInfo struct {
 	ID         PaneID
+	Workspace  string // Owning workspace, empty from older managers.
 	Geometry   layout.Info
 	Cols, Rows int
 	Title      string
@@ -104,11 +105,13 @@ type Info struct {
 	// count. Active is the one named by Workspace. Empty from an older daemon
 	// or a Manager that predates workspaces.
 	Workspaces []WorkspaceInfo
-	Panes      []PaneInfo
-	Focused    PaneID
-	Zoomed     PaneID // Explicitly zoomed pane in the active workspace, or empty.
-	Attached   int
-	Created    time.Time
+	// Panes includes every workspace in workspace order, then pane order.
+	// Focused, Zoomed and Layout describe only the active workspace.
+	Panes    []PaneInfo
+	Focused  PaneID
+	Zoomed   PaneID // Explicitly zoomed pane in the active workspace, or empty.
+	Attached int
+	Created  time.Time
 	// Origin is [CreateSpec].Origin, as the session was created with it.
 	Origin string
 	// Layout is the active workspace's tree as [layout.Tree.EncodeTree] wrote

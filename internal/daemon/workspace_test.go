@@ -120,7 +120,7 @@ func TestWorkspaceProtocolRoundTripAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("move pane: %v", err)
 	}
-	if len(si.Panes) != 1 || si.Workspaces[1].Panes != 1 {
+	if len(si.Panes) != 2 || si.Panes[0].Workspace != "main" || si.Panes[1].Workspace != "logs" || si.Workspaces[1].Panes != 1 {
 		t.Fatalf("after move: panes=%d workspaces=%+v", len(si.Panes), si.Workspaces)
 	}
 

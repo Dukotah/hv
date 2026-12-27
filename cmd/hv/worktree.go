@@ -140,11 +140,17 @@ func agentsIn(ctx context.Context, dir string) ([]string, error) {
 	}
 	var out []string
 	for _, s := range list {
-		if len(s.Panes) == 0 || s.Panes[0].Exited {
-			continue
-		}
-		if d := sessionDir(s); d != "" && within(filepath.Clean(d), filepath.Clean(dir)) {
-			out = append(out, s.Name)
+		// Any live pane may be using the worktree, even in a hidden
+		// workspace or after the session's first pane exited.
+		for _, p := range s.Panes {
+			d := p.CWD
+			if d == "" {
+				d = s.CWD
+			}
+			if !p.Exited && d != "" && within(filepath.Clean(d), filepath.Clean(dir)) {
+				out = append(out, s.Name)
+				break
+			}
 		}
 	}
 	return out, nil

@@ -226,7 +226,7 @@ func TestRemoteWorkspacesKeepInactiveScreensCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MovePaneToWorkspace: %v", err)
 	}
-	if len(info.Panes) != 0 || info.Workspaces[1].Panes != 2 {
+	if len(info.Panes) != 2 || len(info.ActivePanes()) != 0 || info.Workspaces[1].Panes != 2 {
 		t.Fatalf("after move to build: panes=%d ws=%+v", len(info.Panes), info.Workspaces)
 	}
 	// Close now-empty "main" and rename "build" to "ops".
