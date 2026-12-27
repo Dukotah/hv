@@ -337,3 +337,64 @@ func TestHarnessSourceIgnoresWrapperProcesses(t *testing.T) {
 		t.Fatalf("only the agent itself is a session, got %d: %+v", len(got), got)
 	}
 }
+
+func TestHarnessSourceIgnoresPackageInstallProcesses(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		proc Proc
+		want string
+	}{
+		{
+			name: "npm installs Codex using a process title",
+			proc: Proc{Comm: "npm install @op", Argv: []string{"npm install @openai/codex"}, Exe: "/usr/bin/node"},
+		},
+		{
+			name: "npm installs Copilot using a process title",
+			proc: Proc{Comm: "npm install @gi", Argv: []string{"npm install @github/copilot"}, Exe: "/usr/bin/node"},
+		},
+		{
+			name: "npm uses separate arguments",
+			proc: Proc{Comm: "npm", Argv: []string{"npm", "install", "@openai/codex"}, Exe: "/usr/bin/node"},
+		},
+		{
+			name: "npm uses its JavaScript entry point",
+			proc: Proc{
+				Comm: "node", Exe: `C:\Program Files\nodejs\node.exe`,
+				Argv: []string{`C:\Program Files\nodejs\node.exe`, `C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js`, "install", "@github/copilot"},
+			},
+		},
+		{
+			name: "standalone Codex",
+			proc: Proc{Comm: "codex", Argv: []string{"codex", "install"}, Exe: "/usr/local/bin/codex"},
+			want: "codex",
+		},
+		{
+			name: "npm exec launches Codex",
+			proc: Proc{Comm: "npm exec @opena", Argv: []string{"npm exec @openai/codex"}, Exe: "/usr/bin/node"},
+			want: "codex",
+		},
+		{
+			name: "Copilot installed under node_modules",
+			proc: Proc{Comm: "node", Argv: []string{"node", "/node_modules/@github/copilot/index.js"}, Exe: "/usr/bin/node"},
+			want: "copilot",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.proc.PID = 100
+			src := testHarnessSource(t, []Proc{tc.proc}, nil)
+			got, err := src.Scan(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("installer created a session: %+v", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].Harness != tc.want {
+				t.Fatalf("sessions = %+v, want one %s session", got, tc.want)
+			}
+		})
+	}
+}

@@ -96,6 +96,9 @@ func (s *HarnessSource) Scan(ctx context.Context) ([]Session, error) {
 		if ctx.Err() != nil {
 			return nil, errors.Join(err, ctx.Err())
 		}
+		if isNPMInstallTitle(p.Argv) {
+			continue
+		}
 		// IdentifyDetail rather than Identify: it also returns the manifest
 		// predicate that fired ("comm=claude", "exe_glob=**/claude"), and a
 		// wrong identification has to be traceable to one rule for the same
@@ -120,6 +123,26 @@ func (s *HarnessSource) Scan(ctx context.Context) ([]Session, error) {
 		sessions = append(sessions, s.sessionFor(ctx, f.id, f.rule, f.proc))
 	}
 	return sessions, err
+}
+
+// npm can replace argv[0] with a title such as "npm install @openai/codex".
+// Its final path segment then looks like a launcher to the harness registry.
+// Filter install titles without excluding npm exec or the agent it launches.
+func isNPMInstallTitle(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	command, args, _ := strings.Cut(argv[0], " ")
+	if command != "npm" {
+		return false
+	}
+	verb, _, _ := strings.Cut(args, " ")
+	switch verb {
+	case "install", "i", "add", "ci":
+		return true
+	default:
+		return false
+	}
 }
 
 // SessionAs builds the session for p as harness id without asking the manifests
