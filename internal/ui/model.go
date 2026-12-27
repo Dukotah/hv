@@ -219,6 +219,14 @@ func newModel(opts Options) *model {
 	}
 	if opts.Manager != nil {
 		m.panes = newPaneView(opts.Manager, opts.Client)
+		m.panes.harnessForPID = func(pid int) string {
+			for _, item := range m.items {
+				if item.Session.PID == pid && item.Session.Harness != "" {
+					return item.Session.Harness
+				}
+			}
+			return ""
+		}
 		m.want = opts.Session
 	}
 	return m

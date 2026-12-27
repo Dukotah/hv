@@ -3,7 +3,9 @@ package ui
 import (
 	"strings"
 
+	"github.com/Dukotah/hv/internal/agents"
 	"github.com/Dukotah/hv/internal/input"
+	"github.com/Dukotah/hv/internal/session"
 )
 
 // What the screen says about the keyboard, in words.
@@ -50,8 +52,57 @@ var directKeys = []directHelp{
 	{keys: "wheel", desc: "scroll back through the agent's history"},
 }
 
-// helpEntries is the pane view's `?`: the command-mode table from the live
-// keymap, then the keys that need no prefix.
+// In the grid the slot ID is synthetic. Outside it, use the latest pane
+// information even when help opens before the first frame has built slots.
+func (pv *paneView) focusedAgentKeys() []input.ReservedKey {
+	id := pv.focused()
+	var info session.PaneInfo
+	if pv.grid {
+		slot, _ := pv.slot(id)
+		info = slot.info
+	} else {
+		for _, p := range pv.info.Panes {
+			if p.ID == id {
+				info = p
+				break
+			}
+		}
+	}
+	if info.Exited {
+		return nil
+	}
+	var harness string
+	if pv.harnessForPID != nil && info.Pid > 0 {
+		harness = pv.harnessForPID(info.Pid)
+	}
+	return agents.ReservedForPane(harness, info.Command)
+}
+
+// Give shortcut conflicts a full line when the bindings still fit below.
+// In two columns at 80x24 the action that would be lost can be cut off.
+func (pv *paneView) helpLines() []string {
+	rows := pv.helpEntries()
+	height := pv.h - 4
+	conflicts := pv.keymap.Conflicts(pv.focusedAgentKeys())
+	if len(conflicts) == 0 {
+		return flowHelp(rows, pv.w, height)
+	}
+	warnings := make([]helpRow, 0, len(conflicts))
+	for _, conflict := range conflicts {
+		warnings = append(warnings, helpRow{Keys: conflict.Key.Pretty(), Desc: "hv overrides " + conflict.Why})
+	}
+	body := flowHelp(rows, pv.w, height-len(warnings))
+	if len(warnings)+len(body) > height {
+		return flowHelp(append(warnings, rows...), pv.w, height)
+	}
+	top := alignHelp(warnings)
+	for i, line := range top {
+		top[i] = truncate(line, pv.w)
+	}
+	return append(top, body...)
+}
+
+// helpEntries lists the command-mode bindings and keys that need no prefix.
 func (pv *paneView) helpEntries() []helpRow {
 	rows := make([]helpRow, 0, 40)
 	for _, r := range pv.keymap.HelpRows(input.ModeCommand) {

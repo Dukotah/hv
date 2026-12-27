@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Dukotah/hv/internal/input"
 )
 
 // Every entry must name a manifest the bundled registry really has, and that
@@ -349,5 +351,34 @@ func TestResumeSessionUncheckedFallsBackWithoutTheOldResume(t *testing.T) {
 	a := Agent{Exe: []string{"x"}, ResumeID: []string{"--resume"}, Resumes: []string{"--resume", "--continue"}, ResumeValue: []string{"--resume"}}
 	if got := a.withoutResume([]string{"x", "--continue", "--resume", "id", "--", "--resume"}); !reflect.DeepEqual(got, []string{"x", "--", "--resume"}) {
 		t.Fatalf("withoutResume = %v", got)
+	}
+}
+
+func TestReservedForPane(t *testing.T) {
+	for _, tc := range []struct {
+		detected, command, prefix string
+		want                      bool
+	}{
+		{"", "claude", "ctrl+b", true},
+		{"", "gemini", "ctrl+s", true},
+		{"", "claude", "ctrl+s", false},
+		{"gemini-cli", "sh", "ctrl+s", true},
+		{"codex", "claude", "ctrl+b", false},
+		{"unrecognized", "gemini", "ctrl+s", false},
+		{"", "sh", "ctrl+b", false},
+	} {
+		km, err := input.NewKeymap(tc.prefix, input.DefaultBindings())
+		if err != nil {
+			t.Fatal(err)
+		}
+		reserved := ReservedForPane(tc.detected, []string{tc.command})
+		if got := len(km.Conflicts(reserved)) > 0; got != tc.want {
+			t.Errorf("harness %q command %q prefix %s: conflict = %t, want %t", tc.detected, tc.command, tc.prefix, got, tc.want)
+		}
+	}
+	for _, agent := range All() {
+		if conflicts := input.MustDefaultKeymap().Conflicts(agent.ReservedKeys); len(conflicts) != 0 {
+			t.Errorf("default keymap shadows %s: %v", agent.Name, conflicts)
+		}
 	}
 }
