@@ -81,9 +81,8 @@ type Entry struct {
 
 	// PID is the agent process the hook ran under, discovered by walking the
 	// hook process's own ancestors (see agentProcess). 0 when it could not be
-	// determined, which is the normal case off Linux. StartTicks is that
-	// process's boot-relative start time, so a reader can tell a live process
-	// from a recycled pid.
+	// determined. StartTicks is that process's platform-specific start
+	// identity, so a reader can tell a live process from a recycled pid.
 	PID        int   `json:"pid,omitempty"`
 	StartTicks int64 `json:"start_ticks,omitempty"`
 

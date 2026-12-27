@@ -6,8 +6,8 @@ import (
 )
 
 func TestAgentProcess(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("walks a fake /proc; the Windows walk reads the real process table")
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		t.Skip("walks a fake /proc; Windows and macOS read the real process table")
 	}
 	tests := []struct {
 		name string
