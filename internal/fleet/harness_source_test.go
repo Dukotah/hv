@@ -398,3 +398,39 @@ func TestHarnessSourceIgnoresPackageInstallProcesses(t *testing.T) {
 		})
 	}
 }
+
+// The goose manifest trusts the name only at an install location, because
+// pressly/goose (database migrations) is also called goose.
+func TestHarnessSourceFindsGooseExe(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		exe  string
+		want string
+	}{
+		{"goose's PowerShell installer", `C:\Users\dev\.local\bin\goose.exe`, "goose"},
+		{"upper case extension", `C:\Users\dev\.local\bin\goose.EXE`, "goose"},
+		{"unix install", "/home/dev/.local/bin/goose", "goose"},
+		{"the migration tool from scoop", `C:\Users\dev\scoop\apps\goose\current\goose.exe`, ""},
+		{"the migration tool from go install", `C:\Users\dev\go\bin\goose.exe`, ""},
+		{"unreadable path", "", ""},
+		{"extension alone", ".exe", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// As the Windows scan reports it: the image path is the whole command line.
+			p := Proc{PID: 100, Comm: "goose", Argv: []string{tc.exe}, Exe: tc.exe}
+			got, err := testHarnessSource(t, []Proc{p}, nil).Scan(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if len(got) != 0 {
+					t.Fatalf("sessions = %+v, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].Harness != tc.want {
+				t.Fatalf("sessions = %+v, want one %s session", got, tc.want)
+			}
+		})
+	}
+}

@@ -112,10 +112,12 @@ Notes on the columns:
   Copilot's loader) are told apart by asking the kernel for node's command
   line; Codex, Copilot, OpenCode and Amp also run a native binary of their own
   name under the npm `.cmd` launcher. Their state needs a screen, which hv has
-  only for its own panes. Not run on Windows: goose's manifest only trusts
-  `goose` under `.local/bin`, and a `goose.exe` there is not matched, so the
-  process scan does not find goose on Windows (`hv status` still names a goose
-  pane hv started, from its own agent table).
+  only for its own panes. goose on Windows is found where its
+  PowerShell installer puts it (`%USERPROFILE%\.local\bin\goose.exe`), which is
+  covered by a test and has not been run against a live goose there. Its Git Bash installer uses
+  `%USERPROFILE%\goose` instead, which the process scan does not match, because
+  the name alone is not enough: the pressly/goose migration tool has it too
+  (`hv status` still names a goose pane hv started, from its own agent table).
 - **Resume.** `hv restore` and `hv restart` relaunch each pane with the program
   it was running. Where hv can see an agent's saved conversations (Claude Code,
   Codex, Aider) it continues only one that exists. Where it cannot, it continues
