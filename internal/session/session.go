@@ -55,8 +55,8 @@ type PaneSpec struct {
 	Command []string
 	Dir     string
 	Env     []string
-	// Split places the new pane relative to Target. A zero Target means the session's
-	// focused pane.
+	// Split places the new pane in Target's workspace, even if it is hidden.
+	// A zero Target uses the active workspace's focused tile.
 	Target          PaneID
 	Split           layout.Orient
 	ScrollbackLines int

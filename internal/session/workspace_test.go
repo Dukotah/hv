@@ -177,6 +177,64 @@ func TestMuxInactiveWorkspacePanesKeepRunningAndKeepSize(t *testing.T) {
 	}
 }
 
+func TestMuxRestartExitedPaneInHiddenWorkspace(t *testing.T) {
+	t.Parallel()
+	m, fs := newFakeMux(t)
+	ctx := context.Background()
+	first := echoSpec()
+	s, err := m.Create(ctx, CreateSpec{Cols: 100, Rows: 30, First: &first})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := s.Panes[0].ID
+	if _, err := m.CreateWorkspace(ctx, s.ID, "work"); err != nil {
+		t.Fatal(err)
+	}
+	live, err := m.NewPane(ctx, s.ID, echoSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs.at(0).exit(nil)
+	waitFor(t, "hidden pane exit", func() bool {
+		in, err := m.Get(ctx, s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range in.Panes {
+			if p.ID == dead {
+				return p.Exited
+			}
+		}
+		return false
+	})
+
+	// The Console splits the exited pane, closes it and focuses its replacement.
+	replacement, err := m.NewPane(ctx, s.ID, PaneSpec{Target: dead, Command: first.Command})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ClosePane(ctx, s.ID, dead); err != nil {
+		t.Fatal(err)
+	}
+	in, err := m.Get(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replacement.Workspace != "main" || in.Workspace != "work" || in.Focused != live.ID {
+		t.Fatalf("replacement in %q, active %q, focus %s", replacement.Workspace, in.Workspace, in.Focused)
+	}
+	if err := m.Focus(ctx, s.ID, replacement.ID); err != nil {
+		t.Fatal(err)
+	}
+	in, err = m.Get(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Workspace != "main" || in.Focused != replacement.ID || len(in.ActivePanes()) != 1 {
+		t.Fatalf("after restart: %+v", in)
+	}
+}
+
 func TestMuxCloseNonEmptyWorkspaceRefused(t *testing.T) {
 	t.Parallel()
 	m, fs := newFakeMux(t)

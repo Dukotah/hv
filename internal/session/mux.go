@@ -448,9 +448,14 @@ func (m *Mux) NewPane(ctx context.Context, id ID, spec PaneSpec) (PaneInfo, erro
 	target := spec.Target
 	if target == "" {
 		target = ws.Tree.Focus()
-	} else if !ws.Tree.IsLeaf(target) {
-		s.mu.Unlock()
-		return PaneInfo{}, fmt.Errorf("%w: %s", ErrNoPane, target)
+	} else {
+		// A restart can split an exited pane in a hidden workspace.
+		owner, ok := s.set.Find(target)
+		if !ok || !owner.Tree.IsLeaf(target) {
+			s.mu.Unlock()
+			return PaneInfo{}, fmt.Errorf("%w: %s", ErrNoPane, target)
+		}
+		ws = owner
 	}
 	var pid PaneID
 	for {

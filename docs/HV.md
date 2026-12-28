@@ -782,9 +782,11 @@ pane to another workspace, `x` closes an empty workspace, and `esc` or `q`
 returns to the pane. Panes in inactive workspaces keep running and keep their
 size; switching back paints their current screen and restores that workspace's
 focus. Hidden panes still count in `hv ls`, protect their worktrees from
-removal and stay on the list for `hv restore`. Switching workspaces exits
-scrollback, including when another client switches the workspace. Closing a
-non-empty workspace is refused so running panes are never hidden or lost.
+removal and stay on the list for `hv restore`. Restarting an exited agent with
+`r` replaces its pane in its own workspace, even if that workspace is hidden.
+Switching workspaces exits scrollback, including when another client switches
+the workspace. Closing a non-empty workspace is refused so running panes
+are never hidden or lost.
 After closing a pane, hv checks all workspaces for remaining panes before
 ending the session.
 
