@@ -26,13 +26,13 @@ var (
 var agentAncestorNames = append(agents.Executables(), "node", "bun", "deno")
 
 // agentProcess walks up from the hook process looking for the agent that
-// spawned it, and returns its pid and boot-relative start time.
+// spawned it, and returns its pid and platform-specific start identity.
 //
 // Why bother, when the payload has a session id: a pid is what lets a reader
 // tell a dead session's state file from a live one WITHOUT asking the daemon,
 // and it is a second join key for fleet.Merge (whose documented Phase 1 gap is
 // that a background session has no reachable pid at all). It is best effort by
-// design — 0, 0 off Linux, or when /proc is unreadable, or when no ancestor
+// design — 0, 0 when the process reader is unavailable or when no ancestor
 // looks like an agent — and nothing downstream may require it.
 //
 // It never walks more than maxWalk levels, so a cycle or a pathological
@@ -58,10 +58,10 @@ func agentProcess() (pid int, startTicks int64) {
 	return 0, 0
 }
 
-// ProcessStart is pid's boot-relative start time, the same value an Entry's
-// StartTicks holds. ok is false when the process is gone or cannot be read
-// (always off Linux and Windows). A pid with a different start time than one
-// recorded earlier is a different process that reused the number.
+// ProcessStart returns the platform-specific start identity for pid, the same
+// value an Entry's StartTicks holds. ok is false when the process is gone or
+// cannot be read. A pid with a different start identity than one recorded
+// earlier is a different process that reused the number.
 func ProcessStart(pid int) (ticks int64, ok bool) {
 	if pid <= 0 {
 		return 0, false
