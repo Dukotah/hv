@@ -304,6 +304,8 @@ type Server struct {
 
 	// rec is the panes being recorded (record.go).
 	rec recordings
+	// workspaces reports whether the wired Manager implements session.Workspacer.
+	workspaces bool
 }
 
 // NewServer returns a server. It does not bind anything; call [Server.Listen].
@@ -385,11 +387,18 @@ func (s *Server) Replace(v Verb, h Handler) {
 	s.handlers[v] = h
 }
 
-// features is what hello advertises. Recording needs panes to record.
+// features is what hello advertises. Recording needs panes to record, and
+// workspaces need a Manager that implements [session.Workspacer].
 func (s *Server) features() []string {
 	f := []string{FeaturePaneInput, FeatureSplitRatio}
 	if s.rec.manager() != nil {
 		f = append(f, FeatureRecord)
+	}
+	s.mu.RLock()
+	ws := s.workspaces
+	s.mu.RUnlock()
+	if ws {
+		f = append(f, FeatureWorkspaces)
 	}
 	return f
 }

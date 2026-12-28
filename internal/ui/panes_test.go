@@ -207,6 +207,12 @@ func (m *fakeManager) ClosePane(_ context.Context, _ session.ID, p session.PaneI
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closed = append(m.closed, p)
+	for i, pi := range m.panes {
+		if pi.ID == p {
+			m.panes = append(m.panes[:i], m.panes[i+1:]...)
+			break
+		}
+	}
 	return nil
 }
 func (m *fakeManager) Write(context.Context, session.ID, session.PaneID, []byte) error {

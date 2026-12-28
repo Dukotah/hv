@@ -161,6 +161,9 @@ func (pv *paneView) key(k tea.KeyPressMsg) (paneAction, tea.Cmd) {
 		pv.scr.dirty = true
 		return paneStay, nil
 	}
+	if pv.ws != nil {
+		return pv.wsKey(k)
+	}
 	if pv.copy.findOpen() {
 		// The scrollback search prompt takes every key until enter or esc.
 		return pv.findKey(k)
@@ -210,7 +213,7 @@ func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
 	if pv.float {
 		switch res.Action {
 		case input.ActSplitRight, input.ActSplitDown, input.ActGrid,
-			input.ActNextSession, input.ActPrevSession:
+			input.ActNextSession, input.ActPrevSession, input.ActWorkspaces:
 			// The panel is for talking to the overseer. A split would start a
 			// second agent inside the overseer's own session, and the grid or
 			// another agent would swap the panel's content under the user; all
@@ -248,6 +251,9 @@ func (pv *paneView) act(res input.Resolution) (paneAction, tea.Cmd) {
 	case input.ActGrid:
 		pv.status = ""
 		return paneGrid, nil
+
+	case input.ActWorkspaces:
+		return pv.openWorkspacePicker()
 
 	case input.ActSplitRight, input.ActSplitDown:
 		if pv.grid {
@@ -332,19 +338,6 @@ func (pv *paneView) isPrefix(k tea.KeyPressMsg) bool {
 	return err == nil && c == pv.keymap.Prefix
 }
 
-// panesIn is how many panes a session has, as this view last saw it.
-func (pv *paneView) panesIn(sid session.ID) int {
-	if !pv.grid {
-		return len(pv.info.Panes)
-	}
-	for _, in := range pv.gridList {
-		if in.ID == sid {
-			return len(in.Panes)
-		}
-	}
-	return 0
-}
-
 // closeCmd closes one pane, and the agent's session with it when that was its
 // last pane: a session with no panes left is a husk that showed "has no panes",
 // answered a second close with a protocol error, and stayed in `hv ls` forever.
@@ -358,7 +351,6 @@ func (pv *paneView) closeCmd(sid session.ID, id session.PaneID) tea.Cmd {
 		pv.status = "this view is read-only: hv is not connected to the agents"
 		return nil
 	}
-	last := pv.panesIn(sid) <= 1
 	name := string(sid)
 	if pv.grid {
 		for _, in := range pv.gridList {
@@ -381,7 +373,14 @@ func (pv *paneView) closeCmd(sid session.ID, id session.PaneID) tea.Cmd {
 		if err := mgr.ClosePane(ctx, sid, id); err != nil {
 			return paneMsg{Verb: "close", Err: err}
 		}
-		if !last {
+		// Another client can add or close panes in a hidden workspace
+		// between the last frame and this command. Never decide to end
+		// the whole session from that frame's pane count.
+		info, err := mgr.Get(ctx, sid)
+		if err != nil {
+			return paneMsg{Verb: "close", Err: err}
+		}
+		if totalPanes(info) != 0 {
 			return paneMsg{Verb: "close"}
 		}
 		if err := mgr.Kill(ctx, sid); err != nil {
@@ -567,6 +566,9 @@ func (pv *paneView) mouse(msg tea.MouseMsg) (paneAction, tea.Cmd) {
 		}
 		return paneStay, pv.dropDivider()
 	}
+	if pv.ws != nil {
+		return paneStay, nil
+	}
 	if ev.Action == pane.MousePress && ev.Button == pane.MouseLeft && pv.startDrag(ev.X, ev.Y) {
 		return paneStay, nil
 	}
@@ -631,6 +633,15 @@ func paneAt(slots []paneSlot, x, y int) (paneSlot, bool) {
 // paste delivers pasted text to the focused pane through the dispatcher, which
 // is the one path that keeps the ADR-001 gate intact. See the file comment.
 func (pv *paneView) paste(text string) (paneAction, tea.Cmd) {
+	if pv.ws != nil {
+		if pv.ws.isEditing() {
+			pv.ws.input = append(pv.ws.input, []rune(flattenPaste(text))...)
+			pv.ws.note = ""
+			pv.lastFrame = ""
+			pv.scr.dirty = true
+		}
+		return paneStay, nil
+	}
 	pv.bindTarget()
 	rep, err := pv.disp.PasteText([]byte(text))
 	switch {
@@ -653,8 +664,9 @@ type paneMsg struct {
 	Err  error
 	// Ended is set when the call ended a whole session (its last pane was
 	// closed), and Name is that session's name for the status line.
-	Ended session.ID
-	Name  string
+	Ended    session.ID
+	Name     string
+	reported [2]int // viewport sent by a non-grid resize
 }
 
 // paneSessionMsg switches the pane view to another session.

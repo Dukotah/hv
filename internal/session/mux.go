@@ -448,9 +448,14 @@ func (m *Mux) NewPane(ctx context.Context, id ID, spec PaneSpec) (PaneInfo, erro
 	target := spec.Target
 	if target == "" {
 		target = ws.Tree.Focus()
-	} else if !ws.Tree.IsLeaf(target) {
-		s.mu.Unlock()
-		return PaneInfo{}, fmt.Errorf("%w: %s", ErrNoPane, target)
+	} else {
+		// A restart can split an exited pane in a hidden workspace.
+		owner, ok := s.set.Find(target)
+		if !ok || !owner.Tree.IsLeaf(target) {
+			s.mu.Unlock()
+			return PaneInfo{}, fmt.Errorf("%w: %s", ErrNoPane, target)
+		}
+		ws = owner
 	}
 	var pid PaneID
 	for {
@@ -510,6 +515,13 @@ func (m *Mux) NewPane(ctx context.Context, id ID, spec PaneSpec) (PaneInfo, erro
 		s.mu.Unlock()
 		_ = r.Close()
 		return PaneInfo{}, fmt.Errorf("%w: %s", ErrNoSession, id)
+	}
+	// Start ran without the lock. A rename preserves ws, but even a
+	// replacement with the same name is a different destination.
+	if current, err := s.set.Workspace(ws.Name); err != nil || current != ws {
+		s.mu.Unlock()
+		_ = r.Close()
+		return PaneInfo{}, fmt.Errorf("session: new pane: %w", ErrNoWorkspace)
 	}
 	if target == "" {
 		err = ws.Tree.Add(pid, orient)
@@ -938,7 +950,7 @@ func sameRects(a, b map[PaneID]pane.Region) bool {
 
 func (s *sess) infoLocked() Info {
 	ws := s.set.Active()
-	leaves := ws.Tree.Leaves()
+	leaves := s.set.Panes()
 	panes := make([]PaneInfo, 0, len(leaves))
 	for _, id := range leaves {
 		ps, ok := s.panes[id]
@@ -952,16 +964,17 @@ func (s *sess) infoLocked() Info {
 	// known" and tiles provisionally: a worse picture, never a wrong one.
 	tree, _ := ws.Tree.EncodeTree()
 	return Info{
-		ID:        s.id,
-		Name:      s.name,
-		Workspace: ws.Name,
-		Panes:     panes,
-		Focused:   ws.Focus(),
-		Zoomed:    zoomed,
-		Attached:  len(s.clients),
-		Created:   s.created,
-		Origin:    s.origin,
-		Layout:    tree,
+		ID:         s.id,
+		Name:       s.name,
+		Workspace:  ws.Name,
+		Workspaces: s.workspacesLocked(),
+		Panes:      panes,
+		Focused:    ws.Focus(),
+		Zoomed:     zoomed,
+		Attached:   len(s.clients),
+		Created:    s.created,
+		Origin:     s.origin,
+		Layout:     tree,
 	}
 }
 
@@ -979,6 +992,7 @@ func (s *sess) paneInfoLocked(ps *paneState) PaneInfo {
 		Dir:      ps.dir,
 	}
 	if ws, ok := s.set.Find(ps.id); ok {
+		info.Workspace = ws.Name
 		if ni, err := ws.Tree.Info(ps.id); err == nil {
 			info.Geometry = ni
 		}

@@ -38,6 +38,7 @@ const (
 	tabSession
 	tabNew
 	tabGrid
+	tabWorkspace
 )
 
 // paneTab is one agent in the tab strip.
@@ -52,6 +53,7 @@ type tabHit struct {
 	x0, x1 int
 	kind   tabKind
 	sid    session.ID
+	ws     string
 }
 
 // tabNameMax keeps one long directory name from eating the strip.
@@ -234,7 +236,17 @@ func (pv *paneView) renderTabs() string {
 		right = ""
 		budget = pv.w - tail()
 	}
-	room := budget - x - plusW
+	allTabsW := 0
+	for _, lbl := range labels {
+		allTabsW += displayWidth(lbl)
+	}
+	curTabW := 0
+	if cur >= 0 {
+		curTabW = displayWidth(labels[cur])
+	}
+	wsReserve := pv.wsStatusReserve(budget, x, plusW, allTabsW, curTabW)
+	tabBudget := budget - wsReserve
+	room := tabBudget - x - plusW
 	start := 0
 	for cur >= 0 && start < cur {
 		w := 2 // the trailing " …"
@@ -249,14 +261,14 @@ func (pv *paneView) renderTabs() string {
 		}
 		start++
 	}
-	if start > 0 && x+2 <= budget-plusW {
+	if start > 0 && x+2 <= tabBudget-plusW {
 		b.WriteString(styDim.Render(" …"))
 		x += 2
 	}
 	for i := start; i < len(pv.tabs); i++ {
-		if x+displayWidth(labels[i]) > budget-plusW {
+		if x+displayWidth(labels[i]) > tabBudget-plusW {
 			// Out of room: say there are more rather than silently hiding them.
-			if x+2 <= budget-plusW {
+			if x+2 <= tabBudget-plusW {
 				b.WriteString(styDim.Render(" …"))
 				x += 2
 			}
@@ -265,6 +277,9 @@ func (pv *paneView) renderTabs() string {
 		add(labels[i], styles[i], tabSession, pv.tabs[i].sid)
 	}
 	add(" + ", styTitle, tabNew, "")
+	if pv.showWorkspaces() {
+		x = pv.renderWorkspaceStrip(&b, x, budget-x)
+	}
 
 	// Whatever hv has to say about this pane goes in the space that is left.
 	var bits []string
@@ -334,6 +349,11 @@ func (pv *paneView) tabClick(x int) (paneAction, tea.Cmd) {
 			return paneProjects, nil
 		case tabGrid:
 			return paneGrid, nil
+		case tabWorkspace:
+			if h.ws == "" {
+				return pv.openWorkspacePicker()
+			}
+			return paneStay, pv.switchWorkspaceCmd(h.ws)
 		case tabSession:
 			if pv.grid {
 				pv.gridFocus(h.sid)

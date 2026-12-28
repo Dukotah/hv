@@ -122,6 +122,7 @@ const (
 
 	ActNextSession Action = "session.next"
 	ActPrevSession Action = "session.prev"
+	ActWorkspaces  Action = "workspaces"
 	ActConsole     Action = "console"
 	ActGrid        Action = "grid"
 	ActDetach      Action = "detach"
@@ -240,6 +241,7 @@ func DefaultBindings() []Binding {
 		{Keys: []string{"ctrl+right"}, Modes: InCommand, Act: ActResizeRight, After: AfterStay, Desc: "resize right (repeats)"},
 		{Keys: []string{"n"}, Modes: InCommand, Act: ActNextSession, Desc: "next agent"},
 		{Keys: []string{"p"}, Modes: InCommand, Act: ActPrevSession, Desc: "previous agent"},
+		{Keys: []string{"t"}, Modes: InCommand, Act: ActWorkspaces, Desc: "workspaces (switch, new, move)"},
 		{Keys: []string{"w"}, Modes: InCommand, Act: ActConsole, Desc: "the agent list"},
 		{Keys: []string{"g"}, Modes: InCommand, Act: ActGrid, Desc: "all agents on one screen, on/off"},
 		{Keys: []string{"d"}, Modes: InCommand, Act: ActDetach, Desc: "same as w: the agent keeps running"},

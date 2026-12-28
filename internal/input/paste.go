@@ -188,17 +188,17 @@ func sanitisePaste(text []byte, opt PasteOptions) ([]byte, PasteReport) {
 func stripPass(text []byte, opt PasteOptions) (out []byte, markers, controls int) {
 	out = make([]byte, 0, len(text))
 	for i := 0; i < len(text); {
-		if hasPrefixAt(text, i, PasteStart) {
+		b := text[i]
+		if b == PasteStart[0] && hasPrefixAt(text, i, PasteStart) {
 			markers++
 			i += len(PasteStart)
 			continue
 		}
-		if hasPrefixAt(text, i, PasteEnd) {
+		if b == PasteEnd[0] && hasPrefixAt(text, i, PasteEnd) {
 			markers++
 			i += len(PasteEnd)
 			continue
 		}
-		b := text[i]
 		switch {
 		case b == 0x00:
 			controls++

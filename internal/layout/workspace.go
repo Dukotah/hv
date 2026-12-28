@@ -269,6 +269,26 @@ func (s *Set) Add(name string) (*Workspace, error) {
 	return w, nil
 }
 
+// RenameWorkspace renames an existing workspace in place, preserving its
+// position, panes, focus, zoom and active state.
+func (s *Set) RenameWorkspace(oldName, newName string) error {
+	if newName == "" {
+		return fmt.Errorf("%w: empty workspace name", ErrID)
+	}
+	w, err := s.Workspace(oldName)
+	if err != nil {
+		return err
+	}
+	if oldName == newName {
+		return nil
+	}
+	if _, err := s.Workspace(newName); err == nil {
+		return fmt.Errorf("%w: workspace %q", ErrExists, newName)
+	}
+	w.Name = newName
+	return nil
+}
+
 // RemoveWorkspace deletes a workspace and everything in it. The last workspace
 // cannot be removed, because a session always has somewhere to put a pane.
 func (s *Set) RemoveWorkspace(name string) error {

@@ -55,8 +55,8 @@ type PaneSpec struct {
 	Command []string
 	Dir     string
 	Env     []string
-	// Split places the new pane relative to Target. A zero Target means the session's
-	// focused pane.
+	// Split places the new pane in Target's workspace, even if it is hidden.
+	// A zero Target uses the active workspace's focused tile.
 	Target          PaneID
 	Split           layout.Orient
 	ScrollbackLines int
@@ -65,6 +65,7 @@ type PaneSpec struct {
 // PaneInfo is one pane's state, as a client sees it.
 type PaneInfo struct {
 	ID         PaneID
+	Workspace  string // Owning workspace, empty from older managers.
 	Geometry   layout.Info
 	Cols, Rows int
 	Title      string
@@ -89,16 +90,28 @@ type PaneInfo struct {
 	HeldSince time.Time
 }
 
+// WorkspaceInfo describes one workspace in a session, in workspace order.
+type WorkspaceInfo struct {
+	Name  string
+	Panes int
+}
+
 // Info is one session's state.
 type Info struct {
 	ID        ID
 	Name      string
 	Workspace string
-	Panes     []PaneInfo
-	Focused   PaneID
-	Zoomed    PaneID // Explicitly zoomed pane in the active workspace, or empty.
-	Attached  int
-	Created   time.Time
+	// Workspaces lists every workspace in the session, in order, with its pane
+	// count. Active is the one named by Workspace. Empty from an older daemon
+	// or a Manager that predates workspaces.
+	Workspaces []WorkspaceInfo
+	// Panes includes every workspace in workspace order, then pane order.
+	// Focused, Zoomed and Layout describe only the active workspace.
+	Panes    []PaneInfo
+	Focused  PaneID
+	Zoomed   PaneID // Explicitly zoomed pane in the active workspace, or empty.
+	Attached int
+	Created  time.Time
 	// Origin is [CreateSpec].Origin, as the session was created with it.
 	Origin string
 	// Layout is the active workspace's tree as [layout.Tree.EncodeTree] wrote
