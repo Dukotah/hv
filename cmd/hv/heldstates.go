@@ -10,12 +10,38 @@ import (
 
 // watchAgents keeps the session targets for notifications and the overseer
 // separate from the per-pane clocks.
-func watchAgents(ctx context.Context, api *agentapi.API) ([]agentapi.Agent, []daemon.PaneStateReading, error) {
-	agents, splits, err := api.ListWithSplits(ctx)
-	if err != nil {
-		return nil, nil, err
+func watchAgents(ctx context.Context, api *agentapi.API) ([]agentapi.Agent, []daemon.PaneStateReading, []fleet.Session, error) {
+	// Capture the same hook snapshot the API uses for owned panes. A second
+	// scan here could disagree with the first if a hook fires between them.
+	var hooks []fleet.Session
+	copyAPI := *api
+	if api.Hooks != nil {
+		copyAPI.Hooks = func(ctx context.Context) []fleet.Session {
+			hooks = api.Hooks(ctx)
+			return hooks
+		}
 	}
-	return agents, paneReadings(append(agents, splits...)), nil
+	agents, splits, err := copyAPI.ListWithSplits(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	all := append(agents, splits...)
+	// Do not turn an owned pane into a second agent just because its hook
+	// can name it differently. Match on PID, the same join the API uses.
+	// Include splits here even though they are not notification targets.
+	owned := make(map[int]bool, len(all))
+	for _, a := range all {
+		if a.PID > 0 && !a.Exited {
+			owned[a.PID] = true
+		}
+	}
+	var external []fleet.Session
+	for _, h := range hooks {
+		if !owned[h.PID] {
+			external = append(external, h)
+		}
+	}
+	return agents, paneReadings(all), external, nil
 }
 
 // paneReadings turns the notifier's reading of the daemon's agents into what

@@ -4,14 +4,17 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/Dukotah/hv/internal/agentapi"
 	"github.com/Dukotah/hv/internal/aside"
 	"github.com/Dukotah/hv/internal/config"
 	"github.com/Dukotah/hv/internal/daemon"
+	"github.com/Dukotah/hv/internal/fleet"
 	"github.com/Dukotah/hv/internal/notify"
 	"github.com/Dukotah/hv/internal/overseer"
+	"github.com/Dukotah/hv/internal/rank"
 	"github.com/Dukotah/hv/internal/respond"
 )
 
@@ -19,13 +22,14 @@ import (
 //
 // The point of a notification is to reach someone who is NOT looking at hv,
 // and the one hv process that is always running is the daemon — so the daemon
-// watches the agents it runs and sends the desktop notification. It reads
+// watches the agents it runs and live external hook reports, and sends the
+// desktop notification. It reads
 // them exactly as `hv status` does (a client of itself, through agentapi),
 // which is the same reading the Console's rows get for those agents.
 //
 // While a Console is open it notifies instead, and the daemon stays quiet: the
 // Console knows which agent is in front of the user (that one never notifies),
-// can ring the terminal bell, and also sees agents the daemon does not run.
+// can ring the terminal bell, and also sees agents without a hook report.
 // The Console says so in its handshake (HelloRequest.Notifies). Against an
 // older daemon the field is ignored and the Console alone notifies, as an
 // older hv did not at all; an older Console never says it, so a new daemon
@@ -86,7 +90,7 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 		api := &agentapi.API{Conn: c, Registry: loadRegistry(), Hooks: hookReports, Queue: queue}
 		lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		started := time.Now()
-		agents, readings, err := watchAgents(lctx, api)
+		agents, readings, external, err := watchAgents(lctx, api)
 		cancel()
 		if err != nil {
 			_ = c.Close()
@@ -111,16 +115,51 @@ func runDaemonNotifier(ctx context.Context, srv *daemon.Server, ep daemon.Endpoi
 
 		obs := agentObservations(agents)
 		holdAside(obs, agents, aside.Path(), time.Now(), log)
+		obs = append(obs, externalObservations(external)...)
 		var ns []notify.Notification
-		mem, ns = notify.Decide(mem, obs, time.Now(),
-			notify.Policy{Finished: cfg.NotifiesFinished(), PollStartedAt: started})
-		// Decide runs whatever the mode, so turning notifications on later
-		// does not announce everything that was already waiting.
-		if len(ns) == 0 || !wantsDesktop(mode) || srv.NotifyingClient() {
+		mem, ns = notificationStep(mem, obs, time.Now(),
+			notify.Policy{Finished: cfg.NotifiesFinished(), PollStartedAt: started}, mode, srv.NotifyingClient())
+		if len(ns) == 0 {
 			continue
 		}
 		go deliver(ctx, ns, notify.Send, health)
 	}
+}
+
+// notificationStep consumes every transition even while notifications are off
+// or a Console is doing the notifying, so closing the Console cannot replay it.
+func notificationStep(mem notify.Memory, obs []notify.Observation, now time.Time, policy notify.Policy, mode string, console bool) (notify.Memory, []notify.Notification) {
+	mem, ns := notify.Decide(mem, obs, now, policy)
+	if !wantsDesktop(mode) || console {
+		return mem, nil
+	}
+	return mem, ns
+}
+
+// externalObservations maps the hook-only fleet rows into notification input.
+// They are not session-addressable agent API targets.
+func externalObservations(sessions []fleet.Session) []notify.Observation {
+	out := make([]notify.Observation, 0, len(sessions))
+	for _, s := range sessions {
+		status := notify.StatusUnknown
+		switch rank.BucketFor(s.State) {
+		case rank.BucketBlocked:
+			status = notify.StatusWaiting
+		case rank.BucketDone:
+			status = notify.StatusFinished
+		case rank.BucketWorking:
+			status = notify.StatusOther
+		}
+		name := s.Name
+		if name == "" {
+			name = s.CWD
+			if i := strings.LastIndexAny(name, `/\`); i >= 0 && i+1 < len(name) {
+				name = name[i+1:]
+			}
+		}
+		out = append(out, notify.Observation{ID: s.ID, Name: name, Why: s.StateReason, Status: status, CompletedPromptAt: s.CompletedPromptAt})
+	}
+	return out
 }
 
 // deliver sends ns in order and records each result in h, which logs the

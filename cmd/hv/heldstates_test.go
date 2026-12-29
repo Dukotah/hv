@@ -52,7 +52,7 @@ func TestWatchAgentsTimesSplitsWithoutChangingTargets(t *testing.T) {
 			{PID: 22, State: fleet.StateNeedsInput, LastChange: at},
 		}
 	}}
-	agents, readings, err := watchAgents(context.Background(), api)
+	agents, readings, _, err := watchAgents(context.Background(), api)
 	if err != nil {
 		t.Fatal(err)
 	}
